@@ -1,0 +1,1598 @@
+module: timeseries
+version: 1
+questions:
+- id: timeseries_001
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - time_series
+  - stationarity
+  - unit_root
+  - spurious_regression
+  - newey_west
+  difficulty: 3
+  title: 时间序列平稳性、单位根伪回归与 Newey-West 稳健标准误
+  prompt: 在量化金融时间序列建模与计量回归中，关于弱平稳性、单位根（Unit Root）、伪回归（Spurious Regression）以及残差自相关对 OLS 推断的影响，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 弱平稳（协方差平稳）要求序列均值 $\mathbb{E}[X_t] = \mu$ 与方差 $\text{Var}(X_t) = \sigma^2 < \infty$ 均为常数，且自协方差 $\text{Cov}(X_t,
+      X_{t-k})$ 仅依赖滞后阶数 $k$；而随机游走 $X_t = X_{t-1} + \varepsilon_t$（$\varepsilon_t \stackrel{\text{i.i.d.}}{\sim}
+      (0, \sigma_\varepsilon^2)$）存在单位根且 $\text{Var}(X_t) = t\sigma_\varepsilon^2$ 随时间线性发散，是非平稳过程
+  - key: B
+    text: 将两条相互独立的非平稳随机游走序列 $Y_t$ 与 $X_t$ 直接做水平值（Levels）OLS 回归，往往会出现很高的 $R^2$ 与绝对值极大的虚假显著 $t$ 统计量（伪回归），即使两条序列在经济与统计上完全独立
+  - key: C
+    text: 在不含滞后因变量的平稳时间序列回归中，若残差与解释变量均存在正自相关，OLS 系数估计量 $\hat{\beta}$ 会失去一致性（Consistency），且传统 OLS 标准误通常会高估真实标准误
+  - key: D
+    text: 当外生性条件仍成立但回归残差存在自相关与/或异方差（例如重叠多日收益预测回归）时，应采用 Newey-West（HAC）稳健标准误 修正系数方差的渐近估计，防止常规 $t$ 检验严重过度拒绝原假设
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：弱平稳（Weak / Covariance Stationarity）的三大条件即「常均值、常有限方差、自协方差仅取决于滞后 $k$」。对随机游走 $X_t = X_0 + \sum_{s=1}^t \varepsilon_s$（特征根在单位圆上，即单位根 $I(1)$ 过程），$\text{Var}(X_t) = t\sigma_\varepsilon^2 \to \infty$，违背常方差条件，故非平稳；对其做一阶差分 $\Delta X_t = X_t - X_{t-1} = \varepsilon_t$ 即可化为平稳白噪音（这正是量化中建模用**收益率**而非直接用**价格水平**的根本原因）。
+    - **B 正确**：Granger & Newbold (1974) 模拟发现、Phillips (1986) 严格证明：两条独立 $I(1)$ 随机游走直接回归时，传统 $t$ 统计量并不收敛到正态分布，而是按 $O_p(\sqrt{T})$ 发散，导致样本越大越容易报出虚假显著结果！解决办法是先做单位根检验（ADF/KPSS），对非平稳序列取差分，或检验二者是否存在**协整（Cointegration，即某线性组合 $Y_t - \gamma X_t$ 是平稳的 $I(0)$ 过程，如配对交易）**。
+    - **C 错误（双重颠倒）**：
+      1. **一致性问题**：在不含滞后因变量且满足外生性 $\mathbb{E}[X_t u_t] = 0$ 时，残差自相关**不会破坏** OLS 估计量 $\hat{\beta}$ 的无偏性与一致性，只是失去了 Gauss-Markov 最优线性无偏估计（BLUE）的有效性；（注：只有当回归元中包含**滞后因变量 $Y_{t-1}$** 且残差自相关时，才会导致 $\text{Cov}(Y_{t-1}, u_t) \ne 0$，从而破坏一致性！）
+      2. **标准误方向**：当解释变量与残差均存在正自相关时，真实方差分子中的跨期协方差项为正，传统 i.i.d. OLS 公式忽略了这些正交叉项，会**严重低估**（而非高估）真实标准误，导致 $|t|$ 值虚胖、假阳性泛滥！
+    - **D 正确**：Newey-West（1987）异方差与自相关一致（HAC）协方差估计量利用 Bartlett 核权重 $w_j = 1 - \frac{j}{L + 1}\;(j = 1, \dots, L)$ 纳入滞后自协方差项（保证估计矩阵半正定），是量化研究处理重叠收益率预测（如用日频数据预测未来 $20$ 天收益，残差天然存在 $\text{MA}(19)$ 自相关）的必备标配工具。
+
+    综上，正确选项为 **A、B、D**。
+- id: timeseries_002
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - sharpe_ratio
+  - autocorrelation
+  - covariance
+  - statistics
+  difficulty: 2
+  title: 正自相关对 √252 夏普年化的偏差方向
+  prompt: |-
+    某量化策略的日频超额收益率序列 $\{r_t\}$ 是平稳过程，满足日均值 $\mu_1 > 0$、日标准差 $\sigma_1 > 0$，且存在显著的一阶**正自相关** $\rho_1 = \text{Corr}(r_t, r_{t-1}) > 0$（假设更高阶自相关 $\rho_k = 0,\; k \ge 2$）。
+
+    记一年 $T = 252$ 个交易日的累计超额收益为 $R_T = \sum_{t=1}^{T} r_t$。若研究员忽略自相关，直接套用 i.i.d. 年化公式 $\widehat{\text{SR}}_{\text{ann}} = \sqrt{252}\,\frac{\mu_1}{\sigma_1}$ 来估算真实年化夏普比率 $\text{SR}_{\text{true}} = \frac{\mathbb{E}[R_T]}{\sqrt{\text{Var}(R_T)}}$，则该估算值会如何偏差？
+  options:
+  - key: A
+    text: '**高估**真实年化夏普比率，因为正自相关使真实年化波动率**大于** $\sqrt{252}\,\sigma_1$，而年化期望收益仍为 $252\mu_1$'
+  - key: B
+    text: '**低估**真实年化夏普比率，因为正自相关使真实年化波动率**小于** $\sqrt{252}\,\sigma_1$，而年化期望收益仍为 $252\mu_1$'
+  - key: C
+    text: '**高估**真实年化夏普比率，因为正自相关使年化期望收益**小于** $252\mu_1$，而年化波动率仍为 $\sqrt{252}\,\sigma_1$'
+  - key: D
+    text: '**无偏一致**，因为自相关同时按相同比例放大年化期望收益与年化波动率，两者比值保持不变'
+  answer:
+  - A
+  explanation: |-
+    分别计算年度累计超额收益 $R_T = \sum_{t=1}^{T} r_t$ 的期望与方差：
+
+    1. **分子（年化期望收益）不变**：由期望线性性（不依赖独立性或零自相关），
+       $$
+       \mathbb{E}[R_T] = \sum_{t=1}^{T} \mathbb{E}[r_t] = T\mu_1 = 252\mu_1
+       $$
+    2. **分母（年化波动率）变大**：展开方差时，相邻两日的正协方差项 $\text{Cov}(r_t, r_{t-1}) = \rho_1 \sigma_1^2 > 0$ 无法消去：
+       $$
+       \begin{aligned}
+       \text{Var}(R_T) &= \sum_{t=1}^{T} \text{Var}(r_t) + 2 \sum_{t=2}^{T} \text{Cov}(r_t, r_{t-1}) \\
+       &= T\sigma_1^2 + 2(T - 1)\rho_1 \sigma_1^2 \\
+       &= T\sigma_1^2 \left[1 + 2\left(1 - \frac{1}{T}\right)\rho_1\right] > T\sigma_1^2
+       \end{aligned}
+       $$
+
+    因此真实年化波动率 $\sqrt{\text{Var}(R_T)} > \sqrt{252}\,\sigma_1$，在大 $T$ 下真实年化夏普比率满足（Lo, 2002 修正公式）：
+
+    $$
+    \text{SR}_{\text{true}} = \frac{T\mu_1}{\sqrt{\text{Var}(R_T)}} \approx \frac{\sqrt{252}\,\text{SR}_1}{\sqrt{1 + 2\rho_1}} < \sqrt{252}\,\text{SR}_1 = \widehat{\text{SR}}_{\text{ann}}
+    $$
+
+    可见直接乘 $\sqrt{252}$ 会**系统性高估**真实年化夏普比率，且高估根源在分母波动率被低估。相反，若存在负自相关 $\rho_1 < 0$（如均值回归或买卖价差反弹），直接乘 $\sqrt{252}$ 反而会低估真实年化夏普比率。故正确答案选 **A**。
+- id: timeseries_003
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - ols
+  - regression
+  - r_squared
+  - omitted_variable_bias
+  - econometrics
+  difficulty: 2
+  title: 一元 OLS 的 R² 与遗漏变量偏差（OVB）方向判断
+  prompt: |-
+    假设真实数据生成过程（DGP）包含两个解释变量 $X_1, X_2$：
+
+    $$
+    Y = \alpha + \beta_1 X_1 + \beta_2 X_2 + \varepsilon, \qquad \mathbb{E}[\varepsilon \mid X_1, X_2] = 0
+    $$
+
+    研究员在建模时遗漏了 $X_2$，仅用含截距项的一元 OLS 回归 $Y = \alpha + \beta_1 X_1 + u$，得到斜率估计量 $\hat{\beta}_1^{\text{short}}$ 与拟合优度 $R^2$（记 $X_1$ 与 $Y$ 的样本 Pearson 相关系数为 $r_{X_1, Y}$）。已知真实参数 $\beta_2 > 0$ 且总体协方差 $\text{Cov}(X_1, X_2) < 0$。
+
+    关于该一元 OLS 回归的 $R^2$ 以及遗漏变量偏差（Omitted Variable Bias, OVB）的方向，下列哪项**正确**？
+  options:
+  - key: A
+    text: 含截距一元 OLS 中 $R^2 = r_{X_1, Y}$，且遗漏 $X_2$ 会导致 $\hat{\beta}_1^{\text{short}}$ 向上偏倚（高估真实 $\beta_1$）
+  - key: B
+    text: 含截距一元 OLS 中 $R^2 = r_{X_1, Y}^2$，且遗漏 $X_2$ 会导致 $\hat{\beta}_1^{\text{short}}$ 向上偏倚（高估真实 $\beta_1$）
+  - key: C
+    text: 含截距一元 OLS 中 $R^2 = r_{X_1, Y}^2$，且遗漏 $X_2$ 会导致 $\hat{\beta}_1^{\text{short}}$ 向下偏倚（低估真实 $\beta_1$）
+  - key: D
+    text: 在原模型满足 $\mathbb{E}[\varepsilon \mid X_1, X_2] = 0$ 的条件下，遗漏 $X_2$ 仅增大 $\hat{\beta}_1^{\text{short}}$
+      的估计方差，不会引发 $\hat{\beta}_1^{\text{short}}$ 的系统性偏倚
+  answer:
+  - C
+  explanation: |-
+    **1. 含截距一元 OLS 中 $R^2$ 与样本相关系数的关系**
+    当一元线性回归**包含截距项**时，总离差平方和严格分解为 $\text{SST} = \text{SSR} + \text{SSE}$，且斜率满足 $\hat{\beta}_1 = r_{X_1, Y}\frac{s_Y}{s_{X_1}}$，因此：
+
+    $$
+    R^2 = \frac{\text{SSR}}{\text{SST}} = \frac{\sum (\hat{y}_i - \bar{y})^2}{\sum (y_i - \bar{y})^2} = \frac{\hat{\beta}_1^2 \sum (x_{1i} - \bar{x}_1)^2}{\sum (y_i - \bar{y})^2} = r_{X_1, Y}^2 \in [0, 1]
+    $$
+
+    （注意：选项 A 漏掉平方，$r_{X_1, Y}$ 可正可负，而含截距 $R^2$ 恒非负。若是**无截距**回归，$R^2$ 的常规定义不再等于 $r_{X_1, Y}^2$，甚至可能为负。）
+
+    **2. 遗漏变量偏差（OVB）公式与符号法则**
+    将真实模型代入短回归斜率的大样本极限（或给定 $X_1, X_2$ 下的条件期望）：
+
+    $$
+    \text{plim}\,\hat{\beta}_1^{\text{short}}
+    = \frac{\text{Cov}(X_1, Y)}{\text{Var}(X_1)}
+    = \frac{\text{Cov}(X_1,\, \alpha + \beta_1 X_1 + \beta_2 X_2 + \varepsilon)}{\text{Var}(X_1)}
+    = \beta_1 + \underbrace{\beta_2 \cdot \frac{\text{Cov}(X_1, X_2)}{\text{Var}(X_1)}}_{\text{OVB 偏差项}}
+    $$
+
+    题目给出 $\beta_2 > 0$ 且 $\text{Cov}(X_1, X_2) < 0$（同时 $\text{Var}(X_1) > 0$），因此偏差项严格小于 $0$：
+
+    $$
+    \text{OVB} = (+) \times (-) < 0
+    $$
+
+    说明 $\hat{\beta}_1^{\text{short}}$ 会**系统性向下偏倚（低估真实 $\beta_1$）**。
+
+    **量化因子实务联系**：这正是多因子模型中强调「风格/行业中性化」的根本原因。假如你回测某价值因子 $X_1$ 时遗漏了市值或盈利因子 $X_2$，且 $\text{Cov}(X_1, X_2) \ne 0$，单因子回归系数就会混入 $X_2$ 的溢价偏差（即使 $\varepsilon$ 完全外生，误差项 $u = \beta_2 X_2 + \varepsilon$ 与 $X_1$ 相关也破坏了外生性，故选项 D 错误）。
+
+    综上，正确答案选 **C**。
+- id: timeseries_004
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - time_series
+  - stationarity
+  - random_walk
+  - garch
+  difficulty: 3
+  title: 时间序列平稳性边界与 GARCH(1,1) 核心性质
+  prompt: 关于时间序列的**严平稳 / 弱平稳**、**随机游走**以及 **GARCH(1,1)** 波动率模型，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 严平稳过程未必是弱平稳过程：例如独立同分布的标准柯西分布（Cauchy）序列是严平稳的，但因其一、二阶矩不存在而不满足弱平稳定义
+  - key: B
+    text: 纯随机游走 $P_t = P_{t-1} + \varepsilon_t$（$\varepsilon_t \stackrel{\text{i.i.d.}}{\sim} (0, \sigma^2)$）的方差随时间线性增长
+      $\text{Var}(P_t) = t\sigma^2$，属于非平稳 $I(1)$ 过程，但其一阶差分 $\Delta P_t$ 平稳
+  - key: C
+    text: 在 $\text{GARCH}(1,1)$ 模型 $\sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2$（$\omega>0,
+      \alpha \ge 0, \beta \ge 0$）中，弱平稳条件为 $\alpha + \beta < 1$，长期无条件方差为 $\frac{\omega}{1 - \alpha - \beta}$，且即使创新项
+      $z_t \sim \mathcal{N}(0,1)$ 也能自然生成波动率聚集与尖峰肥尾特征
+  - key: D
+    text: 若弱平稳（协方差平稳）时间序列的自相关函数满足 $\sum_{k=-\infty}^{\infty} |\rho_k| < \infty$ 且具有有限四阶矩，则其有限维联合分布具有平移不变性，从而同时满足严平稳定义
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：严平稳只要求有限维联合分布平移不变，不要求二阶矩有限；弱平稳要求均值、方差有限且恒定。i.i.d. Cauchy 序列是证明“严平稳 $\nRightarrow$ 弱平稳”的最简反例。
+    - **B 正确**：若 $P_0 = 0$，则 $P_t = \sum_{i=1}^t \varepsilon_i \implies \text{Var}(P_t) = t\sigma^2$ 随 $t$ 发散，故非平稳（$I(1)$）；而 $\Delta P_t = \varepsilon_t$ 是白噪声，平稳（$I(0)$）。
+    - **C 正确**：对 $\sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2$ 两边取无条件期望，并利用 $\mathbb{E}[\varepsilon_{t-1}^2] = \mathbb{E}[\sigma_{t-1}^2] = \bar{\sigma}^2$，得 $\bar{\sigma}^2 = \omega + (\alpha + \beta)\bar{\sigma}^2 \implies \bar{\sigma}^2 = \frac{\omega}{1 - \alpha - \beta}$（需 $\alpha + \beta < 1$）。条件方差随时间随机波动形成方差混合分布，因此无条件收益分布的峰度严格大于 $3$（尖峰肥尾），并呈现大波动后紧跟大波动的聚集现象。
+    - **D 错误**：弱平稳仅约束一、二阶矩跨期不变，即使四阶矩有限且自相关绝对可和（甚至为 $0$），仍完全允许高阶矩（如偏度）或分布形状随时间变化（例如奇数期服从对称两点分布、偶数期服从同均值同方差的均匀或正态分布，二者独立，满足 $\rho_k = 0$ 与有限各阶矩，却非严平稳）。只有对**联合高斯过程**，弱平稳才等价于严平稳。
+
+    综上，正确选项为 **A、B、C**。
+- id: timeseries_005
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - time_series
+  - ar1
+  - stationarity
+  - autocorrelation
+  difficulty: 2
+  title: 平稳 AR(1) 过程的均值、方差与二阶自相关计算
+  prompt: |-
+    考虑配对交易价差服从如下一阶自回归过程 $\text{AR}(1)$：
+
+    $$
+    X_t = 0.2 + 0.8 X_{t-1} + \varepsilon_t, \qquad \varepsilon_t \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0,\; 0.3^2)
+    $$
+
+    该过程满足弱平稳条件。则其平稳均值 $\mu$、平稳方差 $\text{Var}(X_t)$ 以及滞后 2 阶自相关系数 $\rho_2 = \text{Corr}(X_t, X_{t-2})$ 依次等于：
+  options:
+  - key: A
+    text: $\mu = 1.0,\quad \text{Var}(X_t) = 0.45,\quad \rho_2 = 0.64$
+  - key: B
+    text: $\mu = 1.0,\quad \text{Var}(X_t) = 0.25,\quad \rho_2 = 0.64$
+  - key: C
+    text: $\mu = 0.25,\quad \text{Var}(X_t) = 0.25,\quad \rho_2 = 0.80$
+  - key: D
+    text: $\mu = 1.0,\quad \text{Var}(X_t) = 0.09,\quad \rho_2 = 0.00$
+  answer:
+  - B
+  explanation: |-
+    对 $\text{AR}(1)$ 过程 $X_t = c + \phi X_{t-1} + \varepsilon_t$，这里 $c = 0.2$、$\phi = 0.8$、$\sigma^2 = 0.3^2 = 0.09$。因 $|\phi| = 0.8 < 1$，过程弱平稳，直接套用三组平稳矩公式：
+
+    1. **平稳均值**：两边取期望得 $\mu = c + \phi \mu \implies$
+       $$
+       \mu = \frac{c}{1 - \phi} = \frac{0.2}{1 - 0.8} = 1.0
+       $$
+    2. **平稳方差**：因 $\varepsilon_t$ 与 $X_{t-1}$ 独立，两边取方差得 $\text{Var}(X_t) = \phi^2 \text{Var}(X_{t-1}) + \sigma^2 \implies$
+       $$
+       \text{Var}(X_t) = \frac{\sigma^2}{1 - \phi^2} = \frac{0.09}{1 - 0.8^2} = \frac{0.09}{0.36} = 0.25
+       $$
+       （注意分母是 $1 - \phi^2 = 0.36$，不是 $1 - \phi = 0.2$！选项 **A** 错把分母算成 $1 - 0.8$ 得 $0.45$。）
+    3. **滞后 $k$ 阶自相关系数（ACF）**：$\text{AR}(1)$ 的 ACF 呈几何衰减 $\rho_k = \phi^k$，故
+       $$
+       \rho_2 = 0.8^2 = 0.64
+       $$
+       （注意：$\text{AR}(1)$ 在 $k \ge 2$ 时为 $0$ 的是**偏自相关 PACF**，不是 ACF，排除 **D**。）
+
+    综上选 **B**。
+- id: timeseries_006
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - econometrics
+  - cointegration
+  - spurious_regression
+  - pairs_trading
+  difficulty: 2
+  title: 高相关性、伪回归与协整的本质辨析
+  prompt: 关于时间序列中的**伪回归（Spurious Regression）**、**收益率高相关性**与**协整（Cointegration）**，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 若两只股票日收益率的样本相关系数 $\rho > 0.95$，说明两者受共同因子驱动且走势高度同步，其对数价差满足弱平稳性并可直接开展配对均值回归交易
+  - key: B
+    text: 将两条相互独立的随机游走价格序列直接做水平值 OLS 回归时，随样本量 $T$ 增大，拟合优度 $R^2$ 与斜率 $t$ 统计量会按大样本渐近理论收敛至 $0$ 附近
+  - key: C
+    text: 两只股票各自对数价格为非平稳 $I(1)$ 过程，若存在非零 $\beta$ 使价差 $S_t = P_{A,t} - \beta P_{B,t}$ 为平稳 $I(0)$ 过程则构成协整，且不要求短期收益率高相关
+  - key: D
+    text: 在 Engle–Granger 两步法协整检验中，由于第一步 OLS 估计量 $\hat{\beta}$ 具有超一致性，第二步对残差做 ADF 检验可直接采用标准单序列 ADF 临界值
+  answer:
+  - C
+  explanation: |-
+    逐项拆解高频计量考点：
+
+    - **C 正确**：协整的核心定义是多个 $I(1)$ 非平稳价格序列存在某个线性组合（价差）降阶为 $I(0)$ 平稳过程，价差受长期均衡力量（误差修正机制 ECM）拉回均值。短期收益率波动可以包含独立噪声导致 $\rho$ 不算极高，只要长期价格被锚定，依然满足协整。
+    - **A 错误（经典反例）**：设 $r_{A,t} = r_{B,t} + 0.002 + \eta_t$（$\eta_t$ 极小），收益率相关性可高达 $0.99$，但对数价差 $P_{A,t} - P_{B,t}$ 带有确定性漂移 $+0.002t$，会无限发散永不回归！高相关 $\neq$ 协整。
+    - **B 错误（伪回归陷阱）**：Granger & Newbold 证明，两条完全独立的随机游走做 OLS 回归不仅 $R^2$ 不会趋近 $0$，反而经常出现极高 $R^2$ 和随样本量发散的伪显著 $|t|$ 值，必须检验残差是否平稳（及检查 Durbin–Watson 统计量）。
+    - **D 错误（临界值陷阱）**：即使协整成立时 $\hat{\beta}$ 具有超一致性，但在原假设（无协整）下，第一步 OLS 估计 $\hat{\beta}$ 在样本内刻意最小化了残差方差，使得样本残差看起来比真实价差“更平稳”，因此必须使用更负、更严格的 **Engle–Granger（MacKinnon）专用临界值**，直接用普通 ADF 临界值会导致严重假阳性。
+
+    综上选 **C**。
+- id: timeseries_007
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - econometrics
+  - ols
+  - newey_west
+  - overlapping_returns
+  - hac
+  difficulty: 3
+  title: 重叠收益回归中的残差自相关与 Newey-West 修正
+  prompt: |-
+    某研究员在日频数据上检验择时因子 $x_t$ 对未来 $5$ 个交易日累计收益率 $R_{t \to t+5}$ 的预测力，直接跑了一元 OLS 回归 $R_{t \to t+5} = \alpha + \beta x_t + u_t$，得到传统 OLS 的 $t$ 统计量高达 $3.2$（看起来在 $1\%$ 水平显著）。
+
+    由于相邻两日的因变量 $R_{t \to t+5}$ 与 $R_{t+1 \to t+6}$ 共享 $4$ 天相同行情，残差 $u_t$ 存在强烈的 $\text{MA}(4)$ 正自相关。下列关于该 OLS 推断后果与修正方案的说法**正确**的是：
+  options:
+  - key: A
+    text: 残差自相关破坏了 OLS 的一致性，导致 $\hat{\beta}_{\text{OLS}}$ 产生系统性偏倚，须先对因变量与解释变量同取一阶差分再估计系数
+  - key: B
+    text: 由于相邻五日收益高度正相关，样本内残差平方和被放大，传统 OLS 公式会系统性高估真实标准误，因而真实 $t$ 统计量应高于 $3.2$
+  - key: C
+    text: 采用 White 异方差稳健标准误（HC0/HC1）对残差方差矩阵重新加权，即可修正重叠收益率窗口引发的 $\text{MA}(4)$ 相关与 $t$ 值偏误
+  - key: D
+    text: 外生性成立时 $\hat{\beta}_{\text{OLS}}$ 仍无偏且一致，但传统 OLS 会低估标准误导致 $t$ 值虚高，应改用滞后阶数 $L \ge 4$ 的 Newey–West（HAC）标准误
+  answer:
+  - D
+  explanation: |-
+    这是金融计量与因子检验中最经典的实务陷阱（Hansen–Hodrick / Newey–West 问题）：
+
+    1. **无偏性与一致性不受破坏**：只要满足外生性 $\mathbb{E}[u_t \mid X] = 0$，异方差或残差自相关都**不会**破坏 $\hat{\beta}_{\text{OLS}}$ 的无偏性与一致性（排除 **A**），但 $\hat{\beta}_{\text{OLS}}$ 不再是 BLUE（非有效）。
+    2. **传统标准误严重低估**：相邻回归观测共享了 4 天未来收益，把 5 份重叠信息当成 5 个独立样本计算 $\hat{\sigma}^2 (X^T X)^{-1}$，会系统性低估 $\text{Var}(\hat{\beta}_{\text{OLS}})$，使得表观 $t = 3.2$ 大幅虚高（排除 **B**），把纯噪声误判为显著 Alpha。
+    3. **为何不能只用 White 标准误**：White（HC）估计量仅修正对角线上的**异方差**，依然假设不同时刻残差互不相关（非对角协方差为 $0$），无法处理 $\text{MA}(4)$ 序列相关（排除 **C**）。
+    4. **工业标准解**：使用 **Newey–West（HAC，异方差与自相关一致）标准误**，通过 Bartlett 核对滞后 $1 \dots L$ 阶（至少覆盖重叠阶数 $L \ge h - 1 = 4$）的自协方差项加权修正，既保持协方差估计正定，又还原真实 $t$ 统计量。
+
+    综上选 **D**。
+- id: timeseries_008
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - factor
+  - ic
+  - rank_ic
+  - evaluation
+  difficulty: 1
+  title: 截面因子评估：RankIC（Spearman）相对 Pearson IC 的核心优势
+  prompt: 在 A 股多因子研发平台中，研究员通常以 **RankIC（Spearman 秩相关系数）** 而非普通 **Pearson IC** 作为核心监控指标。以下哪项最准确地解释了这一工业界惯例？
+  options:
+  - key: A
+    text: RankIC 的计算时间复杂度为 $O(N)$，显著快于 Pearson IC 的 $O(N \log N)$
+  - key: B
+    text: RankIC 对股票截面收益与因子值的肥尾离群点（如重组连板或暴雷跌停）高度稳健，同时能够捕捉单调非线性预测关系，更贴合多空排序分组选股逻辑
+  - key: C
+    text: 在股票截面收益呈厚尾分布时，秩变换会压缩残差方差，使得 $|\text{RankIC}|$ 大于 $|\text{Pearson IC}|$，从而提高因子的 $t$ 检验功效
+  - key: D
+    text: Pearson IC 只能衡量线性负相关，而 RankIC 可以捕捉非单调的 U 型（倒 U 型）因子收益关系
+  answer:
+  - B
+  explanation: |-
+    对比 Pearson IC 与 Spearman RankIC 的本质区别：
+
+    - **为何选 B**：Spearman RankIC 本质上是先对截面因子值与未来收益率分别取排序名次（Rank），再计算两者的 Pearson 相关系数。这一步排序映射带来了三大实战红利：
+      1. **强抗极值能力**：无论某只妖股暴涨 $100\%$ 还是暴雷退市腰斩，它在排名中仅位于第 $1$ 名或最后 $1$ 名，不会像在 Pearson IC 中那样把整天相关性拽歪；
+      2. **兼容单调非线性关系**：只要因子越大、未来收益越高（哪怕是指数型或对数型关系），RankIC 都能充分刻画；
+      3. **直连组合构建**：截面选股本质就是买排名靠前的 Top 组、卖排名靠后的 Bottom 组。
+    - **干扰项排除**：
+      - **A** 反了：RankIC 需要排序，复杂度 $O(N \log N)$，Pearson IC 仅需遍历求和为 $O(N)$；
+      - **C** 错：两者并无固定大小关系——在二元正态下 $|\rho_S| = |\frac{6}{\pi}\arcsin(\rho/2)| \le |\rho|$；而在厚尾极端点拉高线性相关时，$|\text{Pearson IC}|$ 更可能远高于 $|\text{RankIC}|$（此时恰恰是假信号警告！）；
+      - **D** 错：RankIC 依然只能衡量**单调**关联，对称 U 型关系（如极高与极低组都涨、中间组跌）的 RankIC 同样接近 $0$，需通过分层回测（Quantile Return）才能发现。
+
+    综上选 **B**。
+- id: timeseries_009
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - ols
+  - fwl_theorem
+  - factor_neutralization
+  - projection_matrix
+  - econometrics
+  difficulty: 2
+  title: Frisch–Waugh–Lovell（FWL）定理与截面因子中性化回归陷阱
+  prompt: |-
+    在多因子截面回归 $r = X_1 \beta_1 + X_2 \beta_2 + u$ 中，目标因子向量 $X_1 \in \mathbb{R}^{N \times 1}$ 已做截面去均值，控制矩阵 $X_2 \in \mathbb{R}^{N \times k_2}$ 包含常数项以及行业、市值等风险风格暴露。记向 $X_2$ 正交补空间的投影矩阵为 $M_2 = I_N - X_2 (X_2^\top X_2)^{-1} X_2^\top$，并定义正交化后的因子 $\tilde{X}_1 = M_2 X_1$ 与正交化后的收益率 $\tilde{r} = M_2 r$。
+
+    研究员对比以下四种估算 $\beta_1$ 的无截距一元回归方案：
+    1. 完整多元 OLS 回归 $r$ 对 $[X_1, X_2]$，取 $\hat{\beta}_1^{\text{full}}$ 与残差 $\hat{u}^{\text{full}}$；
+    2. 用原始收益 $r$ 对正交化因子 $\tilde{X}_1$ 回归，得 $\hat{\beta}_1^{(2)}$；
+    3. 用正交化收益 $\tilde{r}$ 对正交化因子 $\tilde{X}_1$ 回归，得 $\hat{\beta}_1^{(3)}$ 与残差 $\hat{u}^{(3)}$；
+    4. 用正交化收益 $\tilde{r}$ 对原始因子 $X_1$ 回归，得 $\hat{\beta}_1^{(4)}$。
+
+    依据 Frisch–Waugh–Lovell（FWL）定理，下列结论哪项**正确**？
+  options:
+  - key: A
+    text: $\hat{\beta}_1^{(3)} = \hat{\beta}_1^{\text{full}}$ 且残差一致，但方案 2 因未对 $r$ 做正交化会使 $\hat{\beta}_1^{(2)}$
+      偏离 $\hat{\beta}_1^{\text{full}}$，而方案 4 仍等价于 $\hat{\beta}_1^{\text{full}}$
+  - key: B
+    text: $\hat{\beta}_1^{(2)} = \hat{\beta}_1^{(3)} = \hat{\beta}_1^{\text{full}}$ 且 $\hat{u}^{(3)} = \hat{u}^{\text{full}}$，而方案
+      4 会使 $\hat{\beta}_1^{(4)} = (1 - R_{X_1 \sim X_2}^2)\hat{\beta}_1^{\text{full}}$ 朝零衰减
+  - key: C
+    text: $\hat{\beta}_1^{(2)} = \hat{\beta}_1^{(3)} = \hat{\beta}_1^{\text{full}}$ 且方案 3 按 $N - 1$ 自由度算得的标准误与完整
+      OLS 一致，而方案 4 按 $(1 - R_{X_1 \sim X_2}^2)^{-1}$ 放大斜率
+  - key: D
+    text: 仅方案 3 在 $X_1^\top X_2 = 0$ 时才等于 $\hat{\beta}_1^{\text{full}}$；当 $X_1$ 与 $X_2$ 相关时，方案 2 与方案 3 的点估计均会残留
+      $X_2$ 引起的遗漏变量偏倚 $\hat{\beta}_2$
+  answer:
+  - B
+  explanation: |-
+    利用正交投影矩阵 $M_2 = I_N - X_2 (X_2^\top X_2)^{-1} X_2^\top$ 的两大核心代数性质——**对称性**（$M_2^\top = M_2$）与**幂等性**（$M_2^2 = M_2$），逐一核验四个方案：
+
+    1. **方案 2 与方案 3 的点估计严格等于完整多元 OLS**：
+       由 FWL 定理，完整多元 OLS 中 $\hat{\beta}_1^{\text{full}} = (\tilde{X}_1^\top \tilde{X}_1)^{-1} \tilde{X}_1^\top \tilde{r}$。再看方案 2 的分子：
+       $$
+       \tilde{X}_1^\top r = (M_2 X_1)^\top r = X_1^\top M_2 r = X_1^\top M_2^2 r = (M_2 X_1)^\top (M_2 r) = \tilde{X}_1^\top \tilde{r}
+       $$
+       因此 $\hat{\beta}_1^{(2)} = \hat{\beta}_1^{(3)} = \hat{\beta}_1^{\text{full}}$（排除 A、D）。换言之，只要解释变量已经对 $X_2$ 正交化，因变量是否正交化**不改变**斜率点估计。
+    2. **残差与自由度修正**：
+       方案 3 的残差满足 $\hat{u}^{(3)} = \tilde{r} - \tilde{X}_1 \hat{\beta}_1^{\text{full}} = M_2(r - X_1 \hat{\beta}_1^{\text{full}}) = \hat{u}^{\text{full}}$，与完整回归的残差**逐点相等**（而方案 2 的残差还残留了 $X_2 \hat{\beta}_2$，并不等于 $\hat{u}^{\text{full}}$）。但在计算 $\hat{\beta}_1^{(3)}$ 的标准误时，必须注意到 $\tilde{r}$ 与 $\tilde{X}_1$ 已消耗了 $k_2$ 个自由度，误差方差估计分母应为 $N - 1 - k_2$ 而非一元回归默认的 $N - 1$（排除 C）。
+    3. **方案 4 的衰减陷阱（量化实盘常见坑）**：
+       若只对收益 $r$ 做风格中性化、却拿未中性化的原始因子 $X_1$ 去回归，由于 $X_1^\top \tilde{r} = X_1^\top M_2 r = \tilde{X}_1^\top \tilde{r}$，于是：
+       $$
+       \hat{\beta}_1^{(4)} = \frac{X_1^\top \tilde{r}}{X_1^\top X_1} = \frac{\tilde{X}_1^\top \tilde{X}_1}{X_1^\top X_1} \cdot \frac{\tilde{X}_1^\top \tilde{r}}{\tilde{X}_1^\top \tilde{X}_1} = \left(1 - R_{X_1 \sim X_2}^2\right)\hat{\beta}_1^{\text{full}}
+       $$
+       这里 $R_{X_1 \sim X_2}^2$ 是把去均值因子 $X_1$ 对控制矩阵 $X_2$ 回归的拟合优度。当因子与行业/市值高度相关（如 $R^2 = 0.6$）时，方案 4 会把真实纯因子溢价系统性压缩至原来的 $40\%$！
+
+    综上，正确答案选 **B**。
+- id: timeseries_010
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - wls
+  - gls
+  - heteroskedasticity
+  - white_se
+  - barra
+  difficulty: 2
+  title: 已知异方差结构下 WLS/GLS 权重设定与 OLS+White 稳健标准误对比
+  prompt: |-
+    在 Barra 风格的股票截面多因子回归 $r_i = x_i^\top \beta + u_i$（$i = 1, \dots, N$）中，满足外生性 $\mathbb{E}[u_i \mid X] = 0$ 且个股残差互不相关，但存在显著的截面异方差：已知个股特质残差方差满足 $\text{Var}(u_i \mid X) = \sigma^2 \cdot \sigma_{i,0}^2$（其中 $\sigma_{i,0} > 0$ 为事先准确估计的个股特质波动率，$\sigma^2$ 为未知标量）。
+
+    对比「直接做 OLS 并配 White 异方差稳健标准误（HC）」与「加权最小二乘（WLS）」，下列说法哪项**正确**？
+  options:
+  - key: A
+    text: WLS 应在平方残差目标中取权重 $w_i = 1/\sigma_{i,0}^2$（等价于将方程两边同乘 $1/\sigma_{i,0}$ 后做 OLS）以达到 BLUE；OLS 配 White
+      标准误仅修正方差推断，不改善点估计效率
+  - key: B
+    text: WLS 应在平方残差目标中取权重 $w_i = 1/\sigma_{i,0}$（等价于将方程两边同乘 $1/\sigma_{i,0}^2$ 后做 OLS）以达到 BLUE；OLS 配 White
+      标准误在修正标准误的同时也降低系数方差
+  - key: C
+    text: 截面异方差会使 $\hat{\beta}_{\text{OLS}}$ 失去大样本一致性且偏向高波动个股；White 稳健标准误只能缓解推断偏误，需改用权重 $w_i = \sigma_{i,0}^2$
+      的 WLS 才能恢复斜率估计一致性
+  - key: D
+    text: 在已知真实异方差结构 $\sigma_{i,0}^2$ 的情形下，OLS 配合 White 异方差稳健标准误与 WLS 具有相同的渐近协方差矩阵，两者差异仅体现在小样本自由度修正系数上
+  answer:
+  - A
+  explanation: |-
+    这道题直击计量经济学中 **WLS / GLS 效率提升** 与 **White 稳健标准误** 的本质差异，也是 Barra 模型使用市值平方根加权的理论基石：
+
+    1. **WLS 的精确权重与变换形式**：
+       令 $\tilde{r}_i = r_i / \sigma_{i,0}$、$\tilde{x}_i = x_i / \sigma_{i,0}$、$\tilde{u}_i = u_i / \sigma_{i,0}$。变换后误差项满足：
+       $$
+       \text{Var}(\tilde{u}_i \mid X) = \frac{\text{Var}(u_i \mid X)}{\sigma_{i,0}^2} = \frac{\sigma^2 \sigma_{i,0}^2}{\sigma_{i,0}^2} = \sigma^2
+       $$
+       误差项被精确「白化」为同方差！此时对变换后的方程做 OLS，最小化的目标函数为：
+       $$
+       \sum_{i=1}^{N} (\tilde{r}_i - \tilde{x}_i^\top \beta)^2 = \sum_{i=1}^{N} \frac{1}{\sigma_{i,0}^2}(r_i - x_i^\top \beta)^2
+       $$
+       即目标函数中的平方残差权重为**方差倒数** $w_i = 1/\sigma_{i,0}^2$，而变换变量的乘数为**标准差倒数** $\sqrt{w_i} = 1/\sigma_{i,0}$（选项 B 把两者颠倒，选项 C 把权重方向写反）。
+    2. **Gauss–Markov 有效性（BLUE）对比**：
+       根据 Aitken 广义 Gauss–Markov 定理，在方差结构准确已知时，$\hat{\beta}_{\text{WLS}}$ 是所有线性无偏估计量中方差最小的（BLUE）。而 OLS 虽仍保持无偏与一致（排除 C），但对高噪声小盘股赋予了过大权重，其估计方差严格大于 WLS。White 稳健标准误只是用三明治公式 $(X^\top X)^{-1}(\sum \hat{u}_i^2 x_i x_i^\top)(X^\top X)^{-1}$ 给出了**低效估计量 $\hat{\beta}_{\text{OLS}}$ 的正确方差估计**，并不改变 $\hat{\beta}_{\text{OLS}}$ 本身，也无法达到 WLS 的渐近效率（排除 D）。
+    3. **量化实务延伸（FGLS 风险提示）**：
+       实盘中 $\sigma_{i,0}^2$ 若是估计出来的（Feasible GLS / FGLS），若方差模型严重误设，FGLS 可能反而不如 OLS 稳健；因此常见做法是采用稳健权重（如 Barra 用 $\sqrt{\text{MCap}_i}$ 作为 $w_i$ 的代理）并同时对 WLS 残差配 White 稳健标准误作为双保险。
+
+    综上，正确答案选 **A**。
+- id: timeseries_011
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - measurement_error
+  - attenuation_bias
+  - errors_in_variables
+  - consistency
+  - econometrics
+  difficulty: 3
+  title: 解释变量与被解释变量测量误差（EIV）的衰减偏倚定量计算
+  prompt: |-
+    假设资产超额收益 $Y$ 与真实潜在因子 $X^*$ 满足经典线性模型：
+    $$
+    Y = \alpha + \beta X^* + \varepsilon, \qquad \beta = 2.0, \quad \text{Var}(X^*) = 4.0
+    $$
+    其中 $\varepsilon$ 与 $X^*$ 独立且均值为 $0$。在实际投研中无法观测到无噪因子 $X^*$，仅能观测到带经典测量误差的因子 $X = X^* + \eta$（$\eta$ 均值为 $0$、$\text{Var}(\eta) = 1.0$，且 $\eta$ 独立于 $X^*$ 与 $\varepsilon$）。
+
+    若研究员直接用 $Y$ 对带噪观测 $X$ 做含截距一元 OLS 回归得到 $\hat{\beta}_{\text{OLS}}$，同时另行考虑仅在因变量存在经典测量误差（$Y^{\text{obs}} = Y + \nu$，$\nu$ 独立于 $X^*$ 与 $\varepsilon$）的情形，下列结论哪项**正确**？
+  options:
+  - key: A
+    text: 对 $X$ 的测量误差仅在有限样本中造成向零衰减偏倚，随 $N \to \infty$ 仍满足 $\text{plim}\,\hat{\beta}_{\text{OLS}} = 2.0$；而对
+      $Y$ 的经典测量误差会破坏 $\hat{\beta}_{\text{OLS}}$ 的一致性
+  - key: B
+    text: 对 $X$ 的测量误差使斜率概率极限向上偏倚至 $\text{plim}\,\hat{\beta}_{\text{OLS}} = 2.50$（放大系数 $5/4$）；而对 $Y$ 的经典测量误差则导致斜率向零衰减至
+      $1.60$
+  - key: C
+    text: 对 $X$ 的测量误差使斜率不一致并向零衰减至 $\text{plim}\,\hat{\beta}_{\text{OLS}} = 1.60$；对 $Y$ 的经典测量误差仍保持 $\hat{\beta}_{\text{OLS}}$
+      无偏一致，仅增大估计标准误
+  - key: D
+    text: 对 $X$ 的测量误差使斜率概率极限衰减至 $\text{plim}\,\hat{\beta}_{\text{OLS}} = 1.50$（按噪声与信号方差比扣减 $1/4$）；对 $Y$ 的经典测量误差既不致偏也不改变标准误
+  answer:
+  - C
+  explanation: |-
+    这是金融计量（尤其是 Fama–MacBeth 两阶段估计中第一阶段 $\hat{\beta}_i$ 带估计误差）的核心理论——**经典变量误差（Errors-in-Variables, EIV）与衰减偏倚（Attenuation Bias）**。
+
+    **1. 自变量 $X$ 存在经典测量误差（破坏一致性！）**
+    将 $X^* = X - \eta$ 代入原模型：
+    $$
+    Y = \alpha + \beta (X - \eta) + \varepsilon = \alpha + \beta X + \underbrace{(\varepsilon - \beta \eta)}_{v}
+    $$
+    复合误差项 $v = \varepsilon - \beta \eta$ 与回归元 $X = X^* + \eta$ 存在非零协方差：
+    $$
+    \text{Cov}(X, v) = \text{Cov}(X^* + \eta,\; \varepsilon - \beta \eta) = -\beta\,\text{Var}(\eta) \ne 0
+    $$
+    外生性被破坏，因此 OLS 即使在 $N \to \infty$ 时也**不一致**（排除 A）。精确计算概率极限：
+    $$
+    \text{plim}\,\hat{\beta}_{\text{OLS}} = \frac{\text{Cov}(X, Y)}{\text{Var}(X)} = \frac{\text{Cov}(X^* + \eta,\; \beta X^* + \varepsilon)}{\text{Var}(X^*) + \text{Var}(\eta)} = \beta \cdot \underbrace{\frac{\text{Var}(X^*)}{\text{Var}(X^*) + \text{Var}(\eta)}}_{\text{信噪比 / 可靠度 } \lambda}
+    $$
+    代入数值 $\beta = 2.0,\; \text{Var}(X^*) = 4.0,\; \text{Var}(\eta) = 1.0$：
+    $$
+    \lambda = \frac{4.0}{4.0 + 1.0} = 0.80, \qquad \text{plim}\,\hat{\beta}_{\text{OLS}} = 2.0 \times 0.80 = 1.60
+    $$
+    由于 $0 < \lambda < 1$，斜率估计量被系统性**向零压缩**，渐近偏差为 $1.60 - 2.00 = -0.40$（排除 B 的倒数错误 $5/4$ 与 D 的错算 $1 - \text{Var}(\eta)/\text{Var}(X^*) = 0.75$）。
+
+    **2. 因变量 $Y$ 存在经典测量误差（无偏一致，仅增方差）**
+    若观测 $Y^{\text{obs}} = \alpha + \beta X^* + (\varepsilon + \nu)$，由于 $\nu$ 独立于 $X^*$，新误差项 $w = \varepsilon + \nu$ 仍满足 $\mathbb{E}[w \mid X^*] = 0$，因此 $\hat{\beta}_{\text{OLS}}$ 依然严格无偏且一致。但总误差方差从 $\sigma_\varepsilon^2$ 增大为 $\sigma_\varepsilon^2 + \sigma_\nu^2$，回归标准误增大、$t$ 统计量与 $R^2$ 下降（排除 D 后半句）。
+
+    综上，正确答案选 **C**。
+- id: timeseries_012
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - instrumental_variables
+  - weak_instruments
+  - endogeneity
+  - causal_inference
+  difficulty: 3
+  title: 工具变量（IV/2SLS）识别条件、外生性不可检验与弱工具变量偏差
+  prompt: |-
+    量化研究员希望估计主动订单流 $q_t$ 对资产收益率 $r_t$ 的因果价格冲击系数 $\beta$（模型 $r_t = \alpha + \beta q_t + u_t$）。由于当期突发新闻同时推高收益 $r_t$ 并诱发追涨订单流 $q_t$，存在严重内生性 $\text{Cov}(q_t, u_t) \ne 0$。研究员引入单一外生工具变量 $z_t$（例如被动的指数成分股调仓资金流）进行恰好识别的 2SLS / IV 估计 $\hat{\beta}_{\text{IV}} = \frac{\widehat{\text{Cov}}(z_t, r_t)}{\widehat{\text{Cov}}(z_t, q_t)}$。
+
+    关于工具变量的识别条件与弱工具变量（Weak Instrument）后果，下列哪项**正确**？
+  options:
+  - key: A
+    text: 有效 IV 需满足相关性 $\text{Cov}(z_t, q_t) \ne 0$ 与排他性 $\text{Cov}(z_t, u_t) = 0$；其中排他性可通过将 $r_t$ 对 $z_t$
+      回归检验 $t$ 值是否显著为零来直接验证，而相关性无法检验
+  - key: B
+    text: 在弱工具变量（一阶段 $F \ll 10$）下，2SLS 在有限样本中仍保持无偏性，仅表现为标准误略偏大；扩大样本量一倍即可恢复渐近正态 $t$ 检验的检验规模与功效
+  - key: C
+    text: 当工具变量较弱（$\text{Cov}(z_t, q_t)$ 接近 $0$）时，有限样本 2SLS 会系统性向零方向衰减，且即便存在微小的排他性违背 $\text{Cov}(z_t, u_t)
+      \ne 0$，其偏差也会随之缩小
+  - key: D
+    text: 相关性可用一阶段 $F$ 统计量（经验门槛 $F > 10$）检验，恰好识别下排他性无法直接检验；工具变量很弱时，有限样本 2SLS 会偏向有偏的 OLS，且微弱外生性违背会被大幅放大
+  answer:
+  - D
+  explanation: |-
+    工具变量（IV / 2SLS）是实证金融与因果推断的基石，四大要点必须清晰分辨：
+
+    1. **两大核心条件与可检验性（排除 A）**：
+       - **相关性（Relevance）**：$\text{Cov}(z_t, q_t) \ne 0$，**可直接用数据检验**！通过第一阶段回归 $q_t = \pi_0 + \pi_1 z_t + v_t$ 的 $F$ 统计量检验 $H_0: \pi_1 = 0$（单内生变量经验门槛常参考 Staiger–Stock / Stock–Yogo 的 $F > 10$）。
+       - **排他性 / 外生性（Exclusion Restriction）**：$\text{Cov}(z_t, u_t) = 0$，即 $z_t$ 只能通过影响 $q_t$ 间接作用于 $r_t$，不能直接或经由遗漏变量影响 $r_t$。在**恰好识别**（1 个工具变量对应 1 个内生变量）情形下，无法直接用统计检验验证排他性（把 $r_t$ 对 $z_t$ 回归得到的是约化型系数 $\beta \pi_1$，若真实 $\beta \ne 0$ 则该回归本就应当显著！），必须依靠市场制度与经济逻辑论证。（注：仅当存在**过度识别**即工具变量个数多于内生变量时，才能做 Sargan–Hansen $J$ 检验，且它也只检验多工具间的相对一致性。）
+    2. **弱工具变量的三大致命后果（排除 B、C）**：
+       写出 IV 估计量的渐近极限公式：
+       $$
+       \text{plim}\,\hat{\beta}_{\text{IV}} = \beta + \frac{\text{Cov}(z_t, u_t)}{\text{Cov}(z_t, q_t)} = \beta + \frac{\text{Corr}(z_t, u_t)}{\text{Corr}(z_t, q_t)} \cdot \frac{\sigma_u}{\sigma_q}
+       $$
+       - **外生性微弱违背被急剧放大**：一旦分母 $\text{Corr}(z_t, q_t)$ 接近 $0$，哪怕分子存在极微小的排他性瑕疵（例如 $\text{Corr}(z_t, u_t) = 0.02$），比值就会爆炸，使 IV 的渐近偏差甚至**比直接跑 OLS 更惨**（排除 C）；
+       - **有限样本偏向 OLS**：在有限样本下 2SLS 并非无偏（它是比值估计量），当第一阶段 $\pi_1 \approx 0$ 时，第一阶段拟合值 $\hat{q}_t$ 主要拟合了内生扰动 $v_t$，导致 2SLS 的有限样本期望系统性**拉向有偏的 OLS 估计量**（而非朝零衰减，排除 B、C）；
+       - **常规渐近正态推断崩溃**：弱工具下 2SLS 抽样分布严重非正态且偏斜，传统 $t$ 检验与置信区间严重失真（需改用 Anderson–Rubin 稳健检验等方法）。
+
+    综上，正确答案选 **D**。
+- id: timeseries_013
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_ols_inference
+  tags:
+  - fama_macbeth
+  - shanken_correction
+  - f_test
+  - multicollinearity
+  - asset_pricing
+  difficulty: 2
+  title: Fama–MacBeth 两步法截面回归、误差项相关性与共线性下的 F 检验辨析
+  prompt: 在实证资产定价与多因子风险溢价检验中，关于 **Fama–MacBeth（1973）两步法回归** 以及多元回归中 **联合 $F$ 检验与单个 $t$ 检验** 的关系，下列说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: Fama–MacBeth 逐期运行横截面回归得到溢价序列 $\{\hat{\lambda}_{k,t}\}_{t=1}^T$，再以均值 $\bar{\lambda}_k$ 与标准误 $s(\hat{\lambda}_k)/\sqrt{T}$
+      做检验，可自然处理同一日期横截面残差的任意相关性
+  - key: B
+    text: Fama–MacBeth 标准误公式 $s(\hat{\lambda}_k)/\sqrt{T}$ 在构造上已兼顾因子溢价序列 $\hat{\lambda}_{k,t}$ 的跨期时间序列自相关，以及第一阶段估计
+      $\hat{\beta}_i$ 带来的变量误差，无需额外修正
+  - key: C
+    text: '在多元回归中，当两个因子 $X_1, X_2$ 高度共线（VIF 很大）时，可能出现联合 $F$ 检验高度显著拒绝 $H_0: \beta_1 = \beta_2 = 0$（如 $p < 0.001$），但两个单系数
+      $t$ 检验均不显著的情形'
+  - key: D
+    text: 在两步法资产定价检验中，若第一阶段估计个股因子暴露 $\hat{\beta}_i$ 的时间长度 $T$ 保持固定，将第二阶段横截面股票数扩大至 $N \to \infty$ 即可消除 $\hat{\beta}_i$
+      估计噪声引发的溢价衰减偏倚
+  answer:
+  - A
+  - C
+  explanation: |-
+    逐项剖析实证资产定价与线性回归推断的四个核心判断：
+
+    - **A 正确**：同一天股票收益往往同受未建模的行业、宏观情绪冲击，横截面残差高度相关，直接做 Pooled OLS 会严重低估标准误。Fama–MacBeth 巧妙地把每期截面压缩为单个标量估计 $\hat{\lambda}_{k,t}$，转而在时间维度上计算 $T$ 期溢价的均值与波动率 $s(\hat{\lambda}_k)/\sqrt{T}$，从而完整保留了每一期横截面残差协方差矩阵 $\Sigma_t$ 的全部相关性影响。
+    - **B 错误（两处常见盲区）**：
+      1. 经典 $s(\hat{\lambda}_k)/\sqrt{T}$ 默认不同日期的 $\hat{\lambda}_{k,t}$ 在时间维度上相互独立（无序列相关）。若因子溢价存在跨期自相关（例如用重叠多日收益做截面回归），必须对 $\{\hat{\lambda}_{k,t}\}$ 施加 **Newey–West（HAC）标准误修正**；
+      2. 当第二步的回归元是第一步估计出来的 $\hat{\beta}_i$（generated regressor）而非直接可观测的股票特征（如市值、账面市值比）时，需施加 **Shanken（1992）修正**来计入第一阶段估计误差。
+    - **C 正确**：多重共线性使设计矩阵子块近似奇异，每个单系数的边际识别精度很差（$\text{SE}(\hat{\beta}_1), \text{SE}(\hat{\beta}_2)$ 被 VIF 剧烈放大，导致单独 $|t|$ 都很小），但两者联合张成的预测子空间依然强力解释 $Y$，因此检验整体解释力的联合 $F$ 统计量可以极度显著！这也是为何做多因子筛选时不能仅凭单次全模型 $t$ 值盲目把共线因子全部剔除。
+    - **D 错误（经典 EIV 极限陷阱）**：只要估计 $\hat{\beta}_i$ 的时间长度 $T$ 固定，每只股票的估计误差 $\eta_i = \hat{\beta}_i - \beta_i$ 的方差始终为 $O(1/T) > 0$，并不会随横截面股票数 $N$ 增大而消失！因此在第二步截面回归中，$N \to \infty$ 时的概率极限仍受经典 EIV 衰减因子 $\frac{\text{Var}(\beta)}{\text{Var}(\beta) + \text{Var}(\eta)}$ 压缩（除非 $T \to \infty$，或者像 Fama–MacBeth 原论文那样将个股分组为投资组合以压低组内 $\hat{\beta}_p$ 的估计方差）。
+
+    综上，正确选项为 **A、C**。
+- id: timeseries_014
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - ar2
+  - stationarity_triangle
+  - yule_walker
+  - lag_polynomial
+  - time_series
+  difficulty: 3
+  title: AR(2) 平稳三角形条件、特征根位置与 Yule–Walker 自相关计算
+  prompt: |-
+    考虑零均值二阶自回归过程 $\text{AR}(2)$：
+    $$
+    X_t = 0.75 X_{t-1} - 0.25 X_{t-2} + \varepsilon_t, \qquad \varepsilon_t \stackrel{\text{i.i.d.}}{\sim} (0, \sigma^2)
+    $$
+    关于该过程是否满足弱平稳条件、其滞后多项式 $\phi(z) = 1 - \phi_1 z - \phi_2 z^2 = 0$ 的根的位置，以及由 Yule–Walker 方程解得的一阶与二阶自相关系数 $(\rho_1, \rho_2)$，下列哪项**正确**？
+  options:
+  - key: A
+    text: 满足弱平稳条件（滞后多项式共轭复根模长 $|z| = 0.5 < 1$ 落于单位圆内），且由 Yule–Walker 方程解得 $\rho_1 = 0.75,\; \rho_2 = 0.3125$
+  - key: B
+    text: 不满足弱平稳条件（因 $\phi_2 = -0.25 < 0$ 使滞后多项式 $\phi(z) = 0$ 出现共轭复根并破坏平稳性），因此自相关函数不存在有限平稳解
+  - key: C
+    text: 满足平稳三角形条件（滞后多项式一对共轭复根模长 $|z| = 2 > 1$ 在单位圆外），且由 Yule–Walker 方程解得 $\rho_1 = 0.60,\; \rho_2 = 0.20$
+  - key: D
+    text: 满足平稳三角形条件（滞后多项式一对实根均位于单位圆外 $|z| > 1$），且由 Yule–Walker 方程解得 $\rho_1 = 1.00,\; \rho_2 = 0.50$
+  answer:
+  - C
+  explanation: |-
+    这道题同时考察 $\text{AR}(2)$ 的**平稳三角形判据**、**滞后多项式根 vs 特征方程根的单位圆内外辨析**以及 **Yule–Walker 递推求解**：
+
+    **1. 平稳三角形检验与滞后多项式求根**
+    对于 $\text{AR}(2)$ 过程 $(1 - \phi_1 L - \phi_2 L^2)X_t = \varepsilon_t$，因果弱平稳的充要条件是**滞后多项式** $\phi(z) = 1 - \phi_1 z - \phi_2 z^2 = 0$ 的所有根都严格位于**复平面单位圆外**（$|z| > 1$），等价于三大不等式构成的平稳三角形：
+    - $\phi_1 + \phi_2 = 0.75 - 0.25 = 0.50 < 1$（成立）；
+    - $\phi_2 - \phi_1 = -0.25 - 0.75 = -1.00 < 1$（成立）；
+    - $|\phi_2| = |-0.25| = 0.25 < 1$（成立）。
+
+    显式求解滞后多项式 $0.25 z^2 - 0.75 z + 1 = 0$：
+    $$
+    z = \frac{0.75 \pm \sqrt{0.75^2 - 4 \times 0.25 \times 1}}{0.5} = \frac{0.75 \pm \sqrt{-0.4375}}{0.5} = 1.5 \pm i\frac{\sqrt{7}}{2}
+    $$
+    这是一对共轭复根，其模长为：
+    $$
+    |z| = \sqrt{1.5^2 + \frac{7}{4}} = \sqrt{\frac{9 + 7}{4}} = \sqrt{4} = 2 > 1
+    $$
+    所有根严格落在单位圆外，过程因果平稳！注意：**共轭复根绝不破坏平稳性**，只要 $|z| > 1$，它反而赋予序列经典的「阻尼正弦伪周期震荡」ACF 形态（排除 B、D）。另外，若改写为倒数形式的特征方程 $\lambda^2 - \phi_1 \lambda - \phi_2 = 0$，其根为 $\lambda = 1/z$，此时才要求 $|\lambda| < 1$（选项 A 混淆了滞后多项式根 $z$ 与倒数特征根 $\lambda$）。
+
+    **2. Yule–Walker 方程精确求解 $\rho_1, \rho_2$**
+    对 $X_t = \phi_1 X_{t-1} + \phi_2 X_{t-2} + \varepsilon_t$ 两边分别乘以 $X_{t-1}$ 与 $X_{t-2}$ 取期望并除以 $\gamma_0 = \text{Var}(X_t)$，利用 $\rho_{-1} = \rho_1$ 得：
+    $$
+    \begin{aligned}
+    \rho_1 &= \phi_1 \rho_0 + \phi_2 \rho_1 \implies \rho_1 = \frac{\phi_1}{1 - \phi_2} = \frac{0.75}{1 - (-0.25)} = \frac{0.75}{1.25} = 0.60 \\
+    \rho_2 &= \phi_1 \rho_1 + \phi_2 \rho_0 = 0.75 \times 0.60 + (-0.25) \times 1 = 0.45 - 0.25 = 0.20
+    \end{aligned}
+    $$
+    （注：选项 A 误把 $\rho_1$ 当成 $\phi_1 = 0.75$；选项 D 错把分母 $1 - \phi_2$ 算成 $1 + \phi_2 = 0.75$ 得 $\rho_1 = 1.00$。）有意思的是，继续递推 $\rho_3 = 0.75(0.20) - 0.25(0.60) = 0$，随后 $\rho_4 = -0.05 < 0$，正体现了共轭复根带来的正负交替阻尼震荡！
+
+    综上，正确答案选 **C**。
+- id: timeseries_015
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - wold_decomposition
+  - arma
+  - parameter_redundancy
+  - causality
+  - invertibility
+  difficulty: 3
+  title: Wold 分解定理与 ARMA(1,1) 公因子约去（参数冗余）陷阱
+  prompt: |-
+    某研究员在建模一条平稳去均值金融序列时，拟合出如下 $\text{ARMA}(1,1)$ 方程（$\varepsilon_t \sim \text{WN}(0, \sigma^2)$）：
+    $$
+    X_t - 0.6 X_{t-1} = \varepsilon_t - 0.6 \varepsilon_{t-1}
+    $$
+    结合 **Wold 分解定理** 与 $\text{ARMA}(p, q)$ 的因果性、可逆性及极小表示条件，下列说法哪项**正确**？
+  options:
+  - key: A
+    text: 两边公因子 $(1 - 0.6 L)$ 约去后退化为纯白噪声 $X_t = \varepsilon_t$，会引发 MLE 信息矩阵奇异与不可识别；规范因果可逆 ARMA 要求 $\phi(z)=0$
+      与 $\theta(z)=0$ 的根在单位圆外且无公根
+  - key: B
+    text: 该过程描述了一个滞后自相关以 $0.6^k$ 几何衰减的强持续平稳序列；按照 Wold 分解定理，它只能表示为有限阶 $\text{MA}(1)$，而无法写成无穷阶因果线性滤波 $\sum_{j=0}^\infty
+      \psi_j \varepsilon_{t-j}$
+  - key: C
+    text: 方程两边系数同为 $0.6$，说明 AR 多项式 $\phi(z) = 0$ 与 MA 多项式 $\theta(z) = 0$ 在单位圆上共享单位根（$|z| = 1$），使过程退化为随机游走，须先一阶差分再定阶
+  - key: D
+    text: Wold 分解定理表明任意弱平稳过程均可唯一分解为确定性成分与独立同分布高斯白噪声的线性滤波组合；参数冗余仅略增 AIC 惩罚项，不影响 MLE 的渐近正态性与标准误
+  answer:
+  - A
+  explanation: |-
+    这道题把时间序列理论的两块基石——**Wold 分解定理**与 **ARMA 极小化/参数冗余识别**——放在同一个案例中检验：
+
+    **1. 参数冗余（Common Factor Cancellation）**
+    用滞后算子 $L$ 重写方程：
+    $$
+    (1 - 0.6 L) X_t = (1 - 0.6 L)\varepsilon_t \implies (1 - 0.6 L)(X_t - \varepsilon_t) = 0
+    $$
+    由于滞后多项式 $1 - 0.6 z = 0$ 的根为 $z = 1/0.6 = 5/3$，满足 $|z| > 1$（位于单位圆外，排除 C），算子 $(1 - 0.6 L)$ 严格可逆，两边左乘 $(1 - 0.6 L)^{-1}$ 即得 $X_t = \varepsilon_t$——它本质上就是**零自相关的纯白噪声**（排除 B）！
+    在实际用 `statsmodels` 或自写 MLE 过参数化拟合 $\text{ARMA}(p+1, q+1)$ 时，任意满足 $\phi = \theta \in (-1, 1)$ 的参数对都会给出完全相同的对数似然函数值，致使似然函数出现平坦脊线、Fisher 信息矩阵奇异、标准误爆炸与优化器不收敛（排除 D 后半句）。因此，在 ARMA 建模中一旦发现 $\hat{\phi}$ 与 $\hat{\theta}$ 高度接近（特征根相近），就应立即降阶检查是否存在公因子冗余！
+
+    **2. Wold 分解定理的精确边界**
+    Wold 分解定理指出：任意零均值协方差平稳过程 $X_t$ 都可唯一分解为**纯非确定性成分**（无穷阶因果移动平均 $\sum_{j=0}^\infty \psi_j \varepsilon_{t-j}$，满足 $\psi_0 = 1, \sum_{j=0}^\infty \psi_j^2 < \infty$）与**线性确定性成分**（可由过去值以零均方误差线性预测）之和。
+    注意一个高频陷阱（排除 D 前半句）：Wold 分解保证的新息 $\{\varepsilon_t\}$ 只是**两两不相关的弱白噪声（Weak White Noise）**，并**不保证**它们相互独立，更不保证服从高斯分布（例如 GARCH 过程满足弱白噪声但不独立、非高斯）！同时，Wold 分解恰恰对应的是 $\text{MA}(\infty)$ 线性滤波表达（排除 B）。
+
+    综上，正确答案选 **A**。
+- id: timeseries_016
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - trend_stationary
+  - difference_stationary
+  - unit_root
+  - over_differencing
+  - ma_unit_root
+  difficulty: 3
+  title: 差分平稳（DS）与趋势平稳（TS）的本质区分及错误去趋势/过度差分后果
+  prompt: |-
+    在宏观与金融序列平稳化预处理中，常需区分以下两种带上升趋势的模型（其中 $b > 0$，$\varepsilon_t \stackrel{\text{i.i.d.}}{\sim} (0, \sigma^2)$）：
+    - **模型 I（趋势平稳，TS）**：$Y_t = a + b t + \varepsilon_t$；
+    - **模型 II（差分平稳 / 带漂移随机游走，DS）**：$Y_t = b + Y_{t-1} + \varepsilon_t$（初始 $Y_0 = a$）。
+
+    若研究员错用处理方法——（甲）对模型 II 直接做关于时间 $t$ 的线性 OLS 去趋势，或（乙）对模型 I 做一阶差分 $\Delta Y_t = Y_t - Y_{t-1}$——则关于两类过程的冲击持续性与误处理后果，下列哪项**正确**？
+  options:
+  - key: A
+    text: 模型 I 与模型 II 的期望均按 $a + bt$ 增长且无条件方差均为 $\sigma^2$；面对不确定趋势类型时，统一对 $Y_t$ 做一阶差分 $\Delta Y_t$ 可化为可逆白噪声而不损失效率
+  - key: B
+    text: 模型 I 冲击暂时（方差 $\sigma^2$），模型 II 冲击永久（方差 $t\sigma^2$）；对模型 II 线性去趋势仍留随机趋势，对模型 I 过度差分生成方差 $2\sigma^2$、$\rho_1
+      = -0.5$ 的非可逆 $\text{MA}(1)$
+  - key: C
+    text: 对模型 II 线性去趋势后残差直接收敛为平稳白噪声 $\varepsilon_t$，仅斜率略有偏倚；对模型 I 做一阶差分 $\Delta Y_t$ 会得到 $\rho_1 = +0.5$ 的可逆
+      $\text{AR}(1)$，略增预测误差
+  - key: D
+    text: 模型 I 因显式包含时间项 $bt$ 导致冲击永久累积，须做一阶差分 $\Delta Y_t$ 平稳化；模型 II 仅含常数漂移 $b$ 不含显式 $t$，对时间 $t$ 线性回归取残差即可平稳
+  answer:
+  - B
+  explanation: |-
+    **TS（Trend-Stationary）vs DS（Difference-Stationary）** 是 Nelson & Plosser（1982）以来时间序列计量最核心的分水岭：
+
+    **1. 两类过程展开式的鲜明对比**
+    - **模型 I（TS）**：$Y_t = a + bt + \varepsilon_t$。均值 $\mathbb{E}[Y_t] = a + bt$，方差 $\text{Var}(Y_t) = \sigma^2$（常数！）。某一期的冲击 $\varepsilon_t$ 只影响第 $t$ 期，下一期立刻完全消失（**暂时性冲击**），长期路径牢牢锚定在直线 $a + bt$ 周围。
+    - **模型 II（DS）**：迭代展开得 $Y_t = a + bt + \sum_{s=1}^{t} \varepsilon_s$。虽然它的均值同样是 $a + bt$，但其方差 $\text{Var}(Y_t) = t\sigma^2 \to \infty$ 随时间线性发散，且历史上的每一次冲击 $\varepsilon_s$ 都以权重 $1$ **永久留在**未来所有时刻（**随机趋势 / 永久性冲击**，排除 A、D）。
+
+    **2. 两种误处理带来的严重后果**
+    - **误处理（甲）：对 DS 序列做线性 OLS 去趋势**
+      从 $Y_t = a + bt + \sum_{s=1}^t \varepsilon_s$ 中减去拟合直线 $\hat{a} + \hat{b}t$，残差核心仍包含非平稳的随机游走 $\sum_{s=1}^t \varepsilon_s$（Nelson–Kang 1981 证明这会制造出极具迷惑性的「伪周期」与极高虚假 $R^2$，残差方差依然发散，排除 C）。
+    - **误处理（乙）：对 TS 序列过度差分（Over-differencing）**
+      对模型 I 取一阶差分：
+      $$
+      \Delta Y_t = Y_t - Y_{t-1} = b + \varepsilon_t - \varepsilon_{t-1} = b + (1 - L)\varepsilon_t
+      $$
+      虽然均值变成常数 $b$ 且平稳，但代价惨重（排除 A、C）：
+      1. 误差部分变成了 $\theta = -1$ 的 **$\text{MA}(1)$ 单位根过程**，滞后多项式 $1 - z = 0$ 的根在单位圆上（$z = 1$），**丧失可逆性**，无法写成收敛的 $\text{AR}(\infty)$，导致后续 ARMA/MLE 数值奇异；
+      2. 方差从原始波动 $\sigma^2$ 翻倍至 $\text{Var}(\varepsilon_t - \varepsilon_{t-1}) = 2\sigma^2$，且人为注入强烈负自相关 $\rho_1 = \frac{-1}{1 + (-1)^2} = -0.5$！
+
+    综上，正确答案选 **B**。
+- id: timeseries_017
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - adf_test
+  - kpss_test
+  - phillips_perron
+  - unit_root
+  - hypothesis_testing
+  difficulty: 2
+  title: ADF 检验与 KPSS 检验的原假设对立联合诊断及 Phillips–Perron 对比
+  prompt: |-
+    在检验某商品跨品种价差序列是否平稳时，资深研究员通常会**同时运行 ADF 检验与 KPSS 检验**（而非只看单一检验的 $p$ 值），并在存在异方差或复杂残差自相关时参考 **Phillips–Perron（PP）检验**。
+
+    关于 ADF、KPSS 的原假设方向、四象限联合诊断逻辑以及 PP 与 ADF 的区别，下列哪项**正确**？
+  options:
+  - key: A
+    text: ADF 与 KPSS 的原假设均为「序列平稳」，两项检验同时未拒绝即确证为 $I(0)$ 平稳过程；PP 检验通过额外引入高阶滞后差分项 $\Delta y_{t-j}$ 来修正残差自相关并提升功效
+  - key: B
+    text: ADF 原假设为「平稳」，KPSS 原假设为「存在单位根」；当 ADF 拒绝且 KPSS 未拒绝时判定为 $I(1)$ 过程；PP 检验假设残差严格同方差且无自相关，仅适用于高斯白噪声
+  - key: C
+    text: ADF 原假设为「存在单位根」，KPSS 原假设为「平稳」；两者均不拒绝提示样本功效不足，均拒绝提示结构断裂、趋势误设或分数单整；PP 检验用非参数 Newey–West 核修正替代添加滞后差分
+  - key: D
+    text: ADF 原假设为「存在单位根」，KPSS 原假设为「平稳」；若两者均拒绝原假设说明两项检验在数学上互相矛盾、属于设定或实现失误；PP 检验改用非线性极大似然估计替代 OLS
+  answer:
+  - C
+  explanation: |-
+    联合使用 **ADF + KPSS** 是量化投研平稳性诊断的黄金流程，理解二者「原假设相反」的 $2 \times 2$ 诊断矩阵至关重要：
+
+    **1. 相反的原假设与四象限联合判定**
+    - **ADF（Augmented Dickey–Fuller）**：$H_0$ = 存在单位根（非平稳 $I(1)$），$H_1$ = 平稳；
+    - **KPSS（Kwiatkowski–Phillips–Schmidt–Shin）**：$H_0$ = 水平平稳或趋势平稳（$I(0)$），$H_1$ = 存在单位根（非平稳）。（排除 A、B）
+
+    由此构成四个诊断结论：
+    1. **ADF 拒绝 + KPSS 不拒绝**：双向一致指向**平稳 $I(0)$**（最理想的可交易价差信号）；
+    2. **ADF 不拒绝 + KPSS 拒绝**：双向一致指向**单位根非平稳 $I(1)$**（需差分或寻协整）；
+    3. **ADF 不拒绝 + KPSS 不拒绝**：**并非证明平稳，而是样本功效不足（Inconclusive）**！例如样本过短、或序列是慢速均值回归（$\phi = 0.97$），数据既不足以推翻单位根，也不足以推翻平稳性（排除 A）；
+    4. **ADF 拒绝 + KPSS 拒绝**：并非代码出错（排除 D），在金融实盘中非常常见！它往往意味着序列既不是标准随机游走，也不是简单常均值 $I(0)$，典型成因包括：**分数阶单整 $I(d)\;(0 < d < 1)$（长记忆过程）**、**均值/方差发生结构性断裂（Regime Shift）**，或实际是**趋势平稳**但 KPSS 仅用了无趋势的水平平稳设定！
+
+    **2. ADF vs Phillips–Perron（PP）的核心差异**
+    - **ADF** 采用**参数化**方式：在 Dickey–Fuller 回归方程右侧显式加入 $p$ 阶滞后差分 $\sum_{j=1}^p \gamma_j \Delta y_{t-j}$ 来白化残差，需选择滞后阶数 $p$；
+    - **Phillips–Perron（PP）** 采用**非参数化**方式：直接跑不含滞后差分的基础 DF 回归，然后用 **Newey–West（HAC）风格的长期方差估计**直接对检验统计量做非参数修正，因而既免去了精确选定 AR 滞后阶数的困扰，也能在残差存在一般形式异方差与自相关时保持渐近有效（排除 A、B、D）。
+
+    综上，正确答案选 **C**。
+- id: timeseries_018
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - ljung_box
+  - aic
+  - bic
+  - model_selection
+  - residual_diagnostics
+  difficulty: 2
+  title: ARMA 残差 Ljung–Box 自由度修正与 AIC / BIC 信息准则的渐近性质对比
+  prompt: |-
+    研究员在长度为 $T = 500$ 的平稳收益序列上拟合了 $\text{ARMA}(p, q)$ 模型，随后利用滞后 $m$ 阶（$m > p + q$）的 **Ljung–Box $Q(m)$ 检验**诊断残差是否还残留序列相关性，并对比 **AIC**（$-2\ell + 2k$）与 **BIC**（$-2\ell + k\ln T$）来挑选最优阶数 $(p, q)$（$k$ 为待估参数个数）。
+
+    关于 Ljung–Box 检验的渐近分布自由度以及 AIC 与 BIC 的惩罚力度和渐近性质，下列哪项**正确**？
+  options:
+  - key: A
+    text: 检验原始序列与 $\text{ARMA}(p, q)$ 残差时，Ljung–Box $Q(m)$ 均渐近服从 $\chi^2_m$；在 $T = 500$ 下 AIC 惩罚系数高于 BIC，因此
+      AIC 倾向于选出更简洁的低阶模型
+  - key: B
+    text: 对 $\text{ARMA}(p, q)$ 残差做 Ljung–Box 检验时，渐近分布自由度须修正为 $\chi^2_{m - p - q}$；当真实过程为有限阶 ARMA 时，AIC 具有模型选择一致性，而
+      BIC 易过选高阶
+  - key: C
+    text: 对 $\text{ARMA}(p, q)$ 残差做 Ljung–Box 检验时，渐近分布自由度应增至 $\chi^2_{m + p + q}$；在 $T \ge 8$ 时 BIC 惩罚严于 AIC，且在有限阶与无穷阶
+      DGP 下一步预测均优于 AIC
+  - key: D
+    text: 对 $\text{ARMA}(p, q)$ 残差做 Ljung–Box 检验须用 $\chi^2_{m - p - q}$；$T \ge 8$ 时 BIC 惩罚更重且在有限阶真模型下具选择一致性，而真实过程为无穷阶时
+      AIC 更具渐近预测有效性
+  answer:
+  - D
+  explanation: |-
+    这是 Box–Jenkins 建模闭环（定阶 $\to$ 估计 $\to$ 残差诊断）中最容易疏忽的两组细节：
+
+    **1. Ljung–Box $Q(m)$ 统计量与自由度损失**
+    Ljung–Box 统计量定义为：
+    $$
+    Q(m) = T(T + 2)\sum_{k=1}^{m} \frac{\hat{\rho}_k^2}{T - k}
+    $$
+    - 若直接作用于**原始观测序列**检验是否为白噪声，未估计 ARMA 参数，渐近分布为 $\chi^2_m$；
+    - 若作用于**已拟合 $\text{ARMA}(p, q)$ 模型的残差** $\hat{\varepsilon}_t$，因极大似然估计已消耗了 $p + q$ 个自由度来吸收前若干阶自相关（使样本残差自相关人为偏小），其渐近零分布必须减去 $p + q$，变为 **$\chi^2_{m - p - q}$**（且必须保证 $m > p + q$，排除 A、C）！如果在调用 `acorr_ljungbox` 时忘记传入 `model_df = p + q`，用过大的 $\chi^2_m$ 临界值会低估显著性，放过本应继续改进的残差自相关。
+
+    **2. AIC vs BIC：惩罚力度、一致性与预测有效性**
+    比较两者的复杂度惩罚项：
+    $$
+    \text{AIC} = -2\ell + 2k, \qquad \text{BIC} = -2\ell + k\ln T
+    $$
+    - **惩罚大小**：只要 $T \ge 8$，就有 $\ln T > \ln 8 \approx 2.08 > 2$（在本题 $T = 500$ 时 $\ln 500 \approx 6.21 \gg 2$），因此 **BIC 惩罚远严于 AIC**，选出的模型更简约（排除 A）。
+    - **一致性（Consistency）vs 有效性（Efficiency）**：
+      - 若真实 DGP 确为某个**有限阶** $\text{ARMA}(p_0, q_0)$ 且包含在候选模型池中，随着 $T \to \infty$，**BIC 以概率 $1$ 精准选中真实阶数**（一致）；而 AIC 因固定惩罚系数 $2$ 偏宽松，即使 $T \to \infty$ 仍有正概率过选多余滞后项（不一致，排除 B）；
+      - 然而，金融真实过程几乎从不是严格有限阶模型（更接近无穷维 $\text{AR}(\infty)$ 逼近）。此时 **AIC 具有渐近极小极大预测有效性（Asymptotic Efficiency）**，能在有限样本下随 $T$ 增大适度扩展阶数以最小化均方预测误差，而 BIC 可能因惩罚过重而欠拟合（排除 C 后半句）。
+
+    综上，正确答案选 **D**。
+- id: timeseries_019
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_arma_stationarity
+  tags:
+  - dickey_fuller
+  - super_consistency
+  - ar1_forecasting
+  - random_walk
+  - forecast_variance
+  difficulty: 3
+  title: 单位根 Dickey–Fuller 非标准渐近分布与 AR(1) / 随机游走多步预测性质
+  prompt: '对比单位根检验回归 $Y_t = \phi Y_{t-1} + \varepsilon_t$（$\varepsilon_t \stackrel{\text{i.i.d.}}{\sim} (0,
+    \sigma_\varepsilon^2)$）在 $H_0: \phi = 1$ 下的大样本统计性质，以及平稳 $\text{AR}(1)$ 与随机游走的 $h$ 步向前最小均方误差（MMSE）预测特征，下列说法**正确**的有哪些？（多选）'
+  options:
+  - key: A
+    text: '在 $H_0: \phi = 1$ 下，OLS 统计量 $t = (\hat{\phi} - 1)/\text{SE}(\hat{\phi})$ 在 $T \to \infty$ 时由中心极限定理收敛到标准正态
+      $\mathcal{N}(0, 1)$，因此可直接对照左尾临界值 $-1.645$ 检验平稳性'
+  - key: B
+    text: '在 $H_0: \phi = 1$ 下，OLS 估计量 $\hat{\phi}$ 具 $O_p(T^{-1})$ 超一致性，但检验统计量 $t = (\hat{\phi} - 1)/\text{SE}(\hat{\phi})$
+      收敛至左偏 Dickey–Fuller 分布，含截距或趋势时临界值更负'
+  - key: C
+    text: 平稳 $\text{AR}(1)$（$|\phi| < 1$）的 $h$ 步预测 $\hat{X}_{t+h \mid t} = \mu + \phi^h (X_t - \mu)$ 回归至均值
+      $\mu$，且预测误差方差 $\sigma_\varepsilon^2 \frac{1 - \phi^{2h}}{1 - \phi^2}$ 收敛至有限平稳方差
+  - key: D
+    text: 无漂移纯随机游走 $Y_t = Y_{t-1} + \varepsilon_t$ 的任意 $h \ge 1$ 步 MMSE 最优预测均为当期值 $Y_t$，且因每期白噪声独立同分布，其 $h$
+      步预测误差方差对任意 $h \ge 1$ 均保持 $\sigma_\varepsilon^2$
+  answer:
+  - B
+  - C
+  explanation: |-
+    这道题打通「单位根非标准推断」与「多步预测方差演化」两大时间序列核心：
+
+    - **A 错误，B 正确**：当 $\phi = 1$ 时，$Y_t = \sum_{s=1}^t \varepsilon_s$ 的样本平方和 $\sum Y_{t-1}^2$ 以 $O_p(T^2)$ 而非平稳情形的 $O_p(T)$ 阶增长，而分子 $\sum Y_{t-1}\varepsilon_t$ 为 $O_p(T)$ 阶，因此 $\hat{\phi} - 1 = O_p(T^{-1})$，收敛速度远快于常规的 $O_p(T^{-1/2})$（**超一致性，Super-consistency**）。然而，其规范化极限分布不再是正态分布，而是标准布朗运动 $W(r)$ 的非线性泛函：
+      $$
+      T(\hat{\phi} - 1) \xrightarrow{d} \frac{\frac{1}{2}(W(1)^2 - 1)}{\int_0^1 W(r)^2\,dr}, \qquad t_{\text{DF}} \xrightarrow{d} \frac{\frac{1}{2}(W(1)^2 - 1)}{\sqrt{\int_0^1 W(r)^2\,dr}}
+      $$
+      该分布明显左偏，一旦模型中加入截距项（$5\%$ 临界值约 $-2.86$）或再加时间趋势项（$5\%$ 临界值约 $-3.41$），临界值比标准正态单尾 $-1.645$ 严苛得多！误用标准正态临界值会造成海量伪平稳假阳性。
+    - **C 正确**：将平稳 $\text{AR}(1)$ 反复迭代 $h$ 步：
+      $$
+      X_{t+h} - \mu = \phi^h (X_t - \mu) + \sum_{j=0}^{h-1} \phi^j \varepsilon_{t+h-j}
+      $$
+      取条件期望得 MMSE 点预测 $\hat{X}_{t+h \mid t} = \mu + \phi^h (X_t - \mu) \xrightarrow{h \to \infty} \mu$；预测误差为 $e_{t+h \mid t} = \sum_{j=0}^{h-1} \phi^j \varepsilon_{t+h-j}$，方差为：
+      $$
+      \text{Var}(e_{t+h \mid t}) = \sigma_\varepsilon^2 \sum_{j=0}^{h-1} \phi^{2j} = \sigma_\varepsilon^2 \frac{1 - \phi^{2h}}{1 - \phi^2} \xrightarrow{h \to \infty} \frac{\sigma_\varepsilon^2}{1 - \phi^2} = \text{Var}(X_t)
+      $$
+      这说明平稳过程的长期预测置信带最终会收敛到一个**有限宽度的水平管道**。
+    - **D 错误**：无漂移随机游走的最优 $h$ 步预测确实是 $\hat{Y}_{t+h \mid t} = \mathbb{E}_t[Y_t + \sum_{j=1}^h \varepsilon_{t+j}] = Y_t$，但预测误差 $e_{t+h \mid t} = \sum_{j=1}^h \varepsilon_{t+j}$ 是 $h$ 期独立冲击的累加，因此预测误差方差为 **$h \sigma_\varepsilon^2$**（随 $h$ 线性发散、置信区间宽度按 $\sqrt{h}$ 无限扩张，绝非保持常数 $\sigma_\varepsilon^2$）！
+
+    综上，正确选项为 **B、C**。
+- id: timeseries_020
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - granger_representation
+  - vecm
+  - error_correction
+  - cointegration
+  - price_discovery
+  difficulty: 3
+  title: Granger 表示定理、VECM 误差修正速度符号与价格发现（弱外生性）
+  prompt: |-
+    设同品种股指现货对数价格 $y_t$ 与主力期货对数价格 $x_t$ 均为 $I(1)$ 过程，且两者存在协整关系，均衡偏离价差 $z_{t-1} = y_{t-1} - \beta x_{t-1}$ 为平稳 $I(0)$ 过程（$\beta > 0$）。写出如下两变量误差修正模型（VECM）：
+    $$
+    \Delta y_t = \alpha_y z_{t-1} + \varepsilon_{y,t}, \qquad \Delta x_t = \alpha_x z_{t-1} + \varepsilon_{x,t}
+    $$
+    依据 **Granger 表示定理（Granger Representation Theorem）**，关于误差修正速度系数 $(\alpha_y, \alpha_x)$ 的平稳回归条件以及价格发现含义，下列哪项**正确**？
+  options:
+  - key: A
+    text: 价差服从 $\Delta z_t = (\alpha_y - \beta \alpha_x) z_{t-1} + \eta_t$，稳定回归要求 $-2 < \alpha_y - \beta\alpha_x
+      < 0$；若 $\alpha_x = 0$ 且 $\alpha_y < 0$，表明期货 $x_t$ 弱外生并主导价格发现
+  - key: B
+    text: 价差回归稳定要求两个调整速度同为正号（$\alpha_y > 0$ 且 $\alpha_x > 0$），以便当 $z_{t-1} > 0$ 时推高价格消解偏离；若 $\alpha_x = 0$
+      且 $\alpha_y > 0$，表明现货 $y_t$ 主导价格发现
+  - key: C
+    text: 两变量协整体系因对称纠偏，要求 $\alpha_y$ 与 $\alpha_x$ 同时非零且满足 $\alpha_y + \beta \alpha_x = 0$；若测得 $\alpha_x = 0$，则说明
+      $y_t$ 与 $x_t$ 之间不存在协整与误差修正机制
+  - key: D
+    text: Granger 表示定理表明协整关系可由纯一阶差分 $\text{VAR}(p)$（不含水平项 $z_{t-1}$）完整刻画；若 VECM 中 $\alpha_x = 0$ 且 $\alpha_y
+      < 0$，则说明现货 $y_t$ 单向 Granger 领先期货 $x_t$
+  answer:
+  - A
+  explanation: |-
+    **Granger 表示定理**与 **VECM（向量误差修正模型）** 是把「静态协整关系」翻译成「动态交易与价格发现机制」的桥梁：
+
+    **1. Granger 表示定理与价差动态方程**
+    Granger 表示定理核心结论：一组 $I(1)$ 变量存在协整关系 $\iff$ 它们可以表示为一个带水平误差修正项 $z_{t-1}$ 的 VECM（若去掉 $z_{t-1}$ 只对 $(\Delta y_t, \Delta x_t)$ 跑纯差分 VAR，会丢失长期均衡信息并造成模型设定偏误，排除 D）。
+    用第一式减去 $\beta$ 倍第二式，即可立得价差 $z_t = y_t - \beta x_t$ 的一阶动态方程：
+    $$
+    \Delta z_t = \Delta y_t - \beta \Delta x_t = (\alpha_y - \beta \alpha_x) z_{t-1} + (\varepsilon_{y,t} - \beta \varepsilon_{x,t})
+    $$
+    等价于 $\text{AR}(1)$ 形式 $z_t = (1 + \alpha_y - \beta\alpha_x) z_{t-1} + \eta_t$。为使 $z_t$ 平稳回归，需自回归根 $|1 + \alpha_y - \beta\alpha_x| < 1$，即：
+    $$
+    -2 < \alpha_y - \beta\alpha_x < 0
+    $$
+    直觉验证：当上期 $z_{t-1} = y_{t-1} - \beta x_{t-1} > 0$（现货 $y$ 相对偏贵、期货 $x$ 相对偏便宜）时，纠偏力量要么把偏贵的 $y$ 往下拉（$\alpha_y < 0$），要么把偏便宜的 $x$ 往上拉（$\alpha_x > 0$），使综合速度 $\alpha_y - \beta\alpha_x < 0$（排除 B、C）。
+
+    **2. 弱外生性与价格发现（Price Discovery）**
+    协整只要求**至少有一个**价格对偏离做出反应（即 $\alpha_y, \alpha_x$ 不全为零，排除 C）。特别地，当 $\alpha_x = 0$ 且 $\alpha_y \in (-2, 0)$ 时：
+    - 期货价格变化 $\Delta x_t = \varepsilon_{x,t}$ 完全不受上期基差偏离 $z_{t-1}$ 影响，称 $x_t$ 对长期协整参数具有**弱外生性（Weak Exogeneity）**；
+    - 全部误差修正负担都落在现货 $\Delta y_t = \alpha_y z_{t-1} + \varepsilon_{y,t}$ 身上，说明新信息先在流动性更高、杠杆更低的期货市场 $x_t$ 反映出来，随后现货 $y_t$ 被动向期货靠拢——期货 $x_t$ 主导价格发现（且 $x$ 单向 Granger 领先于 $y$，排除 B、D）。
+
+    综上，正确答案选 **A**。
+- id: timeseries_021
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - johansen_test
+  - engle_granger
+  - cointegration
+  - trace_test
+  - max_eigenvalue
+  difficulty: 3
+  title: 多资产协整：Johansen 迹检验 / 最大特征值检验与 Engle–Granger 局限对比
+  prompt: |-
+    某量化团队计划在 $K = 4$ 个相互关联的能源期货品种（原油、汽油、取暖油、燃料油的对数价格向量 $\mathbf{y}_t \in \mathbb{R}^4$，各分量均为 $I(1)$）上构建多腿统计套利篮子，考察 VECM 形式 $\Delta \mathbf{y}_t = \Pi \mathbf{y}_{t-1} + \sum_{i=1}^{p-1} \Gamma_i \Delta \mathbf{y}_{t-i} + \boldsymbol{\varepsilon}_t$（其中 $\Pi = \boldsymbol{\alpha}\boldsymbol{\beta}^\top$）。
+
+    对比 **Engle–Granger 两步法** 与 **Johansen 极大似然协整检验**（特征根降序记为 $\hat{\lambda}_1 \ge \hat{\lambda}_2 \ge \hat{\lambda}_3 \ge \hat{\lambda}_4$），下列哪项**正确**？
+  options:
+  - key: A
+    text: Engle–Granger 两步法具方向对称性（$y_1$ 对 $y_2$ 与 $y_2$ 对 $y_1$ 回归所得对冲比互为倒数且残差检验一致），且在 $K = 4$ 资产篮子中经单次多元 OLS
+      即可识别全部独立协整向量
+  - key: B
+    text: Engle–Granger 具方向不对称性且至多检出 1 个协整向量；Johansen 检验 $\Pi$ 的秩 $r$：$0 < r < K$ 对应 $r$ 个协整向量，$r = K$ 表明全为
+      $I(0)$，迹检验验 $r \le r_0$、最大特征值验 $r = r_0$ 对 $r_0 + 1$
+  - key: C
+    text: 在 Johansen 框架下，若矩阵 $\Pi$ 满秩（$r = K = 4$），说明四个非平稳 $I(1)$ 期货之间存在 $4$ 个线性独立的协整配对组合；若秩 $r = 0$，则说明四条价格序列均已各自平稳
+      $I(0)$
+  - key: D
+    text: Johansen 迹检验统计量 $\lambda_{\text{trace}}(r_0) = -T\ln(1 - \hat{\lambda}_{r_0 + 1})$ 仅使用第 $r_0 + 1$
+      个特征根检验 $r = r_0$ 对比 $r_0 + 1$，而最大特征值检验对尾部全部特征根求和以检验 $r \le r_0$ 对比 $r > r_0$
+  answer:
+  - B
+  explanation: |-
+    当统计套利从「双股票配对」扩展到「$K \ge 3$ 品种篮子（如裂解价差、国债蝶式套利、跨行业 ETF 篮子）」时，必须从 Engle–Granger 升级到 **Johansen 协整框架**：
+
+    **1. Engle–Granger 两步法的两大结构性短板（排除 A）**
+    - **归一化/方向不对称性**：在有限样本下，OLS 最小化垂直残差平方和，用 $y_1$ 对 $y_2$ 回归得到的 $\hat{\beta}_{12}$ 一般不等于用 $y_2$ 对 $y_1$ 回归所得 $\hat{\beta}_{21}$ 的倒数（$\hat{\beta}_{12}\hat{\beta}_{21} = R^2 < 1$），两者的残差 ADF 检验甚至可能得出相反的协整结论！
+    - **单向量局限**：$K$ 个 $I(1)$ 变量之间最多可存在 $K - 1$ 个线性独立的协整关系，而 Engle–Granger 单方程 OLS 一次只能给出一个线性组合（且当真实秩 $r \ge 2$ 时，单方程估计出的是多个协整向量的混合，无法拆解全部独立套利维度）。
+
+    **2. Johansen 框架中矩阵 $\Pi = \boldsymbol{\alpha}\boldsymbol{\beta}^\top$ 的秩 $r$ 含义（排除 C）**
+    - **$r = 0$**：$\Pi = \mathbf{0}$，不存在任何协整关系，应仅对一阶差分 $\Delta \mathbf{y}_t$ 建立纯差分 VAR；
+    - **$0 < r < K$**：存在 **$r$ 个线性独立的协整向量**（$\boldsymbol{\beta}$ 为 $K \times r$ 列满秩矩阵，对应 $r$ 条可交易平稳价差），同时整个系统由 **$K - r$ 个共同随机趋势（Common Stochastic Trends）**驱动；
+    - **$r = K$（满秩）**：$\Pi$ 可逆，说明水平向量 $\mathbf{y}_t$ 本身所有分量就已经是平稳 **$I(0)$** 过程（直接跑水平 VAR 即可，而非 $I(1)$ 协整！）。
+
+    **3. 迹检验（Trace）vs 最大特征值检验（Max-Eigenvalue）（排除 D）**
+    两者原假设、备择假设与统计量公式不要写反：
+    - **迹检验（Trace Test）**：$H_0: r \le r_0$ vs $H_1: r > r_0$，联合利用尾部全部 $K - r_0$ 个特征根：
+      $$
+      \lambda_{\text{trace}}(r_0) = -T \sum_{i = r_0 + 1}^{K} \ln(1 - \hat{\lambda}_i)
+      $$
+    - **最大特征值检验（Max-Eigenvalue Test）**：$H_0: r = r_0$ vs $H_1: r = r_0 + 1$，逐步聚焦下一个最大特征根：
+      $$
+      \lambda_{\max}(r_0, r_0 + 1) = -T \ln(1 - \hat{\lambda}_{r_0 + 1})
+      $$
+    实务中从 $r_0 = 0, 1, \dots, K-1$ 序贯检验，遇到首次无法拒绝的 $r_0$ 即确定协整秩。
+
+    综上，正确答案选 **B**。
+- id: timeseries_022
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - garch
+  - volatility_forecast
+  - half_life
+  - mean_reversion
+  - time_series
+  difficulty: 3
+  title: GARCH(1,1) 多步波动率预测公式、滞后指数陷阱与冲击半衰期计算
+  prompt: |-
+    设某股指日收益率创新项 $\varepsilon_t = \sigma_t z_t$（$z_t \stackrel{\text{i.i.d.}}{\sim} (0, 1)$）服从弱平稳 $\text{GARCH}(1,1)$ 过程：
+    $$
+    \sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2
+    $$
+    估计参数为 $\omega = 2.0 \times 10^{-5}$，$\alpha = 0.10$，$\beta = 0.80$。在 $t$ 日收盘后（信息集 $\mathcal{F}_t$ 已知），已精确算出下一交易日（$h = 1$ 步）的条件方差预测为 $\sigma_{t+1}^2 = 6.0 \times 10^{-4}$（反映当日市场剧烈震荡）。
+
+    则该过程的长期无条件方差 $\bar{\sigma}^2$、$h = 3$ 步向前条件方差预测 $\mathbb{E}_t[\sigma_{t+3}^2]$ 以及波动率冲击衰减一半所需的半衰期 $h_{1/2}$ 分别约为（参考 $\ln 2 \approx 0.6931,\; \ln 0.90 \approx -0.1054$）：
+  options:
+  - key: A
+    text: $\bar{\sigma}^2 = 2.0 \times 10^{-4}$，$\mathbb{E}_t[\sigma_{t+3}^2] = 4.916 \times 10^{-4}$，冲击半衰期
+      $h_{1/2} \approx 6.58$ 个交易日
+  - key: B
+    text: $\bar{\sigma}^2 = 1.0 \times 10^{-4}$，$\mathbb{E}_t[\sigma_{t+3}^2] = 5.050 \times 10^{-4}$，冲击半衰期
+      $h_{1/2} \approx 3.11$ 个交易日
+  - key: C
+    text: $\bar{\sigma}^2 = 2.0 \times 10^{-4}$，$\mathbb{E}_t[\sigma_{t+3}^2] = 4.560 \times 10^{-4}$，冲击半衰期
+      $h_{1/2} \approx 3.11$ 个交易日
+  - key: D
+    text: $\bar{\sigma}^2 = 2.0 \times 10^{-4}$，$\mathbb{E}_t[\sigma_{t+3}^2] = 5.240 \times 10^{-4}$，冲击半衰期
+      $h_{1/2} \approx 6.58$ 个交易日
+  answer:
+  - D
+  explanation: |-
+    这是衍生品定价与风控（如波动率期限结构预测、多日 VaR 估算）中最经典的 **GARCH(1,1) 递推计算题**，特别要避开指数 $h - 1$ 写成 $h$ 的头号易错点！
+
+    **1. 长期无条件方差 $\bar{\sigma}^2$**
+    记波动率持续性系数 $p = \alpha + \beta = 0.10 + 0.80 = 0.90 < 1$，则：
+    $$
+    \bar{\sigma}^2 = \frac{\omega}{1 - \alpha - \beta} = \frac{2.0 \times 10^{-5}}{1 - 0.90} = 2.0 \times 10^{-4}
+    $$
+    （对应长期日波动率 $\sqrt{2\times 10^{-4}} \approx 1.41\%$；选项 B 错把分母算成 $1 - \beta = 0.20$ 得 $1.0 \times 10^{-4}$。）
+
+    **2. $h$ 步向前条件方差预测（警惕 $h - 1$ 指数！）**
+    因为 $\sigma_{t+1}^2 = \omega + \alpha \varepsilon_t^2 + \beta \sigma_t^2$ 完全由 $\mathcal{F}_t$ 决定，利用 $\omega = (1 - \alpha - \beta)\bar{\sigma}^2$ 与 $\mathbb{E}_t[\varepsilon_{t+k}^2] = \mathbb{E}_t[\sigma_{t+k}^2]$（对任意 $k \ge 1$），向前递推：
+    $$
+    \begin{aligned}
+    \mathbb{E}_t[\sigma_{t+2}^2] - \bar{\sigma}^2 &= (\alpha + \beta)(\sigma_{t+1}^2 - \bar{\sigma}^2) \\
+    \mathbb{E}_t[\sigma_{t+h}^2] - \bar{\sigma}^2 &= (\alpha + \beta)^{h - 1}(\sigma_{t+1}^2 - \bar{\sigma}^2)
+    \end{aligned}
+    $$
+    当 $h = 3$ 时，指数是 **$h - 1 = 2$** 而非 $3$！代入 $\sigma_{t+1}^2 - \bar{\sigma}^2 = (6.0 - 2.0)\times 10^{-4} = 4.0 \times 10^{-4}$：
+    $$
+    \mathbb{E}_t[\sigma_{t+3}^2] = 2.0 \times 10^{-4} + 0.90^{3 - 1} \times (4.0 \times 10^{-4}) = (2.0 + 0.81 \times 4.0)\times 10^{-4} = 5.240 \times 10^{-4}
+    $$
+    - **选项 A 陷阱**：误用 $(\alpha + \beta)^h = 0.90^3 = 0.729$，错算出 $(2.0 + 0.729 \times 4.0)\times 10^{-4} = 4.916 \times 10^{-4}$；
+    - **选项 C 陷阱**：误用 $\beta^2 = 0.80^2 = 0.64$ 代替 $(\alpha + \beta)^2 = 0.81$，错算出 $(2.0 + 0.64 \times 4.0)\times 10^{-4} = 4.560 \times 10^{-4}$（忽略了 $\mathbb{E}_t[\varepsilon_{t+1}^2] = \sigma_{t+1}^2$ 项中的 $\alpha$ 贡献！）。
+
+    **3. 波动率冲击半衰期 $h_{1/2}$**
+    令衰减因子 $(\alpha + \beta)^{h_{1/2}} = \frac{1}{2}$，解得：
+    $$
+    h_{1/2} = \frac{\ln(0.5)}{\ln(\alpha + \beta)} = \frac{-0.6931}{-0.1054} \approx 6.58 \text{ 个交易日}
+    $$
+    （选项 B、C 错用 $\ln(0.5)/\ln\beta = -0.6931/\ln(0.80) \approx 3.11$，遗漏了 $\alpha$。）
+
+    综上，正确答案选 **D**。
+- id: timeseries_023
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - igarch
+  - ewma
+  - riskmetrics
+  - realized_volatility
+  - har_rv
+  - microstructure_noise
+  difficulty: 3
+  title: IGARCH / RiskMetrics EWMA 无均值回归性质与高频已实现波动率（RV / HAR-RV）
+  prompt: |-
+    在波动率建模实践中，除了日频 $\text{GARCH}(1,1)$，风控与高频研究还广泛使用 **RiskMetrics EWMA**（$\sigma_t^2 = \lambda \sigma_{t-1}^2 + (1 - \lambda)r_{t-1}^2$，日频典型值 $\lambda = 0.94$）以及基于日内高频收益的**已实现波动率** $\text{RV}_t = \sum_{j=1}^{M} r_{t,j}^2$ 和 **HAR-RV** 模型（Corsi, 2009）。
+
+    关于 EWMA（IGARCH）的预测期限结构以及高频 RV 在抽样频率趋近逐笔（Tick）时的统计行为，下列哪项**正确**？
+  options:
+  - key: A
+    text: RiskMetrics EWMA 属于弱平稳 $\text{GARCH}(1,1)$ 特例（长期方差 $0.06/0.94$）；计算日内 $\text{RV}_t$ 时抽样间隔越短（如 1 秒或逐笔），估计偏差与方差均越小，为无偏一致估计量
+  - key: B
+    text: RiskMetrics EWMA 是 $\omega = 0,\; \alpha + \beta = 1$ 的 $\text{IGARCH}(1,1)$，多步预测 $\mathbb{E}_t[\sigma_{t+h}^2]
+      = \sigma_{t+1}^2$ 无均值回归；逐笔 $\text{RV}_t$ 因微观结构噪声向上偏倚，常改用 5 分钟抽样配 HAR-RV
+  - key: C
+    text: RiskMetrics EWMA 因 $\lambda = 0.94 < 1$ 具备快速均值回归特性，多步预测以半衰期约 $11$ 天回落至历史均值；逐笔高频抽样下微观结构噪声彼此抵消，使 $\text{RV}_t$
+      向下低估真实积分方差
+  - key: D
+    text: HAR-RV 需对 $\text{RV}_t$ 施加分数阶差分 $(1 - L)^d$ 并用非线性极大似然求解才能捕捉长记忆；而 RiskMetrics EWMA 的多步单日条件方差预测随步长线性递增
+      $\mathbb{E}_t[\sigma_{t+h}^2] = h\,\sigma_{t+1}^2$
+  answer:
+  - B
+  explanation: |-
+    这道题衔接了传统低频风险管理（RiskMetrics）与现代高频波动率计量（RV / HAR-RV）的核心直觉：
+
+    **1. RiskMetrics EWMA = 无截距 $\text{IGARCH}(1,1)$（排除 A、C、D）**
+    将 $\sigma_t^2 = 0.94\sigma_{t-1}^2 + 0.06 r_{t-1}^2$ 对照标准 $\text{GARCH}(1,1)$ 可见：$\omega = 0,\; \alpha = 1 - \lambda = 0.06,\; \beta = \lambda = 0.94$，满足 **$\alpha + \beta = 1$**，正是单位根型积分 GARCH（**IGARCH**）特例！
+    由此直接推出两大性质：
+    - 长期无条件方差 $\frac{\omega}{1 - \alpha - \beta}$ 无定义（不存在有限二阶矩平稳均值）；
+    - 多步条件方差预测：$\mathbb{E}_t[\sigma_{t+2}^2] = 0.94\sigma_{t+1}^2 + 0.06\mathbb{E}_t[r_{t+1}^2] = (0.94 + 0.06)\sigma_{t+1}^2 = \sigma_{t+1}^2$，归纳得对**任意 $h \ge 1$ 均有 $\mathbb{E}_t[\sigma_{t+h}^2] = \sigma_{t+1}^2$**（单日条件方差预测水平完全平坦、无均值回归；注意 $h$ 天**累计**方差才是 $h\sigma_{t+1}^2$，排除 D！）。因此 EWMA 做 1 天 VaR 简明好用，但用于中长期期权定价或 20 天风控会严重扭曲波动率期限结构（暴跌后误以为高波动永远不回落）。
+
+    **2. 高频已实现波动率（RV）的微观结构噪声陷阱（排除 A、C）**
+    在无摩擦连续半鞅扩散模型下，令抽样数 $M \to \infty$（间隔 $\Delta \to 0$），$\text{RV}_t = \sum_{j=1}^M r_{t,j}^2$ 依概率收敛至真实积分方差 $\int_0^1 \sigma_s^2\,ds$。但在真实盘口中，观测对数价格 $p_t = p_t^* + \eta_t$ 混杂了买卖价差反弹与最小跳动价位引起的**微观结构噪声 $\eta_t$**（方差 $\sigma_\eta^2$）：
+    $$
+    \mathbb{E}[\text{RV}_t] \approx \int_0^1 \sigma_s^2\,ds + 2 M \sigma_\eta^2
+    $$
+    当抽样频率加密至 1 秒或逐笔时，$M$ 极大，噪声项 $2M\sigma_\eta^2$ **向上发散**，导致波动率特征图（Volatility Signature Plot）在左端急剧翘起、严重**高估**真实波动率！经典工程解法包括：5 分钟稀疏抽样（在离散化误差与噪声偏差间折中）、Zhang–Mykland–Aït-Sahalia 双尺度估计量（TSRV）或 Barndorff-Nielsen 已实现核（Realized Kernel）。
+
+    **3. HAR-RV 的简约威力（排除 D）**
+    Corsi（2009）提出的 **HAR-RV** 模型受异质市场假说启发，直接用**普通线性 OLS** 将未来 RV 对日、周（5 日均值）、月（22 日均值）三层历史 RV 回归：
+    $$
+    \text{RV}_{t+1} = c + \beta_d \text{RV}_t^{(d)} + \beta_w \text{RV}_t^{(w)} + \beta_m \text{RV}_t^{(m)} + u_{t+1}
+    $$
+    它无需复杂的分数阶极大似然（FIGARCH/ARFIMA），仅凭 4 个线性参数即可高度逼近波动率的长记忆衰减特征，在实盘样本外预测中屡屡击败复杂 GARCH 族模型。
+
+    综上，正确答案选 **B**。
+- id: timeseries_024
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - kalman_filter
+  - state_space
+  - dynamic_hedge_ratio
+  - pairs_trading
+  - lookahead_bias
+  difficulty: 3
+  title: 卡尔曼滤波（Kalman Filter）状态空间建模、时变对冲比与回测防泄漏边界
+  prompt: |-
+    在动态配对交易或时变 Alpha 因子追踪中，常将时变截距与对冲比例 $\theta_t = (\alpha_t, \beta_t)^\top$ 建模为线性高斯状态空间模型：
+    - 观测方程：$y_t = x_t^\top \theta_t + v_t,\quad v_t \sim \mathcal{N}(0, R)$；
+    - 状态转移：$\theta_t = \theta_{t-1} + w_t,\quad w_t \sim \mathcal{N}(0, Q)$。
+
+    关于卡尔曼滤波（Kalman Filter）的递推性质、信噪比 $Q/R$ 的调控机制以及量化回测规范，下列说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在线性高斯假设下，卡尔曼滤波交替执行预测与基于增益 $K_t$ 的更新两步递推，在每期 $t$ 给出基于当期信息集 $\mathcal{F}_t$ 的精确 MMSE 状态估计 $\hat{\theta}_{t
+      \mid t}$
+  - key: B
+    text: 当状态转移噪声协方差 $Q$ 远大于观测噪声方差 $R$（信噪比 $Q/R$ 很大）时，卡尔曼增益 $K_t$ 会趋近于 $0$，使估计出的对冲比 $\hat{\beta}_t$ 忽略新观测、冻结在初值附近
+  - key: C
+    text: 相比固定窗口滚动 OLS，卡尔曼滤波可避免早期极值滑出窗口引起的参数跳变（Ghost Effect），遇到停牌缺失可直接跳过更新步仅做预测步，并由信噪比 $Q/R$ 控制追踪灵敏度
+  - key: D
+    text: 在历史回测中须使用单向递推的卡尔曼滤波 $\mathbb{E}[\theta_t \mid \mathcal{F}_t]$ 生成交易信号，避免直接使用全样本前向–后向平滑估计 $\mathbb{E}[\theta_t
+      \mid \mathcal{F}_T]$ 而引入未来函数
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **卡尔曼滤波（Kalman Filter）**是统计套利与动态因子权重追踪中最受欢迎的在线贝叶斯状态估计算法，逐项拆解：
+
+    - **A 正确**：在线性高斯假设下，状态后验分布始终保持高斯，卡尔曼滤波的两步递推：
+      1. **Predict**：$\hat{\theta}_{t \mid t-1} = \hat{\theta}_{t-1 \mid t-1}$，先验协方差 $P_{t \mid t-1} = P_{t-1 \mid t-1} + Q$；
+      2. **Update**：新息 $e_t = y_t - x_t^\top \hat{\theta}_{t \mid t-1}$，新息方差 $S_t = x_t^\top P_{t \mid t-1} x_t + R$，卡尔曼增益 $K_t = P_{t \mid t-1} x_t S_t^{-1}$，后验更新 $\hat{\theta}_{t \mid t} = \hat{\theta}_{t \mid t-1} + K_t e_t$，
+      给出了给定 $\mathcal{F}_t$ 下的精确条件期望 $\mathbb{E}[\theta_t \mid \mathcal{F}_t]$，亦即全局 MMSE 最优估计。
+    - **B 错误（方向完全写反！）**：观察增益公式 $K_t = \frac{P_{t \mid t-1} x_t}{x_t^\top P_{t \mid t-1} x_t + R}$：
+      - 当 **$Q/R$ 很大**（真实状态 $\beta_t$ 变化快、观测噪声 $R$ 极小）时，$P_{t \mid t-1}$ 相对 $R$ 很大，卡尔曼增益 $K_t$ **增大**，滤波器高度信任最新观测并迅速追踪 $\beta_t$ 的变化；
+      - 相反，只有当 **$Q \to 0$**（假设真实 $\beta_t$ 恒定不变）或观测噪声 **$R \to \infty$** 时，$K_t \to 0$，模型才停止剧烈更新（当 $Q = 0$ 时精确退化为经典递推最小二乘 Recursive OLS）。
+    - **C 正确**：滚动 OLS 对窗口内样本给等权、对窗口外样本给零权，某天一条大波动观测刚滑出 60 天窗口时，估计出的 $\hat{\beta}_t$ 会莫名剧烈跳变（Ghost Effect）；卡尔曼滤波等价于自适应指数加权递推，天然平滑且无缝兼容缺失观测（仅推进状态协方差 $P \leftarrow P + Q$）。
+    - **D 正确**：**Filtering（滤波）**仅用历史数据 $\mathcal{F}_t$ 推断当前状态；**Smoothing（平滑，如 RTS Smoother）**在跑完前向滤波后再从 $T$ 到 $1$ 反向回代，用到了未来的全部价格 $\mathcal{F}_T$！在 `pykalman` 等库中若误调 `.smooth()` 替代 `.filter()` 来回测配对价差，回测夏普会虚高得离谱、实盘必然惨败。
+
+    综上，正确选项为 **A、C、D**。
+- id: timeseries_025
+  type: multi_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_coint_garch
+  tags:
+  - arch_lm
+  - garch
+  - qml
+  - fourth_moment
+  - martingale_difference
+  difficulty: 2
+  title: GARCH(1,1) 的 ARCH(∞) 等价、ARCH-LM 检验、拟极大似然与高阶矩条件
+  prompt: 考虑零均值收益创新序列 $\varepsilon_t = \sigma_t z_t$（$z_t \stackrel{\text{i.i.d.}}{\sim} (0, 1)$），其中条件方差服从标准
+    $\text{GARCH}(1,1)$：$\sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2$（$\omega >
+    0,\; \alpha > 0,\; \beta > 0$）。下列说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在 $\beta < 1$ 时迭代替换 $\sigma_{t-1}^2$ 可将 $\text{GARCH}(1,1)$ 改写为指数衰减的 $\text{ARCH}(\infty)$ 过程：$\sigma_t^2
+      = \frac{\omega}{1 - \beta} + \alpha \sum_{j=0}^{\infty} \beta^j \varepsilon_{t-1-j}^2$
+  - key: B
+    text: Engle ARCH-LM 检验对平方残差 $\hat{\varepsilon}_t^2$ 滞后回归并以 $T R^2 \sim \chi^2_q$ 检验异方差；真实新息为肥尾 $t$ 分布时，高斯拟极大似然（QML）在条件均值与方差方程正确时仍保持一致
+  - key: C
+    text: 在标准正态新息 $z_t \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1)$ 下，弱平稳条件 $\alpha + \beta < 1$ 即可充分保证过程的无条件四阶矩
+      $\mathbb{E}[\varepsilon_t^4]$ 与无条件峰度均为有限正数
+  - key: D
+    text: 由于 $\text{GARCH}(1,1)$ 具备强烈的波动率聚集效应，收益创新序列 $\{\varepsilon_t\}$ 本身的一阶线性自相关系数 $\text{Corr}(\varepsilon_t,
+      \varepsilon_{t-1})$ 也会显著大于零且随滞后缓慢衰减
+  answer:
+  - A
+  - B
+  explanation: |-
+    这道题深挖了 Ruey Tsay《Analysis of Financial Time Series》第 3 章中关于 GARCH 统计理论的四个经典命题：
+
+    - **A 正确**：利用滞后算子 $(1 - \beta L)\sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2$，当 $0 \le \beta < 1$ 时两边左乘 $(1 - \beta L)^{-1} = \sum_{j=0}^\infty \beta^j L^j$，即得：
+      $$
+      \sigma_t^2 = \frac{\omega}{1 - \beta} + \alpha \sum_{j=0}^{\infty} \beta^j \varepsilon_{t-1-j}^2
+      $$
+      纯 $\text{ARCH}(q)$ 往往需要 $q = 10 \sim 20$ 个滞后参数才能刻画持久波动率聚集且容易触发非负约束边界，而 $\text{GARCH}(1,1)$ 用仅仅 3 个参数实现了无限滞后的几何衰减记忆。
+    - **B 正确**：
+      1. **ARCH-LM 检验**：原假设 $H_0$ 为不存在 ARCH 效应（同方差）。用 OLS 拟合 $\hat{\varepsilon}_t^2 = a_0 + \sum_{j=1}^q a_j \hat{\varepsilon}_{t-j}^2 + e_t$，统计量 $T R^2$ 在 $H_0$ 下渐近服从 $\chi^2_q$；
+      2. **高斯 QML（Quasi-MLE）一致性**：Bollerslev & Wooldridge（1992）证明，哪怕真实创新 $z_t$ 是非高斯的（如 $t$ 分布或 GED 分布），只要条件均值和条件方差函数形式正确且满足矩条件，最大化高斯对数似然得到的 QML 估计量依然是一致的，但经典 Hessian 信息矩阵逆不再准确，必须换用三明治型 Bollerslev–Wooldridge 稳健标准误！
+    - **C 错误（经典四阶矩强条件！）**：在 $z_t \sim \mathcal{N}(0, 1)$（故 $\mathbb{E}[z_t^4] = 3$）下，计算 $\mathbb{E}[\varepsilon_t^4] = 3\mathbb{E}[\sigma_t^4]$ 需要对 $\sigma_t^4 = (\omega + (\alpha z_{t-1}^2 + \beta)\sigma_{t-1}^2)^2$ 取期望，要求二次展开系数满足：
+      $$
+      \mathbb{E}\!\left[(\alpha z_{t-1}^2 + \beta)^2\right] = 3\alpha^2 + 2\alpha\beta + \beta^2 = (\alpha + \beta)^2 + 2\alpha^2 < 1
+      $$
+      该条件**严格强于** $\alpha + \beta < 1$！例如当 $\alpha = 0.25,\; \beta = 0.72$ 时，$\alpha + \beta = 0.97 < 1$（二阶矩有限、弱平稳），但 $(\alpha + \beta)^2 + 2\alpha^2 = 0.9409 + 0.125 = 1.0659 > 1$，此时过程**四阶矩无穷大（峰度发散）**！
+    - **D 错误（零线性相关 vs 强非线性相依）**：利用迭代期望法则，对任意 $k \ge 1$：
+      $$
+      \text{Cov}(\varepsilon_t, \varepsilon_{t-k}) = \mathbb{E}[\varepsilon_t \varepsilon_{t-k}] = \mathbb{E}\!\left[\varepsilon_{t-k}\,\sigma_t\,\mathbb{E}[z_t \mid \mathcal{F}_{t-1}]\right] = 0
+      $$
+      因此 $\{\varepsilon_t\}$ 是鞅差序列，其自身**任意阶线性自相关均严格为 $0$**！呈现强正自相关的是**平方序列 $\{\varepsilon_t^2\}$ 与绝对值序列 $\{|\varepsilon_t|\}$**——这正是金融收益「线性不可预测但波动率高度可预测」的精妙之处。
+
+    综上，正确选项为 **A、B**。
+- id: timeseries_026
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - lo_2002
+  - sharpe_ratio
+  - autocorrelation
+  - annualization
+  - performance_evaluation
+  difficulty: 2
+  title: Lo（2002）自相关调整年化夏普比率的正负自相关双向定量计算
+  prompt: |-
+    某多策略母基金正在尽调两只平稳日频超额收益策略 A（低流动性信用/平滑估值策略）与策略 B（高频盘口反转策略）。两只策略按传统 i.i.d. 口径上报的年化夏普比率完全相同，均为 $\widehat{\text{SR}}_{\text{iid}} = \sqrt{252}\,\frac{\mu_1}{\sigma_1} = 2.40$。
+
+    经统计检验发现，两策略更高阶自相关均为零（$\rho_k = 0,\; k \ge 2$），但一阶自相关系数迥异：策略 A 为正自相关 $\rho_{1,A} = +0.22$，策略 B 为负自相关 $\rho_{1,B} = -0.18$。
+
+    依据 **Lo（2002）** 自相关调整夏普年化公式（在大 $q = 252$ 下取近似 $1 - \frac{1}{252} \approx 1$，即校正因子 $\frac{1}{\sqrt{1 + 2\rho_1}}$），两只策略经自相关修正后的真实年化夏普比率 $(\text{SR}_A,\; \text{SR}_B)$ 分别约为：
+  options:
+  - key: A
+    text: $\text{SR}_A \approx 2.88$（i.i.d. 年化低估正自相关策略），$\text{SR}_B \approx 1.92$（i.i.d. 年化高估负自相关策略）
+  - key: B
+    text: $\text{SR}_A \approx 1.67$（按 $1 + 2\rho_1$ 线性折算），$\text{SR}_B \approx 3.75$（按 $1 + 2\rho_1$ 线性放大）
+  - key: C
+    text: $\text{SR}_A \approx 2.00$（i.i.d. 年化高估正自相关策略），$\text{SR}_B \approx 3.00$（i.i.d. 年化低估负自相关策略）
+  - key: D
+    text: $\text{SR}_A \approx 2.18$（按 $\sqrt{1 + \rho_1}$ 折算），$\text{SR}_B \approx 2.65$（按 $\sqrt{1 + \rho_1}$
+      放大）
+  answer:
+  - C
+  explanation: |-
+    **Lo（2002）《The Statistics of Sharpe Ratios》** 给出了 $q$ 期累计收益 $R_q = \sum_{t=1}^q r_t$ 的精确年化夏普调整因子：
+    $$
+    \text{SR}(q) = \frac{\mathbb{E}[R_q]}{\sqrt{\text{Var}(R_q)}} = \frac{\sqrt{q}\,\text{SR}(1)}{\sqrt{1 + \frac{2}{q}\sum_{k=1}^{q-1}(q - k)\rho_k}}
+    $$
+    当仅存在一阶自相关 $\rho_1 \neq 0$（$\rho_k = 0,\; k \ge 2$）时，精确公式为：
+    $$
+    \text{SR}(252) = \frac{\widehat{\text{SR}}_{\text{iid}}}{\sqrt{1 + 2\left(1 - \frac{1}{252}\right)\rho_1}} \approx \frac{\widehat{\text{SR}}_{\text{iid}}}{\sqrt{1 + 2\rho_1}}
+    $$
+    逐一精确代入数值：
+    1. **策略 A（$\rho_{1,A} = +0.22 > 0$）**：
+       $$
+       \sqrt{1 + 2 \times 0.22} = \sqrt{1.44} = 1.20 \implies \text{SR}_A \approx \frac{2.40}{1.20} = 2.00
+       $$
+       （精确代入 $1 - \frac{1}{252}$ 得 $2.001$）。正自相关增大了多日累计收益的真实方差，因此直接乘 $\sqrt{252}$ **高估**了策略 A 的真实年化夏普比率。
+    2. **策略 B（$\rho_{1,B} = -0.18 < 0$）**：
+       $$
+       \sqrt{1 + 2 \times (-0.18)} = \sqrt{0.64} = 0.80 \implies \text{SR}_B \approx \frac{2.40}{0.80} = 3.00
+       $$
+       （精确代入 $1 - \frac{1}{252}$ 得 $2.997$）。负自相关意味着相邻收益涨跌部分抵消、降低了多日累计收益的真实波动，因此直接乘 $\sqrt{252}$ 反而**低估**了策略 B 的真实年化夏普比率！（注意实务中须进一步排查策略 B 的负自相关究竟是真实均值回归 Alpha 还是不可变现的买卖价差反弹。）
+
+    **干扰项剖析**：
+    - **A** 将调整因子乘到了分子（方向完全反了：$2.40 \times 1.2 = 2.88,\; 2.40 \times 0.8 = 1.92$）；
+    - **B** 忘记开根号，直接用方差倍数 $1 + 2\rho_1$ 去除（$2.40/1.44 = 1.67,\; 2.40/0.64 = 3.75$）；
+    - **D** 展开协方差矩阵非对角项时漏掉了因子 $2$，错算为 $\sqrt{1 + \rho_1}$。
+
+    *(延伸提示：若收益率服从持续 $\text{AR}(1)$ 过程 $\rho_k = \phi^k$，则长期方差倍数变为 $\frac{1 + \phi}{1 - \phi}$，大 $q$ 近似调整公式为 $\text{SR}_{\text{true}} \approx \widehat{\text{SR}}_{\text{iid}}\sqrt{\frac{1 - \phi}{1 + \phi}}$！)*
+
+    综上，正确答案选 **C**。
+- id: timeseries_027
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - roll_model
+  - bid_ask_bounce
+  - microstructure
+  - negative_autocorrelation
+  - effective_spread
+  difficulty: 2
+  title: Roll（1984）买卖价差反弹模型与逐笔成交价负自相关的微观结构解析
+  prompt: |-
+    考虑市场微观结构经典的 **Roll（1984）买卖价差反弹模型**：观测到的逐笔成交价格为
+    $$
+    P_t = m_t + \frac{s}{2} q_t, \qquad m_t = m_{t-1} + u_t
+    $$
+    其中 $m_t$ 为不可观测的有效中间价，创新项 $u_t$ 零均值独立同分布且方差为 $\sigma_u^2$；$s > 0$ 为恒定有效买卖价差；交易方向指示变量 $q_t \in \{-1, +1\}$ 以等概率 $1/2$ 独立取值（$+1$ 为主动买入打在卖一，$-1$ 为主动卖出打在买一），且 $\{q_t\}$ 独立于 $\{u_t\}$。
+
+    在某流动性中等股票的逐笔数据中，测得成交价变动的方差 $\text{Var}(\Delta P_t) = 0.0100\;\text{元}^2$，一阶自协方差 $\text{Cov}(\Delta P_t, \Delta P_{t-1}) = -0.0025\;\text{元}^2$。关于 Roll 模型隐含的有效价差 $\hat{s}$、一阶自相关 $\rho_1$ 及交易含义，下列哪项**正确**？
+  options:
+  - key: A
+    text: 由 $\text{Cov}(\Delta P_t, \Delta P_{t-1}) = -s^2/2$ 解得隐含有效价差 $\hat{s} \approx 0.0707$ 元、$\sigma_u^2
+      = 0.0075\;\text{元}^2$、$\rho_1 = -0.25$，表明按成交价做反向交易可获稳定正收益
+  - key: B
+    text: 由 $\text{Cov}(\Delta P_t, \Delta P_{t-1}) = -s^2$ 解得隐含有效价差 $\hat{s} = 0.05$ 元、$\sigma_u^2 = 0.0075\;\text{元}^2$、$\rho_1
+      = -0.25$；若样本协方差为正，表明该股票有效价差为负值
+  - key: C
+    text: 由 $\text{Cov}(\Delta P_t, \Delta P_{t-1}) = -s^2/4$ 解得隐含有效价差 $\hat{s} = 0.10$ 元、$\sigma_u^2 = 0.0075\;\text{元}^2$、$\rho_1
+      = -0.25$，且更高阶自相关 $\rho_2 = +0.0625$ 呈交替衰减
+  - key: D
+    text: 由 $\text{Cov}(\Delta P_t, \Delta P_{t-1}) = -s^2/4$ 解得隐含有效价差 $\hat{s} = 0.10$ 元、$\sigma_u^2 = 0.0050\;\text{元}^2$、$\rho_1
+      = -0.25$（$\rho_k = 0,\; k \ge 2$），属价差反弹而非可吃单套利 Alpha
+  answer:
+  - D
+  explanation: |-
+    **Roll（1984）模型**是高频量化研究中必考的微观结构时间序列模型，它从第一性原理揭示了逐笔成交价「虚假负自相关」的由来：
+
+    **1. 精确推导 $\text{Var}(\Delta P_t)$ 与 $\text{Cov}(\Delta P_t, \Delta P_{t-1})$**
+    对 $P_t = m_t + \frac{s}{2}q_t$ 取一阶差分：
+    $$
+    \Delta P_t = u_t + \frac{s}{2}(q_t - q_{t-1})
+    $$
+    利用 $\mathbb{E}[q_t] = 0$、$\text{Var}(q_t) = 1$ 且 $q_t, q_{t-1}, u_t$ 两两独立：
+    - **方差**：
+      $$
+      \text{Var}(\Delta P_t) = \sigma_u^2 + \frac{s^2}{4}\left(\text{Var}(q_t) + \text{Var}(q_{t-1})\right) = \sigma_u^2 + \frac{s^2}{2}
+      $$
+    - **一阶自协方差**：$\Delta P_t$ 与 $\Delta P_{t-1} = u_{t-1} + \frac{s}{2}(q_{t-1} - q_{t-2})$ 仅共享 $q_{t-1}$ 项且符号相反：
+      $$
+      \text{Cov}(\Delta P_t, \Delta P_{t-1}) = \text{Cov}\!\left(-\frac{s}{2}q_{t-1},\; +\frac{s}{2}q_{t-1}\right) = -\frac{s^2}{4}\text{Var}(q_{t-1}) = -\frac{s^2}{4}
+      $$
+    - **高阶自协方差**：对任意 $k \ge 2$，$\Delta P_t$ 与 $\Delta P_{t-k}$ 不含共同项，故 $\text{Cov}(\Delta P_t, \Delta P_{t-k}) = 0 \implies \rho_k = 0$（等价于 $\text{MA}(1)$ 结构，排除 C 的几何衰减错误）！
+
+    **2. 代入数值检验**
+    - 隐含有效价差：$\hat{s} = 2\sqrt{-\text{Cov}(\Delta P_t, \Delta P_{t-1})} = 2\sqrt{0.0025} = 2 \times 0.05 = 0.10\;\text{元}$（排除 A 漏掉 $1/4$ 系数、B 错把 $s/2$ 漏掉平方得 $s^2$）；
+    - 真实中间价方差：$\sigma_u^2 = \text{Var}(\Delta P_t) - \frac{s^2}{2} = 0.0100 - \frac{0.0100}{2} = 0.0050\;\text{元}^2$（排除 C 误减 $s^2/4$ 得 $0.0075$）；
+    - 一阶自相关：$\rho_1 = \frac{-0.0025}{0.0100} = -0.25$（注：因为 $\frac{s^2/4}{\sigma_u^2 + s^2/2} \le \frac{1}{2}$，Roll 模型负自相关极限为 $-0.5$）。
+
+    **3. 交易与实务警示（排除 A、B）**
+    - **不是免费 Alpha**：成交价从卖一跳到买一产生下跌后，下一笔大概率弹回卖一，但若你在买一跌完后发主动市价买单，成交价本身就在卖一（付出了全部价差 $s$），根本吃不到这笔「负自相关反弹」——只有在做市商挂被动限价单（且扛住逆向选择毒流）时才能赚取价差！回测高频反转策略时若误用成交价（Last Price）而非对手盘报价（Bid/Ask）撮合，就会被 Roll 负自相关骗出虚假的超高夏普！
+    - **样本协方差为正的成因**：当真实盘口存在强订单流拆分持续性（$\text{Corr}(q_t, q_{t-1}) > 0$）或逆向选择信息冲击时，样本 $\widehat{\text{Cov}}(\Delta P_t, \Delta P_{t-1})$ 常大于 $0$，此时 Roll 估计量无实数解（模型假设被违背，并非价差为负）。
+
+    综上，正确答案选 **D**。
+- id: timeseries_028
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - variance_ratio
+  - lo_mackinlay
+  - momentum
+  - mean_reversion
+  - random_walk
+  difficulty: 2
+  title: Lo–MacKinlay 方差比检验（Variance Ratio）定量计算与动量/反转识别
+  prompt: |-
+    在检验某商品期货对数价格是否偏离随机游走时，研究员计算了 **Lo–MacKinlay（1988）方差比（Variance Ratio）统计量**：
+    $$
+    \text{VR}(q) = \frac{\text{Var}\!\left(r_t(q)\right)}{q\,\text{Var}(r_t)}, \qquad r_t(q) = \sum_{j=0}^{q-1} r_{t-j}
+    $$
+    其中 $r_t$ 为平稳日度对数收益率。已知该期货前 3 阶日收益自相关系数分别为 $\rho_1 = 0.12,\; \rho_2 = 0.08,\; \rho_3 = 0.04$。则 $q = 4$ 交易日对应的理论方差比 $\text{VR}(4)$ 及其市场形态含义为：
+  options:
+  - key: A
+    text: $\text{VR}(4) = 1.28 > 1$，表明序列呈多日正自相关与动量趋势延续；若某序列 $\text{VR}(q) < 1$，则反映负自相关与均值回归反转
+  - key: B
+    text: $\text{VR}(4) = 1.48 > 1$，表明序列呈多日正自相关与动量趋势延续；该值由等权加总公式 $1 + 2(\rho_1 + \rho_2 + \rho_3)$ 计算得到
+  - key: C
+    text: $\text{VR}(4) = 1.14 > 1$，表明序列呈均值回归反转特征；因为多期方差增长快于线性速度意味着偏离正被拉回长期均衡
+  - key: D
+    text: $\text{VR}(4) = 1.28 > 1$，表明日收益率存在显著条件异方差；在零自相关但具 GARCH 聚集的鞅差原假设下，理论方差比偏离 $1$
+  answer:
+  - A
+  explanation: |-
+    **方差比检验（Lo & MacKinlay, 1988）**是衡量资产价格处于「随机游走 / 动量趋势 / 均值回归」三大状态的最直观统计尺子：
+
+    **1. 精确展开公式与三角权重推导**
+    展开 $q$ 期累计收益 $r_t(q) = r_t + r_{t-1} + \dots + r_{t-q+1}$ 的方差：
+    $$
+    \text{Var}\!\left(r_t(q)\right) = q\,\sigma^2 + 2\sum_{k=1}^{q-1}(q - k)\,\text{Cov}(r_t, r_{t-k}) = q\,\sigma^2\left[1 + 2\sum_{k=1}^{q-1}\left(1 - \frac{k}{q}\right)\rho_k\right]
+    $$
+    除以 $q\,\sigma^2$ 即得著名的 **Bartlett 三角加权方差比公式**：
+    $$
+    \text{VR}(q) = 1 + 2\sum_{k=1}^{q-1}\left(1 - \frac{k}{q}\right)\rho_k
+    $$
+    代入 $q = 4$ 及 $\rho_1 = 0.12,\; \rho_2 = 0.08,\; \rho_3 = 0.04$：
+    $$
+    \begin{aligned}
+    \text{VR}(4) &= 1 + 2\left[\frac{3}{4}(0.12) + \frac{2}{4}(0.08) + \frac{1}{4}(0.04)\right] \\
+    &= 1 + 2\left[0.09 + 0.04 + 0.01\right] = 1 + 2(0.14) = 1.28
+    \end{aligned}
+    $$
+    **常见计算错误排查**：
+    - **B 错误**：漏掉三角权重 $\left(1 - \frac{k}{q}\right)$，错算为 $1 + 2(0.12 + 0.08 + 0.04) = 1.48$；
+    - **C 错误**：漏掉交叉项的系数 $2$（错算为 $1 + 0.14 = 1.14$），且把动量与反转方向完全颠倒！
+
+    **2. 金融直觉与异方差稳健性（排除 D）**
+    - **$\text{VR}(q) = 1$**：增量不相关（随机游走 / 弱式有效市场），$q$ 期方差严格线性缩放为 $q\sigma^2$；
+    - **$\text{VR}(q) > 1$**：正自相关主导，涨跌趋势彼此加强，多日方差比线性扩张更快 $\implies$ **动量 / 趋势延续**；
+    - **$\text{VR}(q) < 1$**：负自相关主导，涨跌相互抵消，多日方差低于线性扩张 $\implies$ **均值回归 / 反转**；
+    - **异方差（GARCH）不改变理论值 $\text{VR}(q) = 1$**：只要收益是鞅差序列（$\rho_k = 0,\; \forall k \ge 1$），哪怕存在强烈的 GARCH 条件异方差，理论方差比依然严格等于 $1$！异方差影响的只是 $\widehat{\text{VR}}(q)$ 的抽样标准误，因此 Lo & MacKinlay（1988）专门推导了异方差稳健的 $Z^*(q)$ 检验统计量（区别于 i.i.d. 高斯假设下的 $Z(q)$），以防把波动率聚集误判成伪动量。
+
+    综上，正确答案选 **A**。
+- id: timeseries_029
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - overlapping_returns
+  - hodrick_1992
+  - newey_west
+  - predictive_regression
+  - size_distortion
+  difficulty: 3
+  title: 长周期重叠收益预测回归的有限样本畸变与 Hodrick（1992）反向聚合修正
+  prompt: |-
+    研究员在 $T = 240$ 个月度观测值上检验某持续宏观因子 $x_t$ 对未来 $h = 12$ 个月重叠累计超额收益 $r_{t+1 \to t+12} = \sum_{j=1}^{12} r_{t+j}$ 的预测能力（回归 $r_{t+1 \to t+12} = \alpha + \beta x_t + u_{t, 12}$）。
+
+    在实践中发现：当重叠跨度 $h$ 占总样本长度 $T$ 的比例不可忽略（如 $h/T = 5\%$）且 $x_t$ 持续性较高时，即使对残差施加滞后 $L = 11$ 的 Newey–West 或 Hansen–Hodrick 标准误，有限样本下依然存在严重的**过度拒绝（Size Distortion）**；而若干脆丢弃重叠观测、改用非重叠年度收益（仅剩 $20$ 个点），检验功效又大幅暴跌且对起始月份选择极其敏感。
+
+    针对上述困境，**Hodrick（1992）** 提出的经典修正方案核心思想是：
+  options:
+  - key: A
+    text: 保留重叠回归方程不变，但将 Newey–West 截断带宽强制收缩至 $L = 1$（仅计入 $\hat{\gamma}_1$），借此压低高滞后自协方差抽样方差并抑制有限样本过度拒绝
+  - key: B
+    text: 对未来 $12$ 个月累计收益取一阶差分 $\Delta r_{t+1 \to t+12}$ 后再对 $x_t$ 回归，借此抵消相邻观测共享的 $11$ 个月重叠行情并恢复残差独立性
+  - key: C
+    text: 利用求和换序将 $h$ 期累加移至滞后因子 $\tilde{x}_t = \sum_{j=0}^{h-1} x_{t-j}$ 配对单期收益 $r_{t+1}$，在原假设下恢复鞅差零自相关以校准有限样本检验规模
+  - key: D
+    text: 将全样本拆分为 $12$ 组不同起始月份的非重叠年度子样本（1 月起至 12 月起），分别运行普通 OLS 后取这 $12$ 个 $t$ 统计量的最大值作为最终显著性判据
+  answer:
+  - C
+  explanation: |-
+    **Hodrick（1992）《Dividend Yields and Expected Stock Returns: Alternative Procedures for Inference and Measurement》** 是实证金融长周期预测检验（Long-Horizon Predictability）的分水岭文献，其代数变换极为优雅：
+
+    **1. 求和换序恒等式（Reverse Aggregation）**
+    忽略两端边界项，将重叠多期预测回归的核心样本协方差分子展开并交换求和顺序：
+    $$
+    \sum_{t} x_t \left(\sum_{j=1}^{h} r_{t+j}\right) = \sum_{t} r_{t+1} \left(\sum_{j=0}^{h-1} x_{t-j}\right) = \sum_{t} r_{t+1}\,\tilde{x}_t
+    $$
+    其中 $\tilde{x}_t = \sum_{j=0}^{h-1} x_{t-j}$ 是预测因子过去 $h$ 期的累加和。
+
+    **2. 为什么这一步换序彻底化解了 $\text{MA}(h-1)$ 困局？**
+    - 在传统 Hansen–Hodrick / Newey–West 做法中，残差 $u_{t, h}$ 强重叠带来 $\text{MA}(h-1)$ 自相关，当 $h = 12$ 相对 $T = 240$ 不算极小时，估计多达 $11$ 个滞后自协方差矩阵噪声极大，不仅 Bartlett 权重会系统低估真实长期方差导致有限样本**过度拒绝原假设（假阳性飙升）**，Hansen–Hodrick 还可能撞上非正定矩阵；
+    - 换用 **Hodrick（1992）1B 标准误** 后，被乘在前面的是**单期非重叠收益 $r_{t+1}$**！在原假设 $H_0$（单期收益不可预测、无序列相关）下，条件于过去信息 $\mathcal{F}_t$ 有 $\mathbb{E}[(r_{t+1} - \mu)\tilde{x}_t \mid \mathcal{F}_t] = 0$，得分序列 $g_{t+1} = (r_{t+1} - \mu)\tilde{x}_t$ 本身就是**零自相关的鞅差序列**！
+    - 因此只需直接对 $g_{t+1}$ 计算无滞后交叉项的异方差稳健方差 $\frac{1}{T}\sum g_{t+1}^2$ 即可——**天然严格正定、无需估计高阶滞后协方差、不丢弃任何月度观测**，蒙特卡洛模拟显示其有限样本检验规模（Size）远优于 Newey–West 与 Hansen–Hodrick！
+
+    **干扰项排除**：
+    - **A 错误**：缩小带宽至 $L = 1$ 直接漏掉滞后 $2 \sim 11$ 阶巨大正自相关，会让标准误严重低估、过度拒绝雪上加霜；
+    - **B 错误**：$\Delta r_{t+1 \to t+12} = r_{t+12} - r_t$ 彻底改变了原本检验「未来 12 期累计收益」的经济命题，且引入了 $\text{MA}$ 负相关性与当期 $r_t$ 污染；
+    - **D 错误**：对 $12$ 个高度重叠且相关的子样本取最大 $t$ 值属于典型的多重检验数据窥探（P-hacking），会制造极高的假阳性率。
+
+    综上，正确答案选 **C**。
+- id: timeseries_030
+  type: single_choice
+  module: timeseries
+  tracks:
+  - math
+  chapter: ts_hac_sharpe
+  tags:
+  - sharpe_ratio
+  - skewness
+  - kurtosis
+  - psr
+  - non_normality
+  difficulty: 3
+  title: 非正态（负偏度与尖峰肥尾）对夏普比率标准误与概率夏普比率（PSR）的定量冲击
+  prompt: |-
+    策略 X（趋势跟踪策略）与策略 Y（深度虚值看跌期权卖方策略）均拥有 $T = 50$ 个月的独立同分布月度超额收益记录，且观测到的单期（月度）夏普比率完全相同：$\widehat{\text{SR}} = 0.50$。然而两者高阶矩特征截然不同：
+    - 策略 X 服从正态分布：偏度 $\gamma_3 = 0$，皮尔逊峰度 $\gamma_4 = 3$（超额峰度 $\gamma_4 - 3 = 0$）；
+    - 策略 Y 呈现显著左尾崩盘风险：偏度 $\gamma_3 = -3.0$，皮尔逊峰度 $\gamma_4 = 11.0$（超额峰度 $\gamma_4 - 3 = 8.0$）。
+
+    采用非正态夏普比率渐近标准误公式：
+    $$
+    \text{SE}(\widehat{\text{SR}}) = \sqrt{\frac{1 + \frac{1}{2}\widehat{\text{SR}}^2 - \gamma_3 \widehat{\text{SR}} + \frac{\gamma_4 - 3}{4}\widehat{\text{SR}}^2}{T}}
+    $$
+    并计算相对于月度基准夏普 $\text{SR}^* = 0.20$ 的概率夏普比率统计量 $z = \frac{\widehat{\text{SR}} - \text{SR}^*}{\text{SE}(\widehat{\text{SR}})}$（$\text{PSR}(\text{SR}^*) = \Phi(z)$）。则策略 X 与策略 Y 的 $(\text{SE},\; z)$ 分别为：
+  options:
+  - key: A
+    text: 策略 X：$\text{SE}_X = 0.15,\; z_X = 2.00$；策略 Y：$\text{SE}_Y = 0.10,\; z_Y = 3.00$（负偏度缩减了夏普估计方差，反而提升了统计置信度）
+  - key: B
+    text: 策略 X：$\text{SE}_X = 0.141,\; z_X = 2.12$；策略 Y：$\text{SE}_Y = 0.20,\; z_Y = 1.50$（略去 $\frac{1}{2}\widehat{\text{SR}}^2$
+      与超额峰度项所得结果）
+  - key: C
+    text: 策略 X：$\text{SE}_X = 0.15,\; z_X = 2.00$；策略 Y：$\text{SE}_Y = 0.15,\; z_Y = 2.00$（i.i.d. 大样本下偏度与峰度对夏普标准误的影响可忽略）
+  - key: D
+    text: 策略 X：$\text{SE}_X = 0.15,\; z_X = 2.00$；策略 Y：$\text{SE}_Y = 0.25,\; z_Y = 1.20$（负偏度与厚尾使标准误放大 $66.7\%$、PSR
+      明显下降）
+  answer:
+  - D
+  explanation: |-
+    **Mertens（2002）/ Opdyke（2007）/ Bailey & López de Prado（2012）** 推导的非正态夏普标准误与 **概率夏普比率（PSR）**，是拆穿「卖期权/马丁格尔式高夏普左尾陷阱」的统计利器：
+
+    **1. 公式等价形式核对**
+    注意合并 $\widehat{\text{SR}}^2$ 项即可见两种文献写法完全等价：
+    $$
+    1 + \frac{1}{2}\widehat{\text{SR}}^2 - \gamma_3 \widehat{\text{SR}} + \frac{\gamma_4 - 3}{4}\widehat{\text{SR}}^2 \equiv 1 - \gamma_3 \widehat{\text{SR}} + \frac{\gamma_4 - 1}{4}\widehat{\text{SR}}^2
+    $$
+    *(注：Bailey–López de Prado 论文小样本写法将分母写为 $T - 1$，而 Lo 2002 / Mertens 渐近公式分母为 $T$，本题已明确给出分母 $T$。)*
+
+    **2. 逐项精确计算**
+    代入 $T = 50$、$\widehat{\text{SR}} = 0.50$（故 $\widehat{\text{SR}}^2 = 0.25$）与基准 $\text{SR}^* = 0.20$：
+    - **策略 X（正态：$\gamma_3 = 0,\; \gamma_4 = 3$）**：
+      $$
+      \text{SE}_X = \sqrt{\frac{1 + \frac{1}{2}(0.25)}{50}} = \sqrt{\frac{1.125}{50}} = \sqrt{0.0225} = 0.15
+      $$
+      $$
+      z_X = \frac{0.50 - 0.20}{0.15} = 2.00 \implies \text{PSR}_X(0.20) = \Phi(2.00) \approx 97.72\%
+      $$
+    - **策略 Y（左偏肥尾：$\gamma_3 = -3.0,\; \gamma_4 = 11.0 \implies \gamma_4 - 3 = 8.0$）**：
+      $$
+      \begin{aligned}
+      \text{分子} &= 1 + \frac{1}{2}(0.25) - (-3.0)(0.50) + \frac{8.0}{4}(0.25) \\
+      &= 1 + 0.125 + 1.50 + 0.50 = 3.125
+      \end{aligned}
+      $$
+      $$
+      \text{SE}_Y = \sqrt{\frac{3.125}{50}} = \sqrt{0.0625} = 0.25
+      $$
+      $$
+      z_Y = \frac{0.50 - 0.20}{0.25} = 1.20 \implies \text{PSR}_Y(0.20) = \Phi(1.20) \approx 88.49\%
+      $$
+
+    **3. 金融直觉与干扰项剖析**
+    - **为什么负偏度放大标准误（排除 A）**：当 $\widehat{\text{SR}} > 0$ 且 $\gamma_3 < 0$ 时，$-\gamma_3\widehat{\text{SR}} > 0$！直觉上，对于左偏策略，均值估计 $\hat{\mu}$ 与波动率估计 $\hat{\sigma}$ 呈**负相关**（一旦遇到一次罕见左尾暴跌，样本均值暴降同时样本标准差暴升，两者同方向重击比值 $\hat{\mu}/\hat{\sigma}$），因此夏普比率本身的抽样不确定性急剧膨胀！
+    - **B 错误**：把正态标准误误简写为 $1/\sqrt{T} = 0.141$（漏掉估计分母 $\hat{\sigma}$ 带来的 $\frac{1}{2}\text{SR}^2$ 项，那是仅知真实方差时的公式）；
+    - **C 错误**：由 Delta 方法，由于 $\widehat{\text{SR}} = \hat{\mu}/\hat{\sigma}$ 是包含样本二阶矩的非线性函数，其渐近方差天然依赖总体三阶矩（偏度）与四阶矩（峰度），大样本 CLT **不会**消去高阶矩的影响！
+
+    综上，正确答案选 **D**。

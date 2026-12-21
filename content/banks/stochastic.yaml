@@ -1,0 +1,1306 @@
+module: stochastic
+version: 1
+questions:
+- id: stochastic_001
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - gamblers_ruin
+  - random_walk
+  - martingale
+  - stopping_time
+  difficulty: 2
+  title: 赌徒破产问题：对称随机游走的止盈概率与期望步数
+  prompt: |-
+    某交易员初始本金为 $k = 3$ 万元，每轮交易独立等概率地盈利 $1$ 万元（概率 $\frac{1}{2}$）或亏损 $1$ 万元（概率 $\frac{1}{2}$）。当账户资金达到目标 $N = 10$ 万元时止盈离场，或跌至 $0$ 万元时爆仓出局。
+
+    记最终止盈离场的概率为 $p$，从初始状态到离场（止盈或爆仓）的期望交易轮数为 $\mathbb{E}[\tau]$，则 $(p,\, \mathbb{E}[\tau])$ 等于：
+  options:
+  - key: A
+    text: $\left(\frac{3}{10},\; 10\right)$
+  - key: B
+    text: $\left(\frac{3}{7},\; 21\right)$
+  - key: C
+    text: $\left(\frac{3}{10},\; 30\right)$
+  - key: D
+    text: $\left(\frac{3}{10},\; 21\right)$
+  answer:
+  - D
+  explanation: |-
+    本题是经典的**对称赌徒破产问题（Symmetric Gambler's Ruin）**，记 $X_t$ 为第 $t$ 轮后的资金额（$X_0 = k = 3$），吸收停时 $\tau = \inf\{t \ge 0 : X_t \in \{0, N\}\}$（$N = 10$）。
+
+    **1. 止盈概率 $p = \frac{k}{N}$**
+    因为每步增量为零均值对称游走，$X_t$ 是一个**鞅（Martingale）**，且停时前 $0 \le X_{t \wedge \tau} \le N$ 有界，由可选停时定理（OST）得：
+
+    $$
+    \mathbb{E}[X_\tau] = X_0 \implies N \cdot p + 0 \cdot (1 - p) = k \implies p = \frac{k}{N} = \frac{3}{10}
+    $$
+
+    **2. 期望交易轮数 $\mathbb{E}[\tau] = k(N - k)$**
+    - **方法一（二阶鞅秒杀）**：因为每步增量的平方恒为 $1$，$M_t = X_t^2 - t$ 也是鞅。由可选停时定理：
+      $$
+      \mathbb{E}[X_\tau^2 - \tau] = X_0^2 - 0 = k^2 \implies \mathbb{E}[\tau] = \mathbb{E}[X_\tau^2] - k^2
+      $$
+      代入 $\mathbb{E}[X_\tau^2] = N^2 \cdot \frac{k}{N} + 0^2 \cdot \left(1 - \frac{k}{N}\right) = kN$，立即得到：
+      $$
+      \mathbb{E}[\tau] = kN - k^2 = k(N - k) = 3 \times (10 - 3) = 21
+      $$
+    - **方法二（差分方程验算）**：$E_k = 1 + \frac{1}{2} E_{k+1} + \frac{1}{2} E_{k-1}$，配合边界 $E_0 = E_N = 0$，唯一二次多项式解恰为 $E_k = k(N - k)$。
+
+    **易错项排查**：
+    - 选项 B 将止盈概率误算成赔率比 $\frac{k}{N - k} = \frac{3}{7}$；
+    - 选项 C 忘记减去 $k^2 = 9$，误把 $\mathbb{E}[X_\tau^2] = kN = 30$ 当作 $\mathbb{E}[\tau]$。
+
+    故正确答案选 **D**。
+- id: stochastic_002
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - poisson_process
+  - thinning
+  - merging
+  - conditional_distribution
+  difficulty: 2
+  title: 泊松过程的合并、稀疏化与条件二项分布
+  prompt: |-
+    某高频做市商观察到，某期货合约的市价买单到达服从速率 $\lambda_B = 6\text{ 笔/分钟}$ 的泊松过程，市价卖单到达服从速率 $\lambda_S = 4\text{ 笔/分钟}$ 的**独立**泊松过程。每笔到达的市价单（不区分买卖）均独立地以概率 $p = 0.2$ 被归类为「大单」。
+
+    请计算：
+    1. 从任意时刻起，等待下一笔「大单」（不区分买卖）到达的期望时间 $\mathbb{E}[T_{\text{big}}]$；
+    2. 若已知某 $1$ 分钟时间窗内共到达了 $N_{\text{total}} = 10$ 笔市价单，其中市价买单笔数 $N_B$ 的条件方差 $\text{Var}(N_B \mid N_{\text{total}} = 10)$。
+  options:
+  - key: A
+    text: $\mathbb{E}[T_{\text{big}}] = 0.5\text{ 分钟}$，$\text{Var}(N_B \mid N_{\text{total}} = 10) = 6.0$
+  - key: B
+    text: $\mathbb{E}[T_{\text{big}}] = 2.0\text{ 分钟}$，$\text{Var}(N_B \mid N_{\text{total}} = 10) = 2.4$
+  - key: C
+    text: $\mathbb{E}[T_{\text{big}}] = 0.5\text{ 分钟}$，$\text{Var}(N_B \mid N_{\text{total}} = 10) = 2.4$
+  - key: D
+    text: $\mathbb{E}[T_{\text{big}}] = 0.1\text{ 分钟}$，$\text{Var}(N_B \mid N_{\text{total}} = 10) = 6.0$
+  answer:
+  - C
+  explanation: |-
+    本题同时检验泊松过程的三大核心运算法则：**合并（Superposition）、稀疏化（Thinning）与总计数条件化**。
+
+    **1. 合并 + 稀疏化求大单等待时间**
+    - **合并性**：两个独立泊松过程叠加后仍是泊松过程，总市价单到达速率为：
+      $$
+      \lambda_{\text{total}} = \lambda_B + \lambda_S = 6 + 4 = 10\text{ 笔/分钟}
+      $$
+    - **稀疏化（Splitting / Thinning）**：对速率为 $\lambda_{\text{total}}$ 的泊松过程按独立概率 $p = 0.2$ 抽样，得到的大单流仍是泊松过程，速率为：
+      $$
+      \lambda_{\text{big}} = p \cdot \lambda_{\text{total}} = 0.2 \times 10 = 2\text{ 笔/分钟}
+      $$
+    - **无记忆等待时间**：由泊松过程到达间隔分布（以及检验悖论下的无记忆性），从任意时刻起等待下一笔大单的时间 $T_{\text{big}} \sim \text{Exp}(2)$，期望为：
+      $$
+      \mathbb{E}[T_{\text{big}}] = \frac{1}{\lambda_{\text{big}}} = \frac{1}{2} = 0.5\text{ 分钟}
+      $$
+      （排除将速率当成期望时间的 B，以及忽略 $p = 0.2$ 稀疏化的 D。）
+
+    **2. 给定总笔数后的条件分布：泊松变二项**
+    在 $1$ 分钟内，$N_B \sim \text{Poisson}(6)$ 与 $N_S \sim \text{Poisson}(4)$ 独立，总笔数 $N_{\text{total}} = N_B + N_S \sim \text{Poisson}(10)$。利用定义展开条件概率：
+
+    $$
+    P(N_B = k \mid N_B + N_S = n)
+    = \frac{e^{-\lambda_B}\frac{\lambda_B^k}{k!}\cdot e^{-\lambda_S}\frac{\lambda_S^{n-k}}{(n-k)!}}{e^{-(\lambda_B+\lambda_S)}\frac{(\lambda_B+\lambda_S)^n}{n!}}
+    = \binom{n}{k}\left(\frac{\lambda_B}{\lambda_B+\lambda_S}\right)^k \left(\frac{\lambda_S}{\lambda_B+\lambda_S}\right)^{n-k}
+    $$
+
+    因此 $N_B \mid (N_{\text{total}} = 10) \sim \text{Binomial}\!\left(10,\; \frac{6}{10}\right) = \text{Binomial}(10,\, 0.6)$！其条件期望为 $10 \times 0.6 = 6.0$，而**条件方差**为：
+
+    $$
+    \text{Var}(N_B \mid N_{\text{total}} = 10) = n q (1 - q) = 10 \times 0.6 \times 0.4 = 2.4
+    $$
+
+    **常见陷阱**：选项 A 误把无条件泊松方差 $\text{Var}(N_B) = \lambda_B = 6.0$ 当作条件方差——一旦锁定了总数 $N_{\text{total}} = 10$，自由度缩小，买单笔数的不确定性从 $6.0$ 显著压缩到 $2.4$。
+
+    综上，正确答案选 **C**。
+- id: stochastic_003
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - markov_chain
+  - chapman_kolmogorov
+  - stationary_distribution
+  - regime_switching
+  difficulty: 1
+  title: 两状态市场机制切换马尔可夫链：两步转移概率与平稳分布
+  prompt: |-
+    将某资产市场状态建模为两状态离散时间齐次马尔可夫链（状态 $1$ 为牛市，状态 $2$ 为熊市），一步转移概率矩阵为：
+    $$
+    P = \begin{pmatrix} 0.8 & 0.2 \\ 0.4 & 0.6 \end{pmatrix}
+    $$
+    由 Chapman-Kolmogorov 方程与平稳方程 $\pi P = \pi$，计算：（1）当前处于牛市时，恰好 $2$ 期后仍处于牛市的概率 $P_{11}^{(2)}$；（2）长期平稳分布下处于牛市的占比 $\pi_1$。则 $(P_{11}^{(2)},\; \pi_1)$ 等于：
+  options:
+  - key: A
+    text: $\left(0.64,\; \frac{2}{3}\right)$
+  - key: B
+    text: $\left(0.72,\; \frac{2}{3}\right)$
+  - key: C
+    text: $\left(0.72,\; \frac{1}{3}\right)$
+  - key: D
+    text: $\left(0.80,\; \frac{4}{5}\right)$
+  answer:
+  - B
+  explanation: |-
+    **1. 两步转移概率（Chapman-Kolmogorov 方程 $P^{(2)} = P^2$）**
+    从状态 $1$ 出发经 $2$ 步回到状态 $1$ 有两条互斥路径（$1 \to 1 \to 1$ 与 $1 \to 2 \to 1$）：
+    $$
+    P_{11}^{(2)} = P_{11}P_{11} + P_{12}P_{21} = 0.8 \times 0.8 + 0.2 \times 0.4 = 0.64 + 0.08 = 0.72
+    $$
+    （干扰项 A 遗漏了先跌入熊市再反弹回牛市的路径 $1 \to 2 \to 1$。）
+
+    **2. 长期平稳分布 $\pi P = \pi$**
+    设 $\pi = (\pi_1, \pi_2)$ 且 $\pi_1 + \pi_2 = 1$。在两状态链中，稳态下“从牛流向熊”的流量必等于“从熊流向牛”的流量：
+    $$
+    0.2\,\pi_1 = 0.4\,\pi_2 \implies \pi_1 = 2\pi_2
+    $$
+    结合归一化得 $\pi_1 = \frac{2}{3},\; \pi_2 = \frac{1}{3}$。一般地，对两状态矩阵 $\begin{pmatrix} 1-\alpha & \alpha \\ \beta & 1-\beta \end{pmatrix}$，平稳分布速记公式为 $\pi = \left(\frac{\beta}{\alpha+\beta},\; \frac{\alpha}{\alpha+\beta}\right)$。
+
+    综上，正确答案选 **B**。
+- id: stochastic_004
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - markov_chain
+  - ergodicity
+  - periodicity
+  - stationary_distribution
+  difficulty: 2
+  title: 马尔可夫链不可约、非周期、遍历性与平稳分布 vs 极限分布辨析
+  prompt: |-
+    考虑状态空间为 $\{1, 2\}$ 的确定性交替马尔可夫链，其转移矩阵为
+    $$
+    P = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}
+    $$
+    关于该链及一般有限状态马尔可夫链的**不可约性、周期性、平稳分布与极限分布**，下列哪项**正确**？
+  options:
+  - key: A
+    text: 该链虽不可约，但因周期 $d = 2$ 导致特征值 $-1$ 存在，从而不存在满足 $\pi P = \pi$ 的平稳分布；只有非周期链才存在唯一平稳分布
+  - key: B
+    text: 该链存在唯一平稳分布 $\pi = (0.5, 0.5)$，且在一般有限状态马尔可夫链中，不可约性足以推出 $\lim_{n \to \infty} P_{ij}^{(n)} = \pi_j$
+      与周期性无关
+  - key: C
+    text: 该链满足 $\pi P = \pi$ 且周期为 $2$；一般而言，任意有限状态马尔可夫链（即便包含多个互不连通的吸收态）均仅存在唯一平稳分布
+  - key: D
+    text: 该链不可约且存在唯一平稳分布 $\pi = (0.5, 0.5)$，但因周期 $d = 2$ 致使 $P^n$ 震荡无逐点极限；仅不可约、正常返且非周期的链满足 $P_{ij}^{(n)} \to
+      \pi_j$
+  answer:
+  - D
+  explanation: |-
+    **精确区分“平稳分布存在唯一”与“$P^n$ 收敛到极限分布”两个概念**：
+
+    1. **验证该交替链的性质**：
+       - **不可约**：$1 \to 2$ 与 $2 \to 1$ 互相可达，所有状态构成单个互通类；
+       - **平稳分布唯一**：解 $(\pi_1, \pi_2)\begin{pmatrix}0&1\\1&0\end{pmatrix} = (\pi_1, \pi_2)$ 得 $\pi_1 = \pi_2 = 0.5$（排除 A）；
+       - **周期 $d = 2$ 导致极限不存在**：偶数步 $P^{2k} = I$，奇数步 $P^{2k+1} = P$，$P_{11}^{(n)}$ 在 $1$ 和 $0$ 之间永远来回跳动，不收敛到 $0.5$（排除 B）。
+    2. **一般有限状态链定理**：
+       - **不可约**（有限状态自动正常返）$\implies$ 存在**唯一**平稳分布 $\pi$；
+       - 若不不可约（如含两个吸收态，例如赌徒破产的 $0$ 和 $N$），任意凸组合 $\alpha \delta_0 + (1-\alpha)\delta_N$ 都是平稳分布，平稳分布有**无穷多个**（排除 C）；
+       - **不可约 + 正常返 + 非周期（遍历 / Ergodic）** $\implies$ 对任意初始分布均有 $\lim_{n \to \infty} P_{ij}^{(n)} = \pi_j$（只需给某状态加任意微小自环 $P_{ii} > 0$ 即可立刻打破周期性！）。
+
+    综上，正确答案选 **D**。
+- id: stochastic_005
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - gamblers_ruin
+  - asymmetric_random_walk
+  - absorbing_markov_chain
+  - exponential_martingale
+  difficulty: 2
+  title: 非对称赌徒破产（p ≠ q）：吸收止盈概率的精确求解
+  prompt: |-
+    某优势策略每轮独立交易盈利 $1$ 万元的概率为 $p = \frac{2}{3}$，亏损 $1$ 万元的概率为 $q = \frac{1}{3}$。交易员以初始资金 $k = 2$ 万元入场，触及 $N = 4$ 万元止盈离场，跌至 $0$ 万元爆仓出局。
+
+    则交易员最终**止盈离场（先到达 $4$ 万元）**的概率为：
+  options:
+  - key: A
+    text: $\frac{4}{5}$
+  - key: B
+    text: $\frac{1}{2}$
+  - key: C
+    text: $\frac{2}{3}$
+  - key: D
+    text: $\frac{3}{4}$
+  answer:
+  - A
+  explanation: |-
+    **方法一：非对称赌徒破产标准公式（$p \ne q$）**
+    记 $r = \frac{q}{p} = \frac{1/3}{2/3} = \frac{1}{2} \ne 1$。由差分方程 $P_k = p P_{k+1} + q P_{k-1}$（或直接对有界指数鞅 $M_t = (q/p)^{X_t}$ 应用可选停时定理）可得：
+    $$
+    P_k = \frac{1 - (q/p)^k}{1 - (q/p)^N}
+    $$
+    代入 $r = \frac{1}{2},\; k = 2,\; N = 4$：
+    $$
+    P_2 = \frac{1 - (1/2)^2}{1 - (1/2)^4} = \frac{1 - 1/4}{1 - 1/16} = \frac{3/4}{15/16} = \frac{12}{15} = \frac{4}{5} = 80\%
+    $$
+
+    **方法二：小状态数直接列方程验算**
+    $P_0 = 0,\; P_4 = 1$：
+    - $P_1 = \frac{2}{3}P_2$
+    - $P_3 = \frac{2}{3} + \frac{1}{3}P_2$
+    - $P_2 = \frac{2}{3}P_3 + \frac{1}{3}P_1 = \frac{2}{3}\left(\frac{2}{3} + \frac{1}{3}P_2\right) + \frac{1}{3}\left(\frac{2}{3}P_2\right) = \frac{4}{9} + \frac{4}{9}P_2 \implies \frac{5}{9}P_2 = \frac{4}{9} \implies P_2 = \frac{4}{5}$。
+
+    **直觉对比**：在对称游走（$p = 1/2$）下从正中央 $k = 2$ 出发止盈概率只有 $\frac{k}{N} = 50\%$（干扰项 B）；将单轮胜率提升到 $2/3$ 后，正漂移优势迅速把止盈概率拉升至 $80\%$！
+
+    综上，正确答案选 **A**。
+- id: stochastic_006
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - gamblers_ruin
+  - asymmetric_random_walk
+  - expected_hitting_time
+  difficulty: 3
+  title: 非对称赌徒破产（p ≠ q）：吸收停时的期望步数推导
+  prompt: |-
+    一维非对称简单随机游走 $\{X_t\}_{t \ge 0}$ 从初始状态 $X_0 = 1$ 出发，每步独立以概率 $p = \frac{2}{3}$ 向上 $+1$、以概率 $q = \frac{1}{3}$ 向下 $-1$，触及吸收边界 $0$ 或 $N = 3$ 即停止，记停时 $\tau = \inf\{t \ge 0 : X_t \in \{0, 3\}\}$。
+
+    则到达任一吸收边界的**期望步数** $\mathbb{E}[\tau]$ 等于：
+  options:
+  - key: A
+    text: $2$
+  - key: B
+    text: $\frac{12}{7}$
+  - key: C
+    text: $\frac{15}{7}$
+  - key: D
+    text: $3$
+  answer:
+  - C
+  explanation: |-
+    **方法一：去漂移线性鞅 + OST（通用秒杀公式）**
+    每步期望漂移为 $\mu = p - q = \frac{2}{3} - \frac{1}{3} = \frac{1}{3}$，因此 $M_t = X_t - (p - q)t$ 是一个鞅。由可选停时定理（$\tau$ 具有指数衰减尾，满足 $\mathbb{E}[\tau] < \infty$ 且增量有界）：
+    $$
+    \mathbb{E}[X_\tau] - (p - q)\mathbb{E}[\tau] = X_0 = k \implies \mathbb{E}[\tau] = \frac{N \cdot P_k - k}{p - q}
+    $$
+    先求吸收到 $N = 3$ 的概率（$r = q/p = 1/2$）：
+    $$
+    P_1 = \frac{1 - (1/2)^1}{1 - (1/2)^3} = \frac{1/2}{7/8} = \frac{4}{7}
+    $$
+    代入期望步数公式：
+    $$
+    \mathbb{E}[\tau] = \frac{3 \times \frac{4}{7} - 1}{\frac{1}{3}} = \frac{5/7}{1/3} = \frac{15}{7} \approx 2.143
+    $$
+
+    **方法二：一步转移差分方程交叉验算**
+    记 $E_k = \mathbb{E}[\tau \mid X_0 = k]$，境界 $E_0 = E_3 = 0$：
+    $$
+    \begin{aligned}
+    E_1 &= 1 + \frac{2}{3}E_2 + \frac{1}{3}\cdot 0 = 1 + \frac{2}{3}E_2 \\
+    E_2 &= 1 + \frac{2}{3}\cdot 0 + \frac{1}{3}E_1 = 1 + \frac{1}{3}E_1
+    \end{aligned}
+    $$
+    将第二式代入第一式：$E_1 = 1 + \frac{2}{3}\left(1 + \frac{1}{3}E_1\right) = \frac{5}{3} + \frac{2}{9}E_1 \implies \frac{7}{9}E_1 = \frac{5}{3} \implies E_1 = \frac{15}{7}$！
+
+    （干扰项 A 误套了对称公式 $k(N - k) = 1 \times 2 = 2$——注意此处起点离左壁 $0$ 近而漂移向右壁 $3$ 推，把游走往中间拉，导致非对称期望步数 $\frac{15}{7}$ 反而略大于对称步数 $2$！）
+
+    综上，正确答案选 **C**。
+- id: stochastic_007
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - detailed_balance
+  - reversible_markov_chain
+  - graph_random_walk
+  - kac_lemma
+  difficulty: 2
+  title: 细平衡条件（Detailed Balance）与无向图随机游走平稳分布及返回时间
+  prompt: |-
+    考虑一个 $4$ 顶点无向连通图 $G = (V, E)$，顶点集为 $\{A, B, C, D\}$，包含 $4$ 条无权边：$\{A, B\}$、$\{A, C\}$、$\{A, D\}$、$\{B, C\}$（即 $A, B, C$ 构成三角形，另挂一条尾巴边 $A\text{-}D$）。
+
+    一个粒子每步从当前顶点**等概率**跳往其相邻顶点之一。利用**可逆马尔可夫链细平衡条件（Detailed Balance）**与 **Kac 引理**，求顶点 $A$ 的平稳概率 $\pi_A$ 及从 $A$ 出发首次返回 $A$ 的期望步数 $\mathbb{E}[T_A^+]$：
+  options:
+  - key: A
+    text: $\pi_A = \frac{3}{8}$，$\mathbb{E}[T_A^+] = \frac{8}{3}$
+  - key: B
+    text: $\pi_A = \frac{1}{4}$，$\mathbb{E}[T_A^+] = 4$
+  - key: C
+    text: $\pi_A = \frac{3}{4}$，$\mathbb{E}[T_A^+] = \frac{4}{3}$
+  - key: D
+    text: $\pi_A = \frac{1}{2}$，$\mathbb{E}[T_A^+] = 2$
+  answer:
+  - A
+  explanation: |-
+    **无向图随机游走的细平衡秒杀定理**：
+    对无向连通图上的等概率随机游走，任意相邻顶点 $u \sim v$ 的转移概率为 $P_{uv} = \frac{1}{\deg(u)}$。验证分布 $\pi_u = \frac{\deg(u)}{\sum_{w \in V} \deg(w)} = \frac{\deg(u)}{2|E|}$：
+    $$
+    \pi_u P_{uv} = \frac{\deg(u)}{2|E|} \cdot \frac{1}{\deg(u)} = \frac{1}{2|E|} = \frac{\deg(v)}{2|E|} \cdot \frac{1}{\deg(v)} = \pi_v P_{vu}
+    $$
+    完美满足**细平衡方程 $\pi_u P_{uv} = \pi_v P_{vu}$**！对 $u$ 求和自动满足 $\pi P = \pi$，且因图连通（不可约），该平稳分布唯一。
+
+    **代入本题各顶点度数**：
+    - $\deg(A) = 3$（连向 $B, C, D$）；
+    - $\deg(B) = 2$（连向 $A, C$）；
+    - $\deg(C) = 2$（连向 $A, B$）；
+    - $\deg(D) = 1$（仅连向 $A$）。
+    度数总和 $2|E| = 3 + 2 + 2 + 1 = 8$，因此平稳分布为：
+    $$
+    \pi = \left(\frac{3}{8},\; \frac{2}{8},\; \frac{2}{8},\; \frac{1}{8}\right) \implies \pi_A = \frac{3}{8}
+    $$
+    再由 **Kac 引理**（正常返不可约链平均返回时间等于平稳概率的倒数）：
+    $$
+    \mathbb{E}[T_A^+] = \frac{1}{\pi_A} = \frac{8}{3}
+    $$
+    （干扰项 B 误以为所有顶点平稳概率均等为 $\frac{1}{4}$——只有**正则图**才满足均匀平稳分布！）
+
+    综上，正确答案选 **A**。
+- id: stochastic_008
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - poisson_process
+  - covariance
+  - independent_increments
+  difficulty: 1
+  title: 泊松过程的独立平稳增量与跨时段协方差及相关性计算
+  prompt: |-
+    设某股指期货的跳价事件计数过程 $\{N(t)\}_{t \ge 0}$ 为速率 $\lambda = 3\text{ 次/分钟}$ 的齐次泊松过程。请计算：
+    1. $\text{Cov}\big(N(2),\, N(8)\big)$ 与相关系数 $\text{Corr}\big(N(2),\, N(8)\big)$；
+    2. 条件概率 $P\big(N(5) = 7 \mid N(2) = 4\big)$。
+
+    下列哪项**正确**？
+  options:
+  - key: A
+    text: $\text{Cov} = 0$，$\text{Corr} = 0$，$P(N(5)=7 \mid N(2)=4) = e^{-15}\frac{15^7}{7!}$
+  - key: B
+    text: $\text{Cov} = 6$，$\text{Corr} = \frac{1}{4}$，$P(N(5)=7 \mid N(2)=4) = e^{-9}\frac{9^3}{3!}$
+  - key: C
+    text: $\text{Cov} = 24$，$\text{Corr} = \frac{1}{2}$，$P(N(5)=7 \mid N(2)=4) = e^{-6}\frac{6^3}{3!}$
+  - key: D
+    text: $\text{Cov} = 6$，$\text{Corr} = \frac{1}{2}$，$P(N(5)=7 \mid N(2)=4) = e^{-9}\frac{9^3}{3!}$
+  answer:
+  - D
+  explanation: |-
+    **1. 跨时段协方差与相关系数**
+    对任意 $0 \le s \le t$，把 $N(t)$ 拆成两段独立增量之和 $N(t) = N(s) + \big(N(t) - N(s)\big)$。利用独立增量协方差为零：
+    $$
+    \text{Cov}\big(N(s),\, N(t)\big) = \text{Cov}\big(N(s),\, N(s)\big) + \text{Cov}\big(N(s),\, N(t) - N(s)\big) = \text{Var}\big(N(s)\big) = \lambda s
+    $$
+    一般地 $\text{Cov}(N(s), N(t)) = \lambda \min(s, t)$！代入 $\lambda = 3,\; s = 2,\; t = 8$：
+    - $\text{Cov}(N(2), N(8)) = 3 \times 2 = 6$；
+    - $\text{Var}(N(2)) = 6$，$\text{Var}(N(8)) = 24$，故相关系数为：
+      $$
+      \text{Corr}\big(N(2),\, N(8)\big) = \frac{6}{\sqrt{6 \times 24}} = \frac{6}{12} = \frac{1}{2} = \sqrt{\frac{\min(s, t)}{\max(s, t)}}
+      $$
+      （有趣的是，与布朗运动完全一样，相关系数只取决于时间比 $\sqrt{s/t}$，与速率 $\lambda$ 无关！干扰项 B 漏开了根号。）
+
+    **2. 独立平稳增量求条件概率**
+    因为增量 $N(5) - N(2)$ 独立于 $N(2)$ 且服从 $\text{Poisson}\big(\lambda(5 - 2)\big) = \text{Poisson}(9)$：
+    $$
+    P\big(N(5) = 7 \mid N(2) = 4\big) = P\big(N(5) - N(2) = 3\big) = e^{-9}\frac{9^3}{3!}
+    $$
+
+    综上，正确答案选 **D**。
+- id: stochastic_009
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - poisson_process
+  - order_statistics
+  - uniform_distribution
+  difficulty: 2
+  title: 泊松过程条件到达时刻的均匀次序统计量定理
+  prompt: |-
+    假设某股票的机构大单按齐次泊松过程到达（速率 $\lambda > 0$ 未知）。已知在开盘后的前 $T = 12$ 分钟内，恰好总共到达了 $N(12) = 3$ 笔大单，按时间先后记这 $3$ 笔大单的到达时刻为 $0 < S_1 < S_2 < S_3 < 12$。
+
+    请计算在给定 $N(12) = 3$ 的条件下：（1）首笔大单的期望到达时刻 $\mathbb{E}[S_1 \mid N(12) = 3]$；（2）前 $4$ 分钟内一笔大单都没到的条件概率 $P(S_1 > 4 \mid N(12) = 3)$。结果等于：
+  options:
+  - key: A
+    text: 依赖未知速率 $\lambda$，不给定 $\lambda$ 无法计算
+  - key: B
+    text: $\mathbb{E}[S_1 \mid N(12) = 3] = 3\text{ 分钟}$，$P(S_1 > 4 \mid N(12) = 3) = \frac{8}{27}$
+  - key: C
+    text: $\mathbb{E}[S_1 \mid N(12) = 3] = 4\text{ 分钟}$，$P(S_1 > 4 \mid N(12) = 3) = \frac{2}{3}$
+  - key: D
+    text: $\mathbb{E}[S_1 \mid N(12) = 3] = 3\text{ 分钟}$，$P(S_1 > 4 \mid N(12) = 3) = \frac{1}{27}$
+  answer:
+  - B
+  explanation: |-
+    **泊松过程最优雅的定理之一（条件到达时间 = $U(0, T)$ 次序统计量）**：
+    给定 $[0, T]$ 内共到达 $N(T) = n$ 个事件，这 $n$ 个到达时刻的联合条件密度为：
+    $$
+    f_{S_1, \dots, S_n \mid N(T) = n}(t_1, \dots, t_n) = \frac{\lambda^n e^{-\lambda T}}{e^{-\lambda T}(\lambda T)^n / n!} = \frac{n!}{T^n}, \qquad 0 < t_1 < \dots < t_n < T
+    $$
+    速率 $\lambda$ 竟然**完全消掉了**（排除 A）！这恰好等于 $n$ 个 i.i.d. $U(0, T)$ 随机变量的**次序统计量** $(U_{(1)}, \dots, U_{(n)})$ 的联合密度！
+
+    **立刻套用均匀分布次序统计量公式（$n = 3,\; T = 12$）**：
+    1. **首笔大单期望到达时刻**（$3$ 个点把 $[0, 12]$ 平均切成 $4$ 段）：
+       $$
+       \mathbb{E}[S_1 \mid N(12) = 3] = \frac{1}{3 + 1} \times 12 = 3\text{ 分钟}
+       $$
+       （干扰项 C 错用分母 $n = 3$ 而不是 $n + 1 = 4$！）
+    2. **首笔到达晚于 $4$ 分钟的条件概率**（等价于全部 $3$ 个独立均匀点都落在 $(4, 12]$ 内）：
+       $$
+       P(S_1 > 4 \mid N(12) = 3) = \left(\frac{12 - 4}{12}\right)^3 = \left(\frac{2}{3}\right)^3 = \frac{8}{27}
+       $$
+       （干扰项 D 算反了，算成了全部 $3$ 笔都落在前 $4$ 分钟内的概率 $(1/3)^3 = 1/27$。）
+
+    综上，正确答案选 **B**。
+- id: stochastic_010
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - inspection_paradox
+  - renewal_theory
+  - exponential_distribution
+  - waiting_time
+  difficulty: 2
+  title: 检查悖论（Inspection Paradox）：确定间隔与指数间隔等公交对比
+  prompt: |-
+    两条公交线路的**平均发车间隔均为 $\mu = 10$ 分钟**：
+    - **A 线（严格准点）**：发车间隔恒定为 $X_A \equiv 10$ 分钟（方差 $\sigma_A^2 = 0$）；
+    - **B 线（泊松随机发车）**：相邻发车间隔 $X_B \stackrel{\text{i.i.d.}}{\sim} \text{Exp}(\lambda = 0.1\text{ 辆/分钟})$（方差 $\sigma_B^2 = 100$）。
+
+    若你在稳态下的一个完全随机时刻走到车站，分别记等待下一班车的期望时间为 $\mathbb{E}[R]$、以及你恰好撞上的这个发车间隔（上一班到下一班之间）的**总期望长度**为 $\mathbb{E}[L]$，则 A 线与 B 线的 $(\mathbb{E}[R],\; \mathbb{E}[L])$ 分别为：
+  options:
+  - key: A
+    text: A 线 $(5\text{ 分钟},\; 10\text{ 分钟})$；B 线 $(5\text{ 分钟},\; 10\text{ 分钟})$
+  - key: B
+    text: A 线 $(5\text{ 分钟},\; 10\text{ 分钟})$；B 线 $(10\text{ 分钟},\; 10\text{ 分钟})$
+  - key: C
+    text: A 线 $(5\text{ 分钟},\; 10\text{ 分钟})$；B 线 $(10\text{ 分钟},\; 20\text{ 分钟})$
+  - key: D
+    text: A 线 $(10\text{ 分钟},\; 10\text{ 分钟})$；B 线 $(10\text{ 分钟},\; 15\text{ 分钟})$
+  answer:
+  - C
+  explanation: |-
+    **更新理论的检查悖论（Inspection Paradox / Length-Biased Sampling）**：
+    随机到达车站时，你的到达时刻落入某段发车间隔的概率**正比于该间隔的长度 $x$**（大间隔在时间轴上占的地盘更大，更容易被你撞上！）。因此被检间隔 $L$ 的长度偏倚密度为 $f_L(x) = \frac{x f_X(x)}{\mu}$，其期望总长与期望剩余等待时间（落入该间隔内均匀分布，故为总长一半）分别为：
+    $$
+    \mathbb{E}[L] = \frac{\mathbb{E}[X^2]}{\mathbb{E}[X]} = \mu\left(1 + \frac{\sigma^2}{\mu^2}\right), \qquad \mathbb{E}[R] = \frac{\mathbb{E}[L]}{2} = \frac{\mu}{2}\left(1 + \frac{\sigma^2}{\mu^2}\right)
+    $$
+
+    **分别代入两条线路**：
+    - **A 线（确定间隔 $\mu = 10,\; \sigma = 0$）**：所有间隔一样长，无长度偏倚：
+      $$
+      \mathbb{E}[L_A] = 10\text{ 分钟}, \qquad \mathbb{E}[R_A] = \frac{10}{2} = 5\text{ 分钟}
+      $$
+    - **B 线（泊松指数间隔 $\mu = 10,\; \sigma = 10,\; \sigma/\mu = 1$）**：
+      $$
+      \mathbb{E}[R_B] = \frac{10}{2}(1 + 1) = 10\text{ 分钟}, \qquad \mathbb{E}[L_B] = 20\text{ 分钟}
+      $$
+      从无记忆性视角更是直觉爆棚：从你到达车站往后看，下一班车还要等 $R_B \sim \text{Exp}(0.1)$（均值 $10$ 分钟）；往回看，上一班车离开至今的时间（年龄 $A_B$）由于泊松过程时间可逆同样服从 $\text{Exp}(0.1)$（均值 $10$ 分钟）且与 $R_B$ 独立，所以你撞上的这个间隔总长 $L_B = A_B + R_B \sim \text{Gamma}(2, 0.1)$，均值整整是普通发车间隔的 **2 倍（20 分钟）**！
+
+    综上，正确答案选 **C**。
+- id: stochastic_011
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - compound_poisson
+  - law_of_total_variance
+  - jump_process
+  difficulty: 2
+  title: 复合泊松过程（Compound Poisson）的期望与方差推导
+  prompt: |-
+    在高频订单流建模中，某合约的市价买单按速率 $\lambda = 5\text{ 笔/分钟}$ 的泊松过程 $N(t)$ 到达，每笔订单的成交量 $Y_1, Y_2, \dots$ 独立同分布（且独立于到达过程 $N(t)$），满足单笔均值 $\mathbb{E}[Y_i] = 4$ 手、方差 $\text{Var}(Y_i) = 9\text{ 手}^2$。
+
+    记 $t = 2$ 分钟内的累计市价买单成交量 $S(2) = \sum_{i=1}^{N(2)} Y_i$（若 $N(2) = 0$ 则 $S(2) = 0$），则 $\big(\mathbb{E}[S(2)],\; \text{Var}(S(2))\big)$ 等于：
+  options:
+  - key: A
+    text: $(40,\; 250)$
+  - key: B
+    text: $(40,\; 90)$
+  - key: C
+    text: $(40,\; 160)$
+  - key: D
+    text: $(20,\; 125)$
+  answer:
+  - A
+  explanation: |-
+    **全期望与全方差公式秒推复合泊松过程**：
+    在 $t = 2$ 分钟内，到达笔数 $N = N(2) \sim \text{Poisson}(\lambda t) = \text{Poisson}(10)$，故 $\mathbb{E}[N] = \text{Var}(N) = 10$。
+
+    1. **期望（Wald 恒等式 / 全期望）**：
+       $$
+       \mathbb{E}[S(t)] = \mathbb{E}\big[\mathbb{E}[S(t) \mid N]\big] = \mathbb{E}[N\,\mathbb{E}[Y]] = \lambda t\,\mathbb{E}[Y] = 10 \times 4 = 40
+       $$
+    2. **方差（全方差公式，极高频易漏项！）**：
+       $$
+       \begin{aligned}
+       \text{Var}(S(t)) &= \mathbb{E}\big[\text{Var}(S(t) \mid N)\big] + \text{Var}\big(\mathbb{E}[S(t) \mid N]\big) \\
+       &= \mathbb{E}\big[N\,\text{Var}(Y)\big] + \text{Var}\big(N\,\mathbb{E}[Y]\big) \\
+       &= \lambda t\,\text{Var}(Y) + \lambda t\,(\mathbb{E}[Y])^2 \\
+       &= \lambda t\,\mathbb{E}[Y^2]
+       \end{aligned}
+       $$
+       代入 $\lambda t = 10$、$\text{Var}(Y) = 9$、$\mathbb{E}[Y] = 4$（故 $\mathbb{E}[Y^2] = 9 + 4^2 = 25$）：
+       $$
+       \text{Var}(S(2)) = 10 \times (9 + 16) = 250
+       $$
+
+    **易错点警示**：干扰项 B 漏掉了「订单笔数 $N$ 本身波动带来的方差 $\text{Var}(N)(\mathbb{E}[Y])^2 = 160$」，只算了 $\lambda t\,\text{Var}(Y) = 90$；即使每笔大小恒为常数 $4$（$\text{Var}(Y) = 0$），总成交量依然有方差 $160$！
+
+    综上，正确答案选 **A**。
+- id: stochastic_012
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - mm1_queue
+  - littles_law
+  - queueing_theory
+  - latency
+  difficulty: 2
+  title: M/M/1 排队系统稳态分布、平均逗留时间与 Little 定律
+  prompt: |-
+    将单线程交易所撮合队列近似建模为 **M/M/1 排队系统**：订单按速率 $\lambda = 80\text{ 笔/秒}$ 的泊松过程到达，单笔撮合处理时间独立服从均值 $10\text{ ms}$（即服务率 $\mu = 100\text{ 笔/秒}$）的指数分布。
+
+    在系统达到稳态时，关于稳态队列空置概率 $\pi_0$、系统内平均订单数（含正在处理者）$L$、订单平均总逗留时间 $W$ 与平均纯排队等待时间 $W_q$，下列哪项**正确**？
+  options:
+  - key: A
+    text: $\pi_0 = 0.2$，$L = 0.8$，$W = 10\text{ ms}$，$W_q = 0\text{ ms}$
+  - key: B
+    text: $\pi_0 = 0.2$，$L = 4$，$W = 40\text{ ms}$，$W_q = 30\text{ ms}$
+  - key: C
+    text: $\pi_0 = 0.8$，$L = 4$，$W = 50\text{ ms}$，$W_q = 40\text{ ms}$
+  - key: D
+    text: $\pi_0 = 0.2$，$L = 4$，$W = 50\text{ ms}$，$W_q = 40\text{ ms}$
+  answer:
+  - D
+  explanation: |-
+    **M/M/1 排队稳态四件套完整推导**：
+    系统利用率（负载因子）$\rho = \frac{\lambda}{\mu} = \frac{80}{100} = 0.8 < 1$，系统稳定。
+
+    1. **生灭过程细平衡求稳态分布**：
+       相邻状态 $n$ 与 $n+1$ 之间满足 $\lambda \pi_n = \mu \pi_{n+1} \implies \pi_n = \rho^n \pi_0$。由归一化 $\sum_{n=0}^{\infty} \rho^n \pi_0 = \frac{\pi_0}{1 - \rho} = 1$ 得：
+       $$
+       \pi_0 = 1 - \rho = 0.2, \qquad \pi_n = (1 - \rho)\rho^n = 0.2 \times 0.8^n
+       $$
+    2. **系统内平均订单数 $L$**：
+       $$
+       L = \sum_{n=0}^{\infty} n(1 - \rho)\rho^n = \frac{\rho}{1 - \rho} = \frac{0.8}{0.2} = 4\text{ 笔}
+       $$
+    3. **Little 定律（$L = \lambda W$）求平均逗留时间 $W$ 与纯等待时间 $W_q$**：
+       $$
+       W = \frac{L}{\lambda} = \frac{4}{80} = 0.05\text{ 秒} = 50\text{ ms} \quad \left(= \frac{1}{\mu - \lambda}\right)
+       $$
+       减去平均服务时间 $\frac{1}{\mu} = 10\text{ ms}$ 即得平均纯排队等待时间：
+       $$
+       W_q = W - \frac{1}{\mu} = 50 - 10 = 40\text{ ms} \quad \left(= \frac{\rho}{\mu - \lambda}\right)
+       $$
+
+    **低延迟系统启示**：虽然服务台还有 $20\%$ 空闲时间，但随机到达的堆积效应已经让订单平均延迟膨胀为单次处理时间的 **$5$ 倍**（$50\text{ ms}$ vs $10\text{ ms}$）！
+
+    综上，正确答案选 **D**。
+- id: stochastic_013
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - poisson_process
+  - competing_exponentials
+  - memoryless_property
+  difficulty: 2
+  title: 竞争指数分布与独立泊松流到达顺序概率
+  prompt: |-
+    在盘口微观结构模型中，最优买价的新增限价买单按速率 $\lambda_B = 3\text{ 笔/秒}$ 的泊松过程到达，最优卖价的新增限价卖单按速率 $\lambda_S = 2\text{ 笔/秒}$ 的**独立**泊松过程到达。
+
+    从 $t = 0$ 时刻开始观察，求：（1）等待第一笔订单（无论买卖）到达的期望时间 $\mathbb{E}[T_1]$；（2）在**第一笔卖单到达之前，已经先到达至少 $2$ 笔买单**的概率 $P$。则 $(\mathbb{E}[T_1],\; P)$ 等于：
+  options:
+  - key: A
+    text: $(0.2\text{ 秒},\; 0.60)$
+  - key: B
+    text: $(0.2\text{ 秒},\; 0.36)$
+  - key: C
+    text: $(0.5\text{ 秒},\; 0.36)$
+  - key: D
+    text: $(0.2\text{ 秒},\; 0.24)$
+  answer:
+  - B
+  explanation: |-
+    **竞争指数（Competing Exponentials）两条黄金法则**：
+    设两个独立指数随机变量 $X \sim \text{Exp}(\lambda_B)$ 与 $Y \sim \text{Exp}(\lambda_S)$：
+    1. **首次事件到达时间**：$\min(X, Y) \sim \text{Exp}(\lambda_B + \lambda_S) = \text{Exp}(5)$，故：
+       $$
+       \mathbb{E}[T_1] = \frac{1}{\lambda_B + \lambda_S} = \frac{1}{3 + 2} = 0.2\text{ 秒}
+       $$
+    2. **获胜事件类型独立于等待时间，且每次到达为买单的概率为 $\frac{\lambda_B}{\lambda_B + \lambda_S}$**：
+       利用指数分布的**无记忆性**，每次新订单到达后，两路泊松过程就像重新归零赛跑一样，下一笔是买单的概率恒独立等于 $p = \frac{3}{3 + 2} = 0.6$，是卖单的概率为 $0.4$。
+       “在第一笔卖单之前至少到达 2 笔买单”，完全等价于“前两笔到达的订单**全部都是买单**”：
+       $$
+       P = p^2 = \left(\frac{3}{5}\right)^2 = \frac{9}{25} = 0.36
+       $$
+       （也可以硬积分验证：第 2 笔买单时间 $S_{B,2} \sim \text{Gamma}(2, 3)$ 小于首笔卖单 $T_S \sim \text{Exp}(2)$ 的概率 $\int_0^\infty 9t e^{-3t} e^{-2t}\,dt = 9/25 = 0.36$，但用无记忆性 2 秒即可心算！）
+
+    干扰项 D 算成了“恰好 1 买 1 卖且买在前”（$0.6 \times 0.4 = 0.24$），干扰项 A 只算了第 1 笔为买单的概率 $0.6$。
+
+    综上，正确答案选 **B**。
+- id: stochastic_014
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_martingale_ost
+  tags:
+  - martingale
+  - submartingale
+  - supermartingale
+  - brownian_motion
+  difficulty: 2
+  title: 布朗运动衍生过程的鞅、下鞅与上鞅精准判定
+  prompt: |-
+    设 $\{W_t\}_{t \ge 0}$ 为关于自然信息流 $\{\mathcal{F}_t\}_{t \ge 0}$ 的标准布朗运动，$\theta \ne 0$ 为非零实常数。考察以下四个过程：
+    1. $X_t^{(1)} = W_t^2 - t$；
+    2. $X_t^{(2)} = e^{\theta W_t - \frac{1}{2}\theta^2 t}$；
+    3. $X_t^{(3)} = W_t^3 - 3t W_t$；
+    4. $X_t^{(4)} = e^{\theta W_t - \theta^2 t}$。
+
+    关于这四个过程的鞅性分类，下列哪项**完全正确**？
+  options:
+  - key: A
+    text: $X_t^{(1)}$ 与 $X_t^{(2)}$ 为鞅，$X_t^{(3)}$ 因含三次项为下鞅，$X_t^{(4)}$ 为严格下鞅
+  - key: B
+    text: $X_t^{(1)}$、$X_t^{(2)}$、$X_t^{(3)}$ 与 $X_t^{(4)}$ 均为鞅，均由零均值布朗运动经漂移修正构成
+  - key: C
+    text: $X_t^{(1)}$、$X_t^{(2)}$ 与 $X_t^{(3)}$ 均为鞅，而 $X_t^{(4)}$ 为严格上鞅（Supermartingale）
+  - key: D
+    text: $X_t^{(1)}$ 与 $X_t^{(3)}$ 为鞅，$X_t^{(2)}$ 为严格下鞅，$X_t^{(4)}$ 为严格鞅
+  answer:
+  - C
+  explanation: |-
+    **逐一验证条件期望 $\mathbb{E}[X_t \mid \mathcal{F}_s]$（$0 \le s < t$，记独立增量 $\Delta = W_t - W_s \sim \mathcal{N}(0, t - s)$）**：
+
+    1. **$X_t^{(1)} = W_t^2 - t$（二次鞅）**：
+       $$
+       \mathbb{E}\big[(W_s + \Delta)^2 - t \mid \mathcal{F}_s\big] = W_s^2 + 0 + (t - s) - t = W_s^2 - s \implies \text{鞅}
+       $$
+    2. **$X_t^{(2)} = e^{\theta W_t - \frac{1}{2}\theta^2 t}$（指数鞅）**：利用正态矩母函数 $\mathbb{E}[e^{\theta \Delta}] = e^{\frac{1}{2}\theta^2(t - s)}$：
+       $$
+       \mathbb{E}\!\left[e^{\theta W_s + \theta\Delta - \frac{1}{2}\theta^2 t} \mid \mathcal{F}_s\right] = e^{\theta W_s - \frac{1}{2}\theta^2 t} e^{\frac{1}{2}\theta^2(t - s)} = e^{\theta W_s - \frac{1}{2}\theta^2 s} \implies \text{鞅}
+       $$
+    3. **$X_t^{(3)} = W_t^3 - 3t W_t$（三阶 Hermite 多项式鞅）**：利用 $\mathbb{E}[\Delta] = \mathbb{E}[\Delta^3] = 0$ 与 $\mathbb{E}[\Delta^2] = t - s$：
+       $$
+       \begin{aligned}
+       \mathbb{E}\big[(W_s + \Delta)^3 - 3t(W_s + \Delta) \mid \mathcal{F}_s\big]
+       &= W_s^3 + 3W_s\mathbb{E}[\Delta^2] - 3t W_s \\
+       &= W_s^3 + 3W_s(t - s) - 3t W_s = W_s^3 - 3s W_s \implies \text{鞅！}
+       \end{aligned}
+       $$
+       （用 Itô 引理验证更快：$d(W_t^3 - 3tW_t) = (-3W_t + \frac{1}{2}\cdot 6W_t)dt + (3W_t^2 - 3t)dW_t = (3W_t^2 - 3t)dW_t$，漂移项严格抵消为零！）
+    4. **$X_t^{(4)} = e^{\theta W_t - \theta^2 t}$**：多扣了 $\frac{1}{2}\theta^2 t$，故
+       $$
+       \mathbb{E}\big[X_t^{(4)} \mid \mathcal{F}_s\big] = X_s^{(4)} \cdot e^{-\frac{1}{2}\theta^2(t - s)} < X_s^{(4)} \implies \text{严格上鞅（Supermartingale）！}
+       $$
+
+    综上，正确答案选 **C**。
+- id: stochastic_015
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_martingale_ost
+  tags:
+  - optional_stopping_theorem
+  - uniform_integrability
+  - first_passage_time
+  - brownian_motion
+  difficulty: 3
+  title: 可选停时定理（OST）反例深剖：为何布朗运动单边停时破坏 E[W_τ] = 0
+  prompt: |-
+    设 $\{W_t\}_{t \ge 0}$ 为标准布朗运动（$W_0 = 0$），取单边首次到达水平 $a > 0$ 的停时 $\tau_a = \inf\{t \ge 0 : W_t = a\}$。已知 $P(\tau_a < \infty) = 1$ 且停止位置恒为 $W_{\tau_a} = a$，因此 $\mathbb{E}[W_{\tau_a}] = a \ne 0 = W_0$。
+
+    从严格的鞅论视角看，为什么这**并不违背** Doob 可选停时定理（OST）？下列解释中**最精准、无任何数学硬伤**的是：
+  options:
+  - key: A
+    text: 标准布朗运动在正半轴并非常返，首次到达 $a > 0$ 满足 $P(\tau_a < \infty) < 1$，故 $W_{\tau_a}$ 在正概率事件上无定义而使 OST 失效
+  - key: B
+    text: 停止过程 $\{W_{t \wedge \tau_a}\}_{t \ge 0}$ 的负尾部发散，不满足 $L^1$ 有界条件 $\sup_{t \ge 0} \mathbb{E}[|W_{t \wedge
+      \tau_a}|] < \infty$，从而违背 OST 前提
+  - key: C
+    text: '单边首次到达时间 $\tau_a = \inf\{t \ge 0 : W_t = a\}$ 依赖未来最大路径信息，事件 $\{\tau_a \le t\} \notin \mathcal{F}_t$，故不构成合法停时'
+  - key: D
+    text: 尽管 $P(\tau_a < \infty) = 1$ 且 $\{W_{t \wedge \tau_a}\}$ 满足 $L^1$ 有界，但 $\mathbb{E}[\tau_a] = \infty$
+      且停止过程既非一致有界也非一致可积，不满足 OST 取极限条件
+  answer:
+  - D
+  explanation: |-
+    **这是一道区分「背口诀」与「真懂鞅论」的顶级深水辨析题！**
+
+    逐项排查每个细节：
+    - **A 错**：一维标准布朗运动是常返的，由反射原理 $P(\tau_a \le t) = 2(1 - \Phi(a/\sqrt{t})) \xrightarrow{t \to \infty} 1$，所以 $P(\tau_a < \infty) = 1$ 严格成立；
+    - **C 错**：事件 $\{\tau_a \le t\} = \{\max_{0 \le s \le t} W_s \ge a\} \in \mathcal{F}_t$，只依赖截至 $t$ 的历史轨道，是如假包换的合法停时；
+    - **B 错（极高阶数学坑！）**：很多同学会顺手猜“因为 $L^1$ 无界所以失效”，但其实可以两行证出它**满足 $L^1$ 有界**！记 $M_t = W_{t \wedge \tau_a}$，因为 $M_t \le a$，正部满足 $M_t^+ \le a$；又因停在有界时间 $t \wedge \tau_a$ 时 OST 合法，有 $\mathbb{E}[M_t] = 0 \implies \mathbb{E}[M_t^-] = \mathbb{E}[M_t^+] \le a$，从而：
+      $$
+      \sup_{t \ge 0} \mathbb{E}\big[|W_{t \wedge \tau_a}|\big] = \sup_{t \ge 0}\big(\mathbb{E}[M_t^+] + \mathbb{E}[M_t^-]\big) \le 2a < \infty
+      $$
+    - **D 正确**：虽然 $L^1$ 有界，但它**不满足一致可积性（Uniform Integrability）**，且 $L^2$ 无界（$\mathbb{E}[W_{t \wedge \tau_a}^2] = \mathbb{E}[t \wedge \tau_a] \to \mathbb{E}[\tau_a] = \infty$）！直觉极其形象：随 $t$ 增大，绝大多数轨道已停在 $+a$，而剩下概率越来越小的极少数轨道掉进了极其深渊的负半轴（$-\infty$），把全部 $-a$ 的负期望集中压缩在了概率趋于 $0$ 的左尾里——一旦取极限 $t \to \infty$，这部分左尾的期望质量“逃逸到无穷远”了，导致 $\lim_{t \to \infty} \mathbb{E}[M_t] = 0 \ne a = \mathbb{E}[\lim_{t \to \infty} M_t]$！
+
+    综上，正确答案选 **D**。
+- id: stochastic_016
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - brownian_motion
+  - covariance
+  - brownian_bridge
+  - conditional_normal
+  difficulty: 2
+  title: 布朗运动的协方差结构与布朗桥条件分布
+  prompt: |-
+    设 $\{W_t\}_{t \ge 0}$ 为标准布朗运动（$W_0 = 0$）。请计算：
+    1. 协方差 $\text{Cov}(W_2, W_8)$ 与相关系数 $\text{Corr}(W_2, W_8)$；
+    2. 在已知终点位置 $W_8 = 12$ 的条件下，中间时刻 $W_2$ 的条件分布 $W_2 \mid (W_8 = 12)$。
+
+    下列哪项**正确**？
+  options:
+  - key: A
+    text: $\text{Cov}(W_2, W_8) = 2$，$\text{Corr}(W_2, W_8) = \frac{1}{4}$，$W_2 \mid (W_8 = 12) \sim \mathcal{N}(3,\;
+      2)$
+  - key: B
+    text: $\text{Cov}(W_2, W_8) = 2$，$\text{Corr}(W_2, W_8) = \frac{1}{2}$，$W_2 \mid (W_8 = 12) \sim \mathcal{N}(3,\;
+      1.5)$
+  - key: C
+    text: $\text{Cov}(W_2, W_8) = 4$，$\text{Corr}(W_2, W_8) = \frac{1}{2}$，$W_2 \mid (W_8 = 12) \sim \mathcal{N}(6,\;
+      1.5)$
+  - key: D
+    text: $\text{Cov}(W_2, W_8) = 2$，$\text{Corr}(W_2, W_8) = \frac{1}{2}$，$W_2 \mid (W_8 = 12) \sim \mathcal{N}(3,\;
+      6)$
+  answer:
+  - B
+  explanation: |-
+    **1. 协方差与相关系数**
+    对 $0 \le s \le t$，将 $W_t = W_s + (W_t - W_s)$，由独立增量性：
+    $$
+    \text{Cov}(W_s, W_t) = \text{Var}(W_s) + 0 = s = \min(s, t)
+    $$
+    代入 $s = 2,\; t = 8$：
+    $$
+    \text{Cov}(W_2, W_8) = 2, \qquad \text{Corr}(W_2, W_8) = \frac{2}{\sqrt{2 \times 8}} = \frac{2}{4} = \frac{1}{2}
+    $$
+
+    **2. 布朗桥（Brownian Bridge）条件分布**
+    因为 $(W_s, W_t)$ 是零均值**联合二元正态随机向量**，直接套用二元正态条件分布公式（对 $0 < s < t$）：
+    - **条件均值（线性插值！）**：
+      $$
+      \mathbb{E}[W_s \mid W_t = y] = \frac{\text{Cov}(W_s, W_t)}{\text{Var}(W_t)} y = \frac{s}{t} y = \frac{2}{8} \times 12 = 3
+      $$
+    - **条件方差（两端钉死，方差严格缩小！）**：
+      $$
+      \text{Var}(W_s \mid W_t = y) = \text{Var}(W_s) - \frac{[\text{Cov}(W_s, W_t)]^2}{\text{Var}(W_t)} = s - \frac{s^2}{t} = \frac{s(t - s)}{t} = \frac{2 \times 6}{8} = 1.5
+      $$
+    （干扰项 A 忘记条件化会压缩方差，误写了无条件方差 $s = 2$；干扰项 D 误写成 $t - s = 6$。）
+
+    综上，正确答案选 **B**。
+- id: stochastic_017
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - reflection_principle
+  - first_passage_time
+  - brownian_motion
+  - barrier_option
+  difficulty: 2
+  title: 布朗运动反射原理、历史最大值分布与首次到达时间期望
+  prompt: |-
+    设 $\{W_t\}_{t \ge 0}$ 为标准布朗运动（$W_0 = 0$），记截至时刻 $t$ 的历史最大值 $M_t = \max_{0 \le s \le t} W_s$，以及首次到达水平 $a > 0$ 的停时 $\tau_a = \inf\{t \ge 0 : W_t = a\}$。已知标准正态分布满足 $\Phi(1) \approx 0.8413$。
+
+    取 $a = 2$、$t = 4$，关于概率 $P(M_4 \ge 2)$ 以及首次到达时间的概率与期望 $\big(P(\tau_2 < \infty),\; \mathbb{E}[\tau_2]\big)$，下列哪项**正确**？
+  options:
+  - key: A
+    text: $P(M_4 \ge 2) = 2\big(1 - \Phi(1)\big) \approx 31.7\%$；$P(\tau_2 < \infty) = 1$，但 $\mathbb{E}[\tau_2]
+      = \infty$
+  - key: B
+    text: $P(M_4 \ge 2) = 1 - \Phi(1) \approx 15.9\%$；$P(\tau_2 < \infty) = 1$，且 $\mathbb{E}[\tau_2] = a^2
+      = 4$
+  - key: C
+    text: $P(M_4 \ge 2) = 2\big(1 - \Phi(1)\big) \approx 31.7\%$；$P(\tau_2 < \infty) = 1$，且 $\mathbb{E}[\tau_2]
+      = a^2 = 4$
+  - key: D
+    text: $P(M_4 \ge 2) = 1 - \Phi(2) \approx 2.3\%$；且 $P(\tau_2 < \infty) = 0.5$
+  answer:
+  - A
+  explanation: |-
+    **1. 反射原理（Reflection Principle）**
+    事件 $\{M_t \ge a\}$ 等价于 $\{\tau_a \le t\}$，可拆为两个互斥部分：
+    $$
+    P(M_t \ge a) = P(M_t \ge a,\; W_t \ge a) + P(M_t \ge a,\; W_t < a)
+    $$
+    - 第一项显然就是 $P(W_t \ge a)$（终点已在 $a$ 上方，历史最大值必 $\ge a$）；
+    - 第二项利用强马尔可夫性与对称性：把首次触及 $a$ 之后的路径沿直线 $y = a$ 上下翻折，每一条「触及 $a$ 后最终回落到 $a$ 下方」的路径与「触及 $a$ 后最终留在 $a$ 上方」的路径一一对应、等概率！因此 $P(M_t \ge a,\; W_t < a) = P(W_t > a) = P(W_t \ge a)$。
+
+    两项相加立得反射原理核心公式：
+    $$
+    P(M_t \ge a) = P(\tau_a \le t) = 2\,P(W_t \ge a) = 2\left[1 - \Phi\!\left(\frac{a}{\sqrt{t}}\right)\right]
+    $$
+    代入 $a = 2,\; t = 4 \implies \frac{a}{\sqrt{t}} = \frac{2}{2} = 1$：
+    $$
+    P(M_4 \ge 2) = 2(1 - 0.8413) = 0.3174 \approx 31.7\%
+    $$
+    （这也是触碰型一触即付障碍期权价格恰为同执行价数字期权价格 **2 倍**的根源！干扰项 B 漏了因子 2。）
+
+    **2. 首次到达时间 $\tau_a$ 的分布密度与无穷期望**
+    令 $t \to \infty$，$\frac{a}{\sqrt{t}} \to 0$，得 $P(\tau_a < \infty) = 2(1 - 0.5) = 1$（必达）。
+    对 $P(\tau_a \le t)$ 关于 $t$ 求导得 $\tau_a$ 的概率密度（Lévy 分布）：
+    $$
+    f_{\tau_a}(t) = \frac{a}{\sqrt{2\pi t^3}} \exp\!\left(-\frac{a^2}{2t}\right), \qquad t > 0
+    $$
+    当 $t \to \infty$ 时，$t \cdot f_{\tau_a}(t) \sim \frac{a}{\sqrt{2\pi}} t^{-1/2}$，其在 $[1, \infty)$ 上积分发散，故 **$\mathbb{E}[\tau_a] = \infty$**（干扰项 B、C 误以为单边到达期望是 $a^2$——注意 $a^2$ 是对称**双边**障碍 $[-a, +a]$ 的期望停时，单边无下界时游走可能在负半轴漫游极长时间才回头，导致期望发散！）。
+
+    综上，正确答案选 **A**。
+- id: stochastic_018
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - ito_lemma
+  - gbm
+  - volatility_drag
+  - lognormal
+  difficulty: 2
+  title: Itô 引理求解几何布朗运动（GBM）与 -½σ² 波动率拖累效应
+  prompt: |-
+    设某高波动加密资产价格遵循几何布朗运动（GBM）：
+    $$
+    dS_t = \mu S_t\,dt + \sigma S_t\,dW_t, \qquad S_0 = 100
+    $$
+    其中算术期望漂移率为正 $\mu = 6\%$（年化），年化波动率 $\sigma = 40\%$。对 $f(S) = \ln S$ 应用 **Itô 引理**，关于资产价格的显式解、期望价格 $\mathbb{E}[S_t]$ 以及长期（$t \to \infty$）样本路径行为，下列哪项**正确**？
+  options:
+  - key: A
+    text: $d(\ln S_t) = \mu\,dt + \sigma\,dW_t$，显式解为 $S_t = S_0 e^{\mu t + \sigma W_t}$；因 $\mu = 6\% > 0$，算术期望
+      $\mathbb{E}[S_t] = 100 e^{0.06t}$ 与样本路径均以概率 $1$ 发散至 $+\infty$
+  - key: B
+    text: $d(\ln S_t) = \left(\mu + \frac{1}{2}\sigma^2\right)dt + \sigma\,dW_t$；高波动率经凸性项抬高对数漂移至 $14\%$，使算术期望与中位数价格均按高于
+      $\mu$ 的速率增长
+  - key: C
+    text: $d(\ln S_t) = \left(\mu - \frac{1}{2}\sigma^2\right)dt + \sigma\,dW_t$；尽管算术期望 $\mathbb{E}[S_t] =
+      100 e^{0.06 t} \to +\infty$，但对数漂移 $-2\% < 0$ 使样本路径满足 $S_t \xrightarrow{\text{a.s.}} 0$
+  - key: D
+    text: $d(\ln S_t) = \left(\mu - \frac{1}{2}\sigma^2\right)dt + \sigma\,dW_t$；因对数漂移率为 $-2\% < 0$，样本路径与算术期望价格
+      $\mathbb{E}[S_t] = 100 e^{-0.02 t}$ 长期均趋近于 $0$
+  answer:
+  - C
+  explanation: |-
+    **1. Itô 引理精确推导 GBM 解析解**
+    令 $f(S) = \ln S$，则 $f'(S) = \frac{1}{S}$，$f''(S) = -\frac{1}{S^2}$。利用 $(dS_t)^2 = \sigma^2 S_t^2\,dt$ 代入 Itô 引理：
+    $$
+    \begin{aligned}
+    d(\ln S_t) &= f'(S_t)\,dS_t + \frac{1}{2}f''(S_t)(dS_t)^2 \\
+    &= \frac{1}{S_t}(\mu S_t\,dt + \sigma S_t\,dW_t) + \frac{1}{2}\left(-\frac{1}{S_t^2}\right)\sigma^2 S_t^2\,dt \\
+    &= \left(\mu - \frac{1}{2}\sigma^2\right)dt + \sigma\,dW_t
+    \end{aligned}
+    $$
+    两边积分取指数立得 GBM 闭式解：
+    $$
+    S_t = S_0 \exp\!\left[\left(\mu - \frac{1}{2}\sigma^2\right)t + \sigma W_t\right]
+    $$
+
+    **2. 令人震撼的量化直觉：算术期望暴涨 vs 几乎必然归零！**
+    代入 $\mu = 0.06,\; \sigma = 0.40$，波动率拖累项为 $\frac{1}{2}\sigma^2 = \frac{1}{2}(0.16) = 0.08 = 8\%$！
+    - **对数增长率（几何/复利漂移）**：$\mu - \frac{1}{2}\sigma^2 = 6\% - 8\% = -2\% < 0$；由布朗运动强大数定律 $\frac{W_t}{t} \xrightarrow{\text{a.s.}} 0$，指数内部 $\big(-0.02 + 0.40\frac{W_t}{t}\big)t \xrightarrow{\text{a.s.}} -\infty$，故 **$S_t \xrightarrow{\text{a.s.}} 0$**，且中位数价格为 $S_0 e^{-0.02 t} \to 0$！
+    - **算术期望价格**：利用 $\mathbb{E}[e^{\sigma W_t}] = e^{\frac{1}{2}\sigma^2 t}$，Itô 项与对数正态凸性项精确抵消：
+      $$
+      \mathbb{E}[S_t] = S_0 e^{(\mu - \frac{1}{2}\sigma^2)t} \cdot e^{\frac{1}{2}\sigma^2 t} = S_0 e^{\mu t} = 100 e^{0.06 t} \to +\infty
+      $$
+    这就是量化资产配置与 **Kelly 准则**的灵魂根源：过度加杠杆（放大 $\sigma$）会让 $-\frac{1}{2}\sigma^2$ 吃穿正收益 $\mu$，你的单条人生实盘轨道几乎必然破产归零，而账面上的高算术期望全靠极小概率的极端暴富右尾硬撑！
+
+    综上，正确答案选 **C**。
+- id: stochastic_019
+  type: single_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - ornstein_uhlenbeck
+  - mean_reversion
+  - sde
+  - half_life
+  difficulty: 2
+  title: Ornstein-Uhlenbeck（OU）均值回归过程：显式解、半衰期与平稳方差
+  prompt: |-
+    在配对交易统计套利中，将两只协整股票的价差 $X_t$ 建模为 **Ornstein-Uhlenbeck（OU）过程**：
+    $$
+    dX_t = \theta(\mu - X_t)\,dt + \sigma\,dW_t
+    $$
+    若校准得回归速度 $\theta = 2$、长期均值 $\mu = 10$、扩散系数 $\sigma = 4$，关于该价差偏离均值的**半衰期 $t_{1/2}$** 与 $t \to \infty$ 时的**平稳分布**，下列哪项**正确**？
+  options:
+  - key: A
+    text: 半衰期 $t_{1/2} = \frac{1}{2}$，平稳分布为 $\mathcal{N}(10,\; 8)$
+  - key: B
+    text: 半衰期 $t_{1/2} = \frac{\ln 2}{2}$，平稳分布为 $\mathcal{N}(10,\; 16)$
+  - key: C
+    text: 半衰期 $t_{1/2} = 2\ln 2$，平稳分布为 $\mathcal{N}(10,\; 4)$
+  - key: D
+    text: 半衰期 $t_{1/2} = \frac{\ln 2}{2}$，平稳分布为 $\mathcal{N}(10,\; 4)$（即平稳标准差为 $2$）
+  answer:
+  - D
+  explanation: |-
+    **积分因子法一步求解 OU 过程**：
+    对 $Y_t = e^{\theta t} X_t$ 应用 Itô 乘积法则：
+    $$
+    d(e^{\theta t} X_t) = \theta e^{\theta t} X_t\,dt + e^{\theta t} dX_t = \theta\mu e^{\theta t}\,dt + \sigma e^{\theta t}\,dW_t
+    $$
+    从 $0$ 积分到 $t$ 再同乘 $e^{-\theta t}$：
+    $$
+    X_t = X_0 e^{-\theta t} + \mu\big(1 - e^{-\theta t}\big) + \sigma\int_0^t e^{-\theta(t - s)}\,dW_s
+    $$
+
+    因为随机积分中的被积函数 $\sigma e^{-\theta(t-s)}$ 是**确定性函数**，所以对任意 $t > 0$，$X_t \mid X_0$ 严格服从正态分布：
+    1. **条件均值与半衰期**：
+       $$
+       \mathbb{E}[X_t - \mu \mid X_0] = (X_0 - \mu)e^{-\theta t}
+       $$
+       令衰减比例 $e^{-\theta t_{1/2}} = \frac{1}{2}$，立得半衰期：
+       $$
+       t_{1/2} = \frac{\ln 2}{\theta} = \frac{\ln 2}{2} \approx 0.347
+       $$
+    2. **条件方差与平稳方差（由 Itô 等距性）**：
+       $$
+       \text{Var}(X_t \mid X_0) = \sigma^2 \int_0^t e^{-2\theta(t - s)}\,ds = \frac{\sigma^2}{2\theta}\big(1 - e^{-2\theta t}\big) \xrightarrow{t \to \infty} \frac{\sigma^2}{2\theta}
+       $$
+       代入 $\sigma = 4,\; \theta = 2$，得平稳方差 $\frac{16}{2 \times 2} = 4$（平稳标准差为 $\sqrt{4} = 2$），故平稳分布为 **$\mathcal{N}(10,\; 4)$**！
+
+    **实盘配对交易应用**：通常以 $Z_t = \frac{X_t - \mu}{\sigma / \sqrt{2\theta}}$ 构造标准化开平仓信号（如 $|Z_t| > 2$ 逆势建仓、回归 $0$ 平仓），并用 $t_{1/2} = \frac{\ln 2}{\theta}$ 评估策略资金周转效率！
+
+    综上，正确答案选 **D**。
+- id: stochastic_020
+  type: multi_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_markov_chain
+  tags:
+  - markov_chain
+  - detailed_balance
+  - ergodicity
+  - absorbing_states
+  difficulty: 2
+  title: 马尔可夫链结构性质辨析：细平衡、不可约、周期性与吸收态
+  prompt: 关于离散时间齐次马尔可夫链的结构性质与平稳分布，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 若概率分布 $\pi$ 满足细平衡条件 $\pi_i P_{ij} = \pi_j P_{ji}$（$\forall i, j$），则 $\pi$ 必然是平稳分布（$\pi P = \pi$）；但反之不成立——存在满足平稳分布却不满足细平衡的不可逆马尔可夫链（例如单向循环链
+      $1 \to 2 \to 3 \to 1$）
+  - key: B
+    text: 有限状态空间上的不可约马尔可夫链必定每个状态都是正常返（Positive Recurrent）的，且存在唯一平稳分布 $\pi$（每一分量均严格大于 $0$）
+  - key: C
+    text: 给一个周期为 $d > 1$ 的有限不可约链（如二分图随机游走）引入“懒惰（Lazy）”自环 $P_{\text{lazy}} = \frac{1}{2}(I + P)$ 后，新链变为非周期的遍历链，且保留与原链完全相同的平稳分布
+      $\pi$
+  - key: D
+    text: 若有限状态马尔可夫链包含至少 $2$ 个互不连通的吸收态，则转移矩阵的连通性被破坏，方程 $\pi P = \pi$ 失去合法概率解，从而不存在任何平稳分布
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：对细平衡方程 $\pi_i P_{ij} = \pi_j P_{ji}$ 两边关于 $i$ 求和，左边得 $(\pi P)_j$，右边得 $\pi_j \sum_i P_{ji} = \pi_j$，立证平稳。而单向循环链 $1 \to 2 \to 3 \to 1$ 显然以 $\pi = (\frac{1}{3}, \frac{1}{3}, \frac{1}{3})$ 为平稳分布，但 $\pi_1 P_{12} = \frac{1}{3} \ne 0 = \pi_2 P_{21}$，违背细平衡（不可逆）。
+    - **B 正确**：有限状态空间中不可能所有状态都是暂留的（总概率和为 $1$），在单个不可约互通类中常返性是类性质，故全部正常返且唯一平稳分布严格为正。
+    - **C 正确（MCMC 与图游走极常用技巧）**：懒惰链满足 $(P_{\text{lazy}})_{ii} \ge \frac{1}{2} > 0$，立即将所有状态周期压缩为 $1$（非周期）；同时 $\pi P_{\text{lazy}} = \frac{1}{2}\pi + \frac{1}{2}\pi P = \pi$，完美保持原平稳分布不变，使 $P_{\text{lazy}}^n \to \mathbf{1}\pi$！
+    - **D 错误**：含 $2$ 个吸收态（如状态 $0$ 与 $N$）时，不是“不存在”平稳分布，而是存在**无穷多个**平稳分布——任何把全部概率权重分配在这两个吸收态上的分布 $\alpha \delta_0 + (1-\alpha)\delta_N$（$\alpha \in [0, 1]$）都满足 $\pi P = \pi$！
+
+    综上，正确选项为 **A、B、C**。
+- id: stochastic_021
+  type: multi_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - poisson_process
+  - thinning
+  - superposition
+  - non_homogeneous_poisson
+  - gamma_distribution
+  difficulty: 2
+  title: 泊松过程深层性质：独立稀疏化、合并、Gamma 到达时刻与非齐次泊松
+  prompt: 关于泊松过程（齐次与非齐次）的核心性质及量化订单流建模，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 将速率为 $\lambda$ 的齐次泊松过程按每个事件独立以概率 $p$ 标记为类型 1、以概率 $1 - p$ 标记为类型 2（稀疏化 / Thinning），得到的两个计数过程 $N_1(t)$
+      与 $N_2(t)$ 不仅是速率分别为 $p\lambda$ 和 $(1-p)\lambda$ 的泊松过程，而且在无条件下彼此严格相互独立
+  - key: B
+    text: 齐次泊松过程中，第 $n$ 个事件的到达时刻 $S_n = \sum_{i=1}^n \tau_i$ 服从 $\text{Gamma}(n, \lambda)$（Erlang）分布，且事件 $\{S_n
+      \le t\}$ 与 $\{N(t) \ge n\}$ 完全等价
+  - key: C
+    text: 对日内呈 U 型成交活跃度的非齐次泊松过程（时变强度 $\lambda(t) \ge 0$），区间 $(s, t]$ 内的到达次数服从 $\text{Poisson}\!\left(\int_s^t
+      \lambda(u)\,du\right)$，且互不重叠时间区间上的增量依然相互独立
+  - key: D
+    text: 在稀疏化操作中，总订单数 $N(t)$ 被划分为 $N_1(t) + N_2(t)$ 两类互斥事件；即便不以 $N(t)$ 为条件，由于同一订单不能同时归属两类，两计数过程仍呈负相关（$\text{Cov}(N_1(t),
+      N_2(t)) < 0$）
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确，D 错误（极高频反直觉神坑！）**：验证联合分布立见分晓：
+      $$
+      \begin{aligned}
+      P\big(N_1(t) = k,\; N_2(t) = m\big) &= P\big(N(t) = k + m\big)\binom{k+m}{k}p^k (1-p)^m \\
+      &= e^{-\lambda t}\frac{(\lambda t)^{k+m}}{(k+m)!}\frac{(k+m)!}{k!\,m!}p^k(1-p)^m \\
+      &= \left(e^{-p\lambda t}\frac{(p\lambda t)^k}{k!}\right)\left(e^{-(1-p)\lambda t}\frac{((1-p)\lambda t)^m}{m!}\right)
+      \end{aligned}
+      $$
+      联合概率直接分解为两个边缘泊松分布的乘积！因此**无条件下 $N_1(t)$ 与 $N_2(t)$ 严格独立（$\text{Cov} = 0$）**——直觉上，“看到很多类型 1 说明总活跃度 $N(t)$ 偏高”带来的正关联，正好与“固定总数下的此消彼长”带来的负关联精确抵消！只有在**条件给定 $N(t) = n$** 之后，它们才变成完全负相关（$N_2 = n - N_1$）。
+    - **B 正确**：$n$ 个独立同分布 $\text{Exp}(\lambda)$ 之和为 $\text{Gamma}(n, \lambda)$，且“第 $n$ 次到达不晚于 $t$”与“截至 $t$ 至少到达 $n$ 次”逻辑等价，这正是连接连续等待时间与离散计数的桥梁。
+    - **C 正确**：非齐次泊松过程保留独立增量，仅把平稳增量替换为由累积强度 $\Lambda(s, t) = \int_s^t \lambda(u)\,du$ 参数化的泊松分布，非常适合刻画 A 股开盘、收盘高密成交的日内季节性（U 型曲线）。
+
+    综上，正确选项为 **A、B、C**。
+- id: stochastic_022
+  type: multi_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_poisson_renewal
+  tags:
+  - renewal_theory
+  - inspection_paradox
+  - mm1_queue
+  - littles_law
+  difficulty: 2
+  title: 更新理论、检查悖论推广与排队论（M/M/1 & Little 定律）
+  prompt: 关于一般更新过程（Renewal Process）、检查悖论以及排队系统（M/M/1 与 Little 定律），以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对任意发车间隔均值 $\mu > 0$、方差 $\sigma^2 \ge 0$ 的更新过程，稳态下随机到达的期望剩余等待时间为 $\mathbb{E}[R] = \frac{\mu}{2}\left(1
+      + \frac{\sigma^2}{\mu^2}\right)$；由此可知，只要发车间隔存在任何非零随机波动（$\sigma > 0$），平均等待时间必然严格大于 $\frac{\mu}{2}$
+  - key: B
+    text: 在 M/M/1 队列中，平均逗留时间 $W = \frac{1}{\mu(1 - \rho)}$ 随系统利用率 $\rho \to 1^-$ 呈双曲线爆炸——当撮合系统负载从 $80\%$ 仅微升至
+      $90\%$ 时，订单平均端到端延迟就会直接翻倍
+  - key: C
+    text: Little 定律 $L = \lambda W$ 具有极强的普适性，不仅适用于 M/M/1，只要系统稳态稳定，对任意到达分布、任意服务分布（如 G/G/k）和任意排队调度规则（FIFO/LIFO/优先级）均成立
+  - key: D
+    text: 当服务率恰好等于到达率（$\lambda = \mu$，即 $\rho = 1$）时，M/M/1 队列处于供需精确平衡状态，可达到稳态平稳分布并维持有限的平均排队长度
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：令变异系数 $\text{CV} = \frac{\sigma}{\mu}$，则 $\mathbb{E}[R] = \frac{\mu}{2}(1 + \text{CV}^2) \ge \frac{\mu}{2}$，等号仅在 $\sigma = 0$（绝对确定准点）时取到！甚至当发车间隔呈现高度不均匀的肥尾（$\text{CV} > 1$）时，平均等待时间会**超过**平均发车间隔 $\mu$ 本身！
+    - **B 正确**：$\rho = 0.8$ 时 $1 - \rho = 0.2$；$\rho = 0.9$ 时 $1 - \rho = 0.1$，分母减半导致延迟 $W$ 与队长 $L$ 瞬间翻倍（从 $\rho = 0.9$ 到 $\rho = 0.99$ 更是暴涨 $10$ 倍）！这就是高频交易系统为什么宁愿把 CPU/撮合核心常态利用率压在 $20\% \sim 40\%$ 以下以严控 P99 尾延迟。
+    - **C 正确**：Little 定律 $L = \lambda W$（样本路径时间平均恒等式）不依赖泊松到达、不依赖指数服务、也不依赖先来先服务顺序，是计算机系统与量化微观结构建模中最稳健的守恒律之一。
+    - **D 错误**：当 $\rho = 1$ 时，M/M/1 退化为半轴上的对称随机游走（零常返），不存在稳态平稳分布，队列长度和等待时间随时间按 $\sqrt{t}$ 发散至无穷大（$L = \infty, W = \infty$）！
+
+    综上，正确选项为 **A、B、C**。
+- id: stochastic_023
+  type: multi_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - brownian_motion
+  - quadratic_variation
+  - reflection_principle
+  - first_passage_time
+  difficulty: 3
+  title: 布朗运动轨道奇异性、二次变差、反射原理与首次到达时间综合
+  prompt: '设 $\{W_t\}_{t \ge 0}$ 为标准布朗运动，$M_t = \max_{0 \le s \le t} W_s$，$\tau_a = \inf\{t \ge 0 : W_t = a\}$（$a
+    > 0$）。以下说法**正确**的有哪些？（多选）'
+  options:
+  - key: A
+    text: 标准布朗运动的样本轨道几乎必然处处连续，但几乎必然处处不可微；在任意非退化区间 $[a, b]$ 上，其一阶总变差为 $+\infty$，而二次变差在 $L^2$ 意义下严格收敛于区间长度 $b
+      - a$
+  - key: B
+    text: 由反射原理不仅可得边缘分布 $P(M_t \ge a) = 2P(W_t \ge a)$，还可推出历史最大值与终点位置的联合尾概率：对任意 $m \ge 0$ 与 $x \le m$，有 $P(M_t
+      \ge m,\; W_t \le x) = P(W_t \ge 2m - x)$
+  - key: C
+    text: 首次到达时间 $\tau_a$ 的概率密度为 $f_{\tau_a}(t) = \frac{a}{\sqrt{2\pi t^3}}e^{-a^2/(2t)}$（$t > 0$），满足 $P(\tau_a
+      < \infty) = 1$ 但 $\mathbb{E}[\tau_a] = \infty$
+  - key: D
+    text: 标准布朗运动在任意时刻 $t$ 都满足 $W_t$ 与 $M_t = \max_{0 \le s \le t} W_s$ 相互独立
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：这是布朗运动最迷人的几何特征——在微小时间 $\Delta t$ 内振幅为 $O(\sqrt{\Delta t})$，斜率 $\frac{\Delta W}{\Delta t} \sim O(\Delta t^{-1/2}) \to \infty$（处处不可微），累加绝对增量 $\sum |\Delta W_i| \sim O(n \cdot n^{-1/2}) = O(\sqrt{n}) \to \infty$（无限总变差，无法定义常规黎曼-斯蒂尔杰斯积分），唯有平方和 $\sum (\Delta W_i)^2 \to b - a$ 给出有限非零的二次变差！
+    - **B 正确（障碍期权定价核心公式）**：对 $m \ge 0,\; x \le m$，路径触及 $m$ 后将剩余轨道关于水平线 $y = m$ 反射，落在 $x$ 下方恰好镜像映射到落在 $2m - x$ 上方！即 $P(M_t \ge m,\; W_t \le x) = P(W_t \ge 2m - x)$。对 $(m, x)$ 求混合偏导即得 $(M_t, W_t)$ 的联合密度，用于精确导出向上敲出/敲入障碍期权的解析解！
+    - **C 正确**：由 $P(\tau_a \le t) = 2\big(1 - \Phi(a/\sqrt{t})\big)$ 关于 $t$ 求导立得 Lévy 密度 $f_{\tau_a}(t) = \frac{a}{\sqrt{2\pi t^3}}e^{-a^2/(2t)}$，因右尾按 $t^{-3/2}$ 衰减，积分 $\int_0^\infty f_{\tau_a}(t)dt = 1$ 而 $\int_0^\infty t f_{\tau_a}(t)dt = \infty$。
+    - **D 错误**：显然 $M_t \ge W_t$ 恒成立，二者强正相关，绝不独立！（反倒是“绝对值 $|W_t|$”与“历史最大值 $M_t$”以及“历史最大回撤 $M_t - W_t$”在**单点边缘分布**上奇妙地完全同分布！）
+
+    综上，正确选项为 **A、B、C**。
+- id: stochastic_024
+  type: multi_choice
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - ito_lemma
+  - correlated_brownian
+  - girsanov_theorem
+  - risk_neutral_measure
+  difficulty: 3
+  title: 多维 Itô 引理、相关布朗运动与 Girsanov 测度变换直觉
+  prompt: 在多资产衍生品定价与随机微积分（Shreve Vol. II Ch.4–5）中，关于二维相关布朗运动、Itô 引理及 **Girsanov 定理**，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 若两个标准布朗运动 $W_t^{(1)}, W_t^{(2)}$ 瞬时相关系数为 $\rho$（即 $dW_t^{(1)} dW_t^{(2)} = \rho\,dt$），则两只遵循 GBM 的股票
+      $S_1, S_2$ 的乘积微分须保留交叉二次协变差项：$d(S_1 S_2) = S_1 dS_2 + S_2 dS_1 + dS_1 dS_2$，其中 $dS_1 dS_2 = \rho\sigma_1\sigma_2
+      S_1 S_2\,dt$
+  - key: B
+    text: Girsanov 定理通过构造指数鞅 Radon-Nikodym 导数 $Z_t = \exp\!\left(-\int_0^t \gamma_s\,dW_s - \frac{1}{2}\int_0^t
+      \gamma_s^2\,ds\right)$（满足 Novikov 条件），在等价测度 $\mathbb{Q}$ 下将带漂移过程 $\widetilde{W}_t = W_t + \int_0^t \gamma_s\,ds$
+      转化为标准 $\mathbb{Q}$-布朗运动
+  - key: C
+    text: 从真实测度 $\mathbb{P}$ 经 Girsanov 定理切换到风险中性测度 $\mathbb{Q}$ 时，资产的漂移率从 $\mu$ 改变为无风险利率 $r$（通过风险市场价格 $\gamma
+      = \frac{\mu - r}{\sigma}$），而瞬时波动率 $\sigma$ 与二次变差严格保持不变
+  - key: D
+    text: 从 $\mathbb{P}$ 切换到等价测度 $\mathbb{Q}$ 时，为了消除所有风险溢价，Girsanov 定理会同时把股票的波动率 $\sigma$ 压缩为 $0$
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确（Itô 乘积法则）**：不同于普通微积分 $d(XY) = XdY + YdX$，随机微积分必须加上二次协变差 $d\langle X, Y \rangle_t = dX_t dY_t$！这在跨货币期权（Quanto Option）和篮子/交换期权（Margrabe 公式）定价中起决定性作用，直接产生了 Quanto 漂移修正项 $-\rho\sigma_S\sigma_{\text{FX}}$！
+    - **B 正确**：Novikov 条件 $\mathbb{E}^{\mathbb{P}}\!\left[\exp\!\left(\frac{1}{2}\int_0^T \gamma_s^2\,ds\right)\right] < \infty$ 保证 $Z_t$ 是严格一致可积鞅且 $\mathbb{E}^{\mathbb{P}}[Z_T] = 1$，从而 $d\mathbb{Q} = Z_T\,d\mathbb{P}$ 定义出与 $\mathbb{P}$ 具有完全相同零测集的等价概率测度。
+    - **C 正确，D 错误（量化衍生品第一性原理！）**：等价测度变换只重新加权各条路径的概率密度（压低高收益路径权重、抬高低收益路径权重，从而把漂移率从 $\mu$ 调低到 $r$），但**不可能改变任何一条轨道本身的锯齿粗糙度（二次变差）**！因为事件 $\{[W, W]_t = t\}$ 在 $\mathbb{P}$ 下概率为 $1$，等价测度 $\mathbb{Q}$ 共享相同的零测集，故它在 $\mathbb{Q}$ 下概率也必须为 $1$！因此 $\sigma$ 纹丝不动，这也是 BSM 定价公式里没有 $\mu$ 却高度依赖 $\sigma$ 的深层数学原因。
+
+    综上，正确选项为 **A、B、C**。
+- id: stochastic_025
+  type: short_answer
+  module: stochastic
+  tracks:
+  - math
+  chapter: stoch_brownian_ito
+  tags:
+  - ito_lemma
+  - gbm
+  - ornstein_uhlenbeck
+  - girsanov_theorem
+  - ito_isometry
+  difficulty: 3
+  title: 随机微积分压轴综合：Itô 引理求解 GBM 与 OU 过程及 Girsanov 定理直觉
+  prompt: |-
+    随机微分方程（SDE）与测度变换是定量金融（Shreve Vol. II）的核心工具。请严谨完成以下三部分推导与阐释：
+    1. **几何布朗运动（GBM）与波动率拖累**：已知 $dS_t = \mu S_t\,dt + \sigma S_t\,dW_t$（$S_0 > 0$），请写出 Itô 乘法表并用 Itô 引理推导 $\ln S_t$ 的 SDE 及 $S_t$ 闭式解；对比 $\mathbb{E}[S_t]$ 与中位数价格，解释为何当 $\frac{1}{2}\sigma^2 > \mu > 0$ 时资产价格几乎必然趋于 $0$；
+    2. **Ornstein-Uhlenbeck（OU）均值回归过程**：已知 $dX_t = \theta(\mu - X_t)\,dt + \sigma\,dW_t$（$\theta > 0$），通过积分因子 $Y_t = e^{\theta t} X_t$ 求出 $X_t$ 的显式解，并利用 **Itô 等距性** 推导精确条件方差 $\text{Var}(X_t \mid X_0)$、$t \to \infty$ 时的平稳分布以及均值回归半衰期 $t_{1/2}$；
+    3. **Girsanov 定理直觉**：写出将物理测度 $\mathbb{P}$ 切换为风险中性测度 $\mathbb{Q}$ 的核心公式（Radon-Nikodym 导数 $Z_t$ 与新布朗运动 $\widetilde{W}_t$），并从路径二次变差与等价测度零测集角度，深刻阐明**为何测度变换可以改变漂移 $\mu \to r$ 却绝不能改变波动率 $\sigma$**。
+  rubric_points:
+  - id: p1
+    text: 正确列出 Itô 乘法表 (dW_t)² = dt, dt² = dt*dW_t = 0，对 ln(S_t) 用 Itô 引理严格推导出 d(ln S_t) = (μ - ½σ²)dt + σdW_t
+      与闭式解 S_t = S_0*exp((μ - ½σ²)t + σW_t)
+    weight: 25
+  - id: p2
+    text: 准确对比期望价格 E[S_t] = S_0*exp(μt) 与中位数价格 S_0*exp((μ - ½σ²)t)，指出 ½σ² > μ > 0 时几何对数漂移为负，由 W_t/t → 0 推出
+      S_t 几乎必然归零
+    weight: 15
+  - id: p3
+    text: 正确对 Y_t = e^(θt)*X_t 用 Itô 乘积法则积分求解得 X_t = X_0*e^(-θt) + μ*(1 - e^(-θt)) + σ*∫_0^t e^(-θ(t-s)) dW_s
+    weight: 20
+  - id: p4
+    text: 应用 Itô 等距性算出条件方差 (σ²/(2θ))*(1 - e^(-2θt))，得出平稳分布 N(μ, σ²/(2θ)) 与半衰期 t_(1/2) = ln(2)/θ
+    weight: 20
+  - id: p5
+    text: 写出 Girsanov 指数鞅导数 Z_t 与新布朗运动 W̃_t = W_t + γt（风险市场价格 γ = (μ-r)/σ），并由等价测度共享零测集说明二次变差（路径局部粗糙度）不变，因此
+      σ 严格不变、BSM 定价不含 μ
+    weight: 20
+  model_answer: |-
+    ### 1. Itô 引理推导 GBM 闭式解与波动率拖累
+
+    **Itô 乘法表**：$(dt)^2 = 0,\; dt\,dW_t = 0,\; (dW_t)^2 = dt$，故 $(dS_t)^2 = \sigma^2 S_t^2\,dt$。
+    对 $f(S) = \ln S$（$f'(S) = 1/S,\; f''(S) = -1/S^2$）应用 Itô 引理：
+    $$
+    \begin{aligned}
+    d(\ln S_t) &= \frac{1}{S_t}dS_t + \frac{1}{2}\left(-\frac{1}{S_t^2}\right)(dS_t)^2 \\
+    &= \left(\mu - \frac{1}{2}\sigma^2\right)dt + \sigma\,dW_t
+    \end{aligned}
+    $$
+    积分并取指数得 GBM 显式解：
+    $$
+    S_t = S_0 \exp\!\left[\left(\mu - \frac{1}{2}\sigma^2\right)t + \sigma W_t\right]
+    $$
+    - **期望 vs 中位数与长期归零现象**：
+      - 算术期望：$\mathbb{E}[S_t] = S_0 e^{(\mu - \frac{1}{2}\sigma^2)t}\,\mathbb{E}[e^{\sigma W_t}] = S_0 e^{\mu t}$；
+      - 中位数（因 $W_t$ 关于 $0$ 对称）：$\text{Median}(S_t) = S_0 e^{(\mu - \frac{1}{2}\sigma^2)t}$。
+      当 $\frac{1}{2}\sigma^2 > \mu > 0$ 时，虽然算术期望 $S_0 e^{\mu t} \to +\infty$，但由于对数增长率 $\mu - \frac{1}{2}\sigma^2 < 0$ 且由布朗运动强大数定律 $\frac{W_t}{t} \xrightarrow{\text{a.s.}} 0$，样本路径几乎必然满足 $S_t \xrightarrow{\text{a.s.}} 0$（波动率拖累彻底吞噬正漂移）。
+
+    ---
+
+    ### 2. OU 均值回归过程显式解、Itô 等距方差与半衰期
+
+    令积分因子变换 $Y_t = e^{\theta t} X_t$（因 $e^{\theta t}$ 确定性可微，交叉二次变差为零）：
+    $$
+    d(e^{\theta t} X_t) = \theta e^{\theta t} X_t\,dt + e^{\theta t}\big(\theta(\mu - X_t)dt + \sigma dW_t\big) = \theta\mu e^{\theta t}\,dt + \sigma e^{\theta t}\,dW_t
+    $$
+    从 $0$ 积分到 $t$ 再同乘 $e^{-\theta t}$：
+    $$
+    X_t = X_0 e^{-\theta t} + \mu\big(1 - e^{-\theta t}\big) + \sigma\int_0^t e^{-\theta(t - s)}\,dW_s
+    $$
+    1. **条件均值与半衰期**：$\mathbb{E}[X_t - \mu \mid X_0] = (X_0 - \mu)e^{-\theta t}$，令 $e^{-\theta t_{1/2}} = \frac{1}{2}$ 得半衰期：
+       $$
+       t_{1/2} = \frac{\ln 2}{\theta}
+       $$
+    2. **条件方差与平稳分布**：由于被积函数 $\sigma e^{-\theta(t-s)}$ 确定性，$X_t \mid X_0$ 严格正态，由 **Itô 等距性** 得：
+       $$
+       \text{Var}(X_t \mid X_0) = \sigma^2 \int_0^t e^{-2\theta(t - s)}\,ds = \frac{\sigma^2}{2\theta}\big(1 - e^{-2\theta t}\big)
+       $$
+       令 $t \to \infty$（$\theta > 0$），$e^{-\theta t} \to 0$，过程收敛至平稳高斯分布：
+       $$
+       X_\infty \sim \mathcal{N}\!\left(\mu,\; \frac{\sigma^2}{2\theta}\right)
+       $$
+
+    ---
+
+    ### 3. Girsanov 定理公式与“改漂移不改波动率”的本质
+
+    对常数风险市场价格 $\gamma = \frac{\mu - r}{\sigma}$，构造指数鞅 Radon-Nikodym 导数（自动满足 Novikov 条件）：
+    $$
+    Z_t = \left.\frac{d\mathbb{Q}}{d\mathbb{P}}\right|_{\mathcal{F}_t} = \exp\!\left(-\gamma W_t - \frac{1}{2}\gamma^2 t\right)
+    $$
+    由 Girsanov 定理，在等价概率测度 $\mathbb{Q}$ 下，$\widetilde{W}_t = W_t + \gamma t$ 是标准 $\mathbb{Q}$-布朗运动，于是 GBM 改写为：
+    $$
+    dS_t = \mu S_t\,dt + \sigma S_t\,(d\widetilde{W}_t - \gamma\,dt) = r S_t\,dt + \sigma S_t\,d\widetilde{W}_t
+    $$
+    **为何改测度只改 $\mu$ 而绝不改 $\sigma$？**
+    1. **数学根源（等价测度共享零测集）**：对数价格的二次变差 $[\ln S, \ln S]_t = \sigma^2 t$ 是一条**逐路径几乎必然成立**的性质（$P^{\mathbb{P}}([\ln S, \ln S]_t = \sigma^2 t) = 1$）。既然 $\mathbb{Q} \sim \mathbb{P}$ 等价（零测集完全相同），该事件在 $\mathbb{Q}$ 下概率也必须严格为 $1$！如果 $\sigma$ 发生哪怕微小改变，两测度将支撑在互不相交的路径集合上，变成奇异测度（不再等价）！
+    2. **金融含义**：测度变换只是重新调整好/坏情景的概率权重以贴合风险中性定价，不会改变资产价格轨道的局部剧烈抖动程度；因此期权动态对冲复制成本完全由 $\sigma$ 决定，而与主观预期收益 $\mu$ 无关。
+  explanation: 这道压轴简答题串起了随机微积分从 Itô 乘法表到 GBM、OU 均值回归、Itô 等距性再到 Girsanov 风险中性测度的全部主脉络，几乎覆盖了国内外顶尖量化研究与衍生品定价岗在随机微积分模块
+    80% 以上的核心追问。

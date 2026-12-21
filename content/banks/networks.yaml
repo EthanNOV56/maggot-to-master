@@ -1,0 +1,1765 @@
+module: networks
+version: 1
+questions:
+- id: networks_001
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - tcp
+  - sliding-window
+  - mss
+  - tcp_nodelay
+  - framing
+  difficulty: 2
+  title: TCP 滑动窗口、MSS、Nagle 与分帧边界综合判断
+  prompt: 关于 TCP 可靠传输、窗口约束、MSS 与 `TCP_NODELAY`，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 发送方当前允许在途未确认的最大字节数受 min(rwnd, cwnd) 共同限制，同时兼顾接收方缓冲能力与网络拥塞状况
+  - key: B
+    text: 在以太网 MTU = 1500 字节、标准无选项 IPv4（20 字节）与 TCP（20 字节）头部下，TCP 最大报文段长度 MSS 为 1460 字节
+  - key: C
+    text: 在发送端和接收端同时开启 TCP_NODELAY 后，内核就会严格保留消息边界，应用层可以省去分帧逻辑
+  - key: D
+    text: 在低延迟报单或 RPC 场景下，开启 TCP_NODELAY 并先在用户态拼好整条消息再单次写入，可避免与接收端 Delayed ACK 耦合产生约 40 ms 延迟毛刺
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **正确答案：A、B、D**。
+
+    - **A 正确**：`rwnd` 体现接收端剩余处理/缓冲空间（流量控制），`cwnd` 体现发送端对中间网络拥堵程度的估计（拥塞控制），实际发送窗口取两者较小值 `min(rwnd, cwnd)`。
+    - **B 正确**：$\text{MSS} = \text{MTU} - \text{IP头} - \text{TCP头} = 1500 - 20 - 20 = 1460\text{ B}$。
+    - **C 错误**：**超高频混淆点！** `TCP_NODELAY` 只禁用发送端的 Nagle 合并算法，绝不会把 TCP 从字节流变成消息流；分包拆段、重传乱序拼接、接收缓冲累积照样会产生粘包与半包，应用层必须始终做好分帧。
+    - **D 正确**：关闭 Nagle 加上用户态整包合并发送（或 `writev`），能从根本上消除小包拆分遇上接收端 Delayed ACK 导致的 ~40 ms 互相等待陷阱。
+- id: networks_002
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - epoll
+  - socket
+  - udp
+  - io-multiplexing
+  - buffer
+  difficulty: 2
+  title: Linux epoll、事件就绪通知与 Socket 缓冲综合判断
+  prompt: 在 Linux 高性能网络编程（如行情接入与交易网关）中，关于 `epoll`、I/O 模型与 Socket 缓冲区的表述，以下哪些是**正确**的？
+  options:
+  - key: A
+    text: epoll 在内核用红黑树管理注册 fd，通过就绪链表直接返回活跃事件，避免了 select/poll 每次调用全量拷贝 fd 集合及 O(N) 线性扫描的开销
+  - key: B
+    text: epoll 属于完全异步 I/O（AIO）：epoll_wait 返回时内核已经把网络数据自动拷贝到了用户态缓冲区，业务代码无需再调用 read()/recv()
+  - key: C
+    text: epoll 默认的水平触发（LT）模式只要缓冲区仍有未读数据就会持续通知；边缘触发（ET）模式则必须配合非阻塞 fd 循环读写直至遇到 EAGAIN/EWOULDBLOCK
+  - key: D
+    text: UDP 行情发生微突发而应用消费过慢导致内核 SO_RCVBUF 溢出时，新到达的数据报会被内核静默丢弃，不会向发送端触发流量控制
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **正确答案：A、C、D**。
+
+    - **A 正确**：这是 `epoll` 在海量连接、稀疏活跃场景下碾压 `select`/`poll` 的核心数据结构设计，单次 `epoll_wait` 时间复杂度近似 $O(k)$（$k$ 为活跃事件数）。
+    - **B 错误**：`epoll` 属于**同步 I/O 多路复用（事件就绪通知，Readiness Notification）**，不是真正意义上的内核完成异步 I/O（如 `io_uring`）。`epoll_wait` 只告诉你“现在可以尝试读写”，真正把字节从内核缓冲区拷贝到用户态仍需应用程序自己调用 `read()`/`recv()`。
+    - **C 正确**：LT 容错高但会重复通知；ET 减少重复事件触发次数，代价是必须与 `O_NONBLOCK` 绑定，并且单次回调内必须把缓冲区读干（或写满）到 `EAGAIN`/`EWOULDBLOCK`。
+    - **D 正确**：UDP 没有接收窗口 `rwnd` 反馈机制，接收缓冲区满时只能直接丢包，因此量化行情接入端必须合理调大 `rmem_max`/`SO_RCVBUF` 并监控 `netstat -su` 丢包计数。
+- id: networks_003
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - http2
+  - http3
+  - quic
+  - dns
+  - hol-blocking
+  difficulty: 2
+  title: HTTP/2、HTTP/3（QUIC）与 DNS 解析机制综合辨析
+  prompt: 关于现代应用层协议 HTTP/2、HTTP/3（QUIC）以及 DNS 解析机制，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: HTTP/2 引入二进制分帧与 HPACK 头部压缩，允许在单条 TCP 连接上交错多路复用多个 Stream，消除了 HTTP/1.1 的应用层队头阻塞
+  - key: B
+    text: 由于 HTTP/2 仍承载在单条 TCP 连接上，底层丢包重传会阻塞整条连接上的所有流；HTTP/3 改用基于 UDP 的 QUIC，让各流独立恢复从而解决了传输层队头阻塞
+  - key: C
+    text: 标准 DNS 查询固定运行在 UDP 53 端口以规避建连开销，当响应超过 512 字节发生截断时，解析器会返回截断错误而不回退至 TCP 53 端口重试
+  - key: D
+    text: DNS 解析结果按 TTL 分级缓存；若交易或数据服务把域名对应的 IP 永久写死缓存而不遵循 TTL 刷新，下游容灾切 IP 时可能持续将流量打向失效节点
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **正确答案：A、B、D**。
+
+    - **A 正确**：HTTP/2 用带 `Stream ID` 的二进制帧取代 HTTP/1.1 串行文本流，配合 HPACK 压缩重复 Header，大幅提升了单连接并发与传输效率。
+    - **B 正确**：TCP 协议栈本身不知道上层 HTTP/2 拆了几个 Stream，只要丢一个 TCP 分段就必须全体停下等按序重传；QUIC 跑在 UDP 之上，在传输层原生感知多流，A 流丢包不影响 B 流继续向上交付。
+    - **C 错误**：常规 DNS 查询默认走 UDP 53 端口以省去握手开销，但当响应超出阈值（传统 512 B 或 EDNS0 协商大小，收到截断标志 `TC=1`）以及执行主从区域传输（AXFR）时，DNS 客户端会**自动回退到 TCP 53 端口**重新查询。
+    - **D 正确**：既不能在低延迟热路径上每次同步阻塞查 DNS，也不能违背 TTL 把解析结果永久缓存死锁，工程上通常通过异步定时刷新缓存并遵循 TTL 平衡性能与容灾切换。
+- id: networks_004
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - mtu
+  - mss
+  - fragmentation
+  - pmtud
+  - ipv4
+  - ipv6
+  difficulty: 2
+  title: MTU、MSS、IP 分片与路径 MTU 发现综合辨析
+  prompt: 在排查 VPN/GRE 隧道、PPPoE 拨号及高吞吐专线中的大包丢包问题时，关于 MTU、MSS 与分片机制，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在无 IP/TCP 选项的标准以太网（MTU = 1500 字节）下，IPv4 TCP 的 MSS 为 1460 字节（扣除 20 B IPv4 头与 20 B TCP 头）；若使用 IPv6（固定
+      40 B 基本头），同 MTU 下 TCP MSS 则为 1440 字节
+  - key: B
+    text: 当中间链路存在隧道封装导致路径 MTU 小于 1500 且防火墙屏蔽了 ICMP Fragmentation Needed 报文时，往往会出现握手和短请求正常、大响应卡死的 PMTUD 黑洞
+  - key: C
+    text: 在 VPN/PPPoE 边界路由器上配置 TCP MSS Clamping（改写三次握手 SYN/SYN+ACK 中的 MSS 选项），可让通信双方从建连起就主动发送不超过隧道容量的分段，有效规避
+      PMTUD 黑洞
+  - key: D
+    text: IPv6 路由器在遇到超过出接口 MTU 的数据包时，会自动在中间节点完成 IP 分片转发，因此 IPv6 网络完全不存在 Path MTU Discovery 需求
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心结论**：关于 IPv4/IPv6 下 MSS 计算、PMTUD 黑洞特征以及边界 TCP MSS Clamping 的三项陈述均正确；关于 IPv6 中间路由器自动分片的说法完全错误。
+
+    **逐条拆解：**
+    - **“IPv4 MSS = 1460 B，IPv6 MSS = 1440 B”正确**：以太网标准载荷上限 `MTU = 1500 B`，IPv4 最小头 20 B + TCP 最小头 20 B → `1460 B`；IPv6 固定基本头为 40 B + TCP 最小头 20 B → `1440 B`（若再开启 12 B TCP Timestamps 选项，实际每段应用载荷会再少 12 B）。
+    - **“屏蔽 ICMP Fragmentation Needed 导致小包通、大包卡死的 PMTUD 黑洞”正确**：TCP 带 `DF=1` 发送满尺寸包撞上低 MTU 隧道被丢弃后，若差错 ICMP 被安全组挡掉，发端无法收缩分组大小，大包永远重传超时。
+    - **“边界配置 TCP MSS Clamping 规避 PMTUD 黑洞”正确**：企业防火墙和 PPPoE/WireGuard 网关最常用的实战保命招就是在 `SYN`/`SYN+ACK` 经过时把双方声明的 MSS 钳制（clamp）到如 1360~1412 B，直接从源头杜绝超 MTU 的 TCP 段产生。
+    - **“IPv6 中间路由器自动分片、无需 PMTUD”错误**：**恰恰相反！** IPv6 协议为了简化路由器硬件转发，**明文禁止中间路由器执行分片**——只有源端才能分片，因此 IPv6 对 **Path MTU Discovery（依赖 ICMPv6 Packet Too Big，Type 2）** 的依赖比 IPv4 更强，防火墙绝不能误杀 ICMPv6 Type 2！
+- id: networks_005
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - rst
+  - send
+  - keepalive
+  - half-open
+  - so_linger
+  difficulty: 2
+  title: TCP 异常断连、`RST`、`send()` 语义与半开连接综合辨析
+  prompt: 在编写高可靠 C++/Go/Python TCP 长连接客户端与服务端时，以下哪些判断是**正确**的？
+  options:
+  - key: A
+    text: 当业务代码调用 send(fd, data, len, 0) 返回等于 len 的正值时，表明这批字节已被对端操作系统内核完整接收并回送了 TCP ACK 确认
+  - key: B
+    text: 如果对端进程崩溃退出（未优雅发送应用关闭协议）或连接经过重启后丢状态的服务器，本端继续向该连接写入数据时往往会收到对端内核回复的 RST，导致连接报 ECONNRESET 或后续写入触发 EPIPE
+      / SIGPIPE
+  - key: C
+    text: 为了消除服务器上的 TIME_WAIT 连接堆积，生产环境应当给对外提供 HTTP/RPC 的业务 socket 默认开启 SO_LINGER{l_onoff=1, l_linger=0}
+  - key: D
+    text: 若网络中间设备断电或 NAT 会话表静默过期，空闲 TCP 连接双方不会立刻收到任何 FIN 或 RST，必须依靠应用层定时心跳与读超时机制实现秒级故障摘除
+  answer:
+  - B
+  - D
+  explanation: |-
+    **核心结论**：关于向失效对端写入触发 `RST`/`ECONNRESET`/`EPIPE` 以及静默断网形成半开连接需靠应用层心跳检测的两项陈述正确；关于 `send()` 返回即代表对端 ACK、以及全局开启 `SO_LINGER{1,0}` 消 `TIME_WAIT` 的两项陈述均错。
+
+    **逐条拆解：**
+    - **“`send()` 返回等于 `len` 即证明对端已收到并 ACK”错误**：`send()` 返回正值仅表示数据已拷贝到**本机内核发送缓冲 `SO_SNDBUF`**，数据甚至可能还没离开本地网卡；确认对端收到必须靠应用层回执。
+    - **“向崩溃/丢失状态的对端继续写入触发 `RST` → `ECONNRESET` / `EPIPE`”正确**：对端机器重启后内存中已无该四元组 TCB，收到本端数据包时内核直接回 `RST`；本端读端得 `ECONNRESET`，若忽略错误继续写入则会收到 `SIGPIPE` + `EPIPE`。
+    - **“给所有业务 socket 开启 `SO_LINGER{1,0}` 消灭 `TIME_WAIT`”错误**：`SO_LINGER{1,0}` 会直接丢弃发送缓冲中未传完的数据并直接发 `RST` 强拆连接，极易把最后一个响应截断、令客户端频繁报错 `Connection reset by peer`，且失去 `2MSL` 防串包保护；治理 `TIME_WAIT` 的正道是长连接复用，而非粗暴发 `RST`。
+    - **“中间黑洞/NAT 过期导致静默半开连接，需应用层心跳秒级摘除”正确**：空闲 TCP 不发包就感知不到黑洞，而默认内核 TCP Keepalive 要等 2 小时（7200 秒）才首探且默认未开，唯有应用层心跳（Ping/Pong + 超时）能实现秒级探活并连带验证业务进程活性。
+- id: networks_006
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - tcp
+  - somaxconn
+  - syn-cookies
+  - bbr
+  - cubic
+  - tcp_quickack
+  difficulty: 3
+  title: Linux TCP 队列调优、SYN Cookies、BBR 与 `TCP_QUICKACK` 进阶判断
+  prompt: 在 Linux 高并发与广域网低延迟 TCP 调优实践中，以下哪些技术结论是**正确**的？
+  options:
+  - key: A
+    text: 服务端全连接队列（Accept Queue）容量上限由 min(listen 的 backlog, net.core.somaxconn) 决定；当出现 netstat -s 中 listen
+      queue overflowed 飙升时，仅调大 tcp_max_syn_backlog 无法解决全连接队列瓶颈
+  - key: B
+    text: 在 Linux 中于建连后调用一次 setsockopt(fd, IPPROTO_TCP, TCP_QUICKACK, &one, sizeof(one))，会使该选项在整条连接生命周期内持续生效并关闭本端
+      Delayed ACK
+  - key: C
+    text: 在存在深路由器缓冲（易引发 Bufferbloat 排队高延迟）和轻度随机丢包的跨地域链路上，发送端启用基于带宽/最小 RTT 建模的 TCP BBR 相比基于丢包的 Cubic，通常能同时取得更低的排队延迟和更高的有效吞吐
+  - key: D
+    text: 开启 net.ipv4.tcp_syncookies = 1 后，即便服务器遭遇极高带宽的 UDP Flood 或 SYN 洪流打满物理网卡 10 Gbps 入口带宽，SYN Cookies 也能在物理层自动清洗掉全部攻击流量
+  answer:
+  - A
+  - C
+  explanation: |-
+    **核心结论**：关于全连接队列由 `min(backlog, somaxconn)` 决定以及 BBR 相对 Cubic 在深队列+轻随机丢包链路上的优势两项正确；关于 `TCP_QUICKACK` 永久生效和 SYN Cookies 清洗物理带宽打满的两项均错误。
+
+    **逐条拆解：**
+    - **“全连接队列上限为 `min(backlog, somaxconn)`，单调 `tcp_max_syn_backlog` 无效”正确**：`tcp_max_syn_backlog` 面向半连接（SYN）队列，全连接（Accept）队列受应用 `listen` 参数与 `net.core.somaxconn` 两者最小值约束，线上排查溢出时必须同步核对并调大两者（同时解决业务 `accept()` 阻塞）。
+    - **“调用一次 `TCP_QUICKACK` 即可永久关闭 Delayed ACK”错误**：Linux `man 7 tcp` 明确指出 `TCP_QUICKACK` 是**非持久选项**，内核在后续 ACK 和数据收发交互中会自动切回 Delayed ACK，需要持续生效时必须在读路径上反复重新设置。
+    - **“深队列+轻随机丢包链路上 BBR 较 Cubic 兼具低排队延迟与高吞吐”正确**：Cubic 靠“把路由器队列塞爆丢包”探测上限，天然制造 Bufferbloat 且遇到 0.5% 随机丢包就大幅降窗；BBR 估计 `BtlBw` 与 `RTprop` 并做 Pacing，把在途包精准控在 BDP 附近。
+    - **“SYN Cookies 能清洗打满物理网卡的流量或 UDP Flood”错误**：SYN Cookies 只是让本机内核**不因半连接队列内存耗尽而拒绝合法建连**；它完全无法防御 UDP Flood，也挡不住把入口链路带宽直接撑爆的容量型 DDoS（必须依靠上游 BGP/高防清洗中心）。
+- id: networks_007
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - http
+  - chunked
+  - sse
+  - websocket
+  - grpc
+  - http2
+  - protobuf
+  difficulty: 2
+  title: 实时推送与 RPC 传输机制：Chunked、SSE、WebSocket 与 gRPC
+  prompt: 对比 HTTP Chunked、Long Polling、SSE、WebSocket 与 gRPC 的底层协议与工程适用边界，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '在 HTTP/2 协议中，服务端为了实现流式响应仍必须显式声明 Transfer-Encoding: chunked 响应头，否则无法分段发送 DATA 帧'
+  - key: B
+    text: 'SSE（Content-Type: text/event-stream）仅支持服务端向客户端单向推送文本事件流，但复用标准 HTTP 端口且浏览器 EventSource 原生支持断线重连与
+      Last-Event-ID；若需低开销双向全双工二进制通信，则应选用 WebSocket'
+  - key: C
+    text: gRPC 基于 HTTP/2 多路复用流传输，在 HTTP/2 DATA 帧中采用“1 字节压缩标志 + 4 字节大端长度前缀 + Protobuf 载荷”进行消息分帧，并利用 HTTP/2 Trailers
+      传递最终的 grpc-status 状态码
+  - key: D
+    text: 因为 gRPC 采用了 HTTP/2 长连接，在 Kubernetes 中直接挂载默认基于 L4（TCP）的 ClusterIP Service 即可自动把单条连接上的并发 RPC 均匀分散到新扩容的后端
+      Pod 上
+  answer:
+  - B
+  - C
+  explanation: |-
+    **核心结论**：关于 SSE vs WebSocket 边界以及 gRPC over HTTP/2 的 5 字节长度前缀分帧与 Trailers 机制两项正确；关于 HTTP/2 必须用 `Transfer-Encoding: chunked` 以及 L4 LB 可自动拆分 gRPC 长连接的两项错误。
+
+    **逐条拆解：**
+    - **“HTTP/2 仍必须显式声明 `Transfer-Encoding: chunked`”错误**：HTTP/2 原生就是二进制分帧（DATA 帧带长度和 `END_STREAM` 标志），**RFC 9113 明确禁止在 HTTP/2 中使用 `Transfer-Encoding: chunked` 等 hop-by-hop 头部**（发送该头会被视为协议错误！）。
+    - **“SSE 单向文本+自动重连 vs WebSocket 双向全双工二进制”正确**：选型原则非常清晰——单向文本流（AI 流式输出、实时日志、行情通知）优先轻量 SSE；高频双向/二进制交互（实盘交易指令+回报、实时协作）选 WebSocket。
+    - **“gRPC 使用 HTTP/2 + 5 字节前缀 Protobuf 分帧 + Trailers 传 `grpc-status`”正确**：这一分层设计令 gRPC 能在单一 HTTP/2 Stream 上灵活承载单次调用与双向流，且即便前期已返回 HTTP `200 OK`，流结束时仍可通过 Trailers 精确回报业务错误码。
+    - **“K8s 默认 L4 ClusterIP Service 能把单条 gRPC 长连接的 RPC 均摊到新 Pod”错误**：L4 只在 TCP 三次握手时选一次后端，已建立的 HTTP/2 长连接上所有新 Stream 仍会死磕旧 Pod，必须使用 Envoy 等 L7 HTTP/2 代理或客户端侧负载均衡（Headless Service / xDS）。
+- id: networks_008
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - tls
+  - https
+  - sni
+  - x509
+  - security
+  - cryptography
+  difficulty: 2
+  title: TLS 1.2 vs TLS 1.3、SNI 与 X.509 证书链校验综合辨析
+  prompt: 在配置 HTTPS 接入网关与排查证书告警时，关于 TLS 1.2/1.3 握手、SNI 及证书校验机制，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: TLS 1.2 完整握手需 2 RTT 且历史上兼容不具备前向安全的静态 RSA 密钥交换；TLS 1.3 在首次 ClientHello 即携带 ECDHE key_share 将完整握手缩减至
+      1 RTT，移除了静态 RSA/CBC/RC4/SHA-1 等弱算法，强制提供前向安全（Forward Secrecy）并对服务端证书等后续握手消息加密
+  - key: B
+    text: SNI（Server Name Indication）扩展在 TLS 握手的 ClientHello 中携带客户端访问的目标域名，使单个公网 IP 的 443 端口能够根据域名选择返回对应的 TLS
+      证书，支撑多域名虚拟主机与 CDN 托管
+  - key: C
+    text: 客户端校验证书时不仅要验证有效期以及沿中间证书（Intermediate CA）逐级向上签发至本地受信根证书（Root CA）的完整信任链，还必须核对目标访问主机名是否匹配证书的 SAN（Subject
+      Alternative Name）扩展；服务端漏配中间证书会导致部分客户端报证书链不可信
+  - key: D
+    text: 由于标准 TLS 1.3 扩展了握手加密覆盖范围，客户端在首次 ClientHello 中携带的传统 SNI 域名扩展也会默认随握手流量一起加密，因此中间防火墙在不部署 ECH 扩展的情况下也无法解析目标域名
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心结论**：关于 TLS 1.2（2-RTT）对比 TLS 1.3（1-RTT + 强制前向安全 + 加密证书）、SNI 实现单 IP 多证书虚拟主机以及 X.509 证书链与 SAN 主机名校验的三项陈述全部正确；关于 TLS 1.3 自动加密传统 SNI 的说法错误。
+
+    **逐条拆解：**
+    - **“TLS 1.2（2-RTT）vs TLS 1.3（1-RTT、强制 ECDHE 前向安全、淘汰弱套件）”正确**：TLS 1.2 静态 RSA 密钥交换一旦服务器私钥日后泄漏，攻击者可以把当年录下的所有密文流量全部解密；TLS 1.3 强制使用临时密钥交换（ECDHE），每次会话密钥用完即弃，哪怕服务器长期私钥未来失窃也无法倒推历史会话（前向安全），且服务端证书在 `ServerHello` 之后即用握手密钥加密传输。
+    - **“SNI 在 `ClientHello` 指明域名以支持单 IP:443 多域名证书”正确**：HTTP `Host` 头在 TLS 握手完成后才加密发送，若没有 `ClientHello` 中的 SNI，共享同一公网 IP 的网关或 CDN 根本不知道该把哪张域名的证书发给客户端。
+    - **“校验有效期 + 中间证书链至本地 Root CA + SAN 主机名匹配”正确**：运维踩过最多的 HTTPS 坑就是 Nginx 只放了叶子证书而漏拼中间证书（fullchain），导致桌面浏览器靠缓存或 AIA 补拉勉强通过，而 Go/Python/Java/curl 后端客户端直接报 `x509: certificate signed by unknown authority`！此外，现代 TLS 客户端强制校验证书的 **SAN** 字段，仅填旧版 CN 已不被信任。
+    - **“TLS 1.3 自动加密传统 SNI”错误**：`ClientHello` 是密钥协商之前的**第一个明文报文**，因此即便在标准 TLS 1.3 中，**传统 SNI 依然是明文可见的**（服务端也正需要明文 SNI 才能决定选用哪张证书）；要隐藏 SNI 必须额外部署较新的 **ECH（Encrypted Client Hello）** 扩展并依赖 DNS HTTPS 记录分发公钥。
+- id: networks_009
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - state-machine
+  - close_wait
+  - time_wait
+  - troubleshooting
+  difficulty: 2
+  title: 线上大量 CLOSE_WAIT 泄漏的根因与排查方向
+  prompt: 某量化交易网关服务在线上运行一段时间后，监控告警提示 `Too many open files`，通过 `ss -ant` 查看发现本机存在上万条处于 **`CLOSE_WAIT`** 状态的
+    TCP 连接，而对端客户端已经正常断开。关于这一现象的根因与正确排查方向，以下说法**最准确**的是：
+  options:
+  - key: A
+    text: 说明网关作为主动关闭方处于 2MSL 等待期，应调大 net.ipv4.tcp_max_tw_buckets 并开启 tcp_tw_reuse
+  - key: B
+    text: 说明四次挥手最后一个 ACK 在链路抖动中丢失，给监听 socket 开启 SO_REUSEADDR 可强制内核回收滞留连接句柄
+  - key: C
+    text: 说明网关作为被动关闭方已收到对端 FIN 并由内核回了 ACK，但网关业务代码未调用 close() 释放 fd，应排查本端连接关闭逻辑与阻塞线程
+  - key: D
+    text: 说明服务端半连接队列（SYN Queue）被 SYN Flood 打满，应开启 net.ipv4.tcp_syncookies
+  answer:
+  - C
+  explanation: |-
+    **正确答案：C**。
+
+    在 TCP 四次挥手中，当对端主动发来 `FIN` 时，本端内核会自动回复 `ACK` 并将连接切到 **`CLOSE_WAIT`** 状态，随后一直等待**本端应用程序调用 `close()`** 发送本端方向的 `FIN`。如果机器上堆积了上万条 `CLOSE_WAIT` 并耗尽文件描述符，几乎百分之百是本端代码出现了资源泄漏或线程卡死（例如 `read()` 返回 `0` 后忘记关闭、异常分支漏掉 `close()`、或者工作线程死锁导致连接永远来不及关闭）。
+
+    **错误选项逐项排除：**
+    - **A 错**：处于 `2MSL` 等待期、出现在主动关闭方的是 **`TIME_WAIT`**，而不是 `CLOSE_WAIT`；调整 `tcp_max_tw_buckets` / `tcp_tw_reuse` 只作用于 `TIME_WAIT`，对 `CLOSE_WAIT` 毫无效果。
+    - **B 错**：最后一个 `ACK` 丢失影响的是主动关闭方的 `TIME_WAIT` 与被动方的 `LAST_ACK`，且 `SO_REUSEADDR` 用于允许服务重启时重绑处于 `TIME_WAIT` 的端口，完全不能回收进程手里还握着不放的 `CLOSE_WAIT` 句柄。
+    - **D 错**：SYN Flood 打满半连接队列产生的是大量 **`SYN_RCVD`** 状态连接，和四次挥手阶段的 `CLOSE_WAIT` 无关。
+- id: networks_010
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - handshake
+  - syn-queue
+  - accept-queue
+  difficulty: 2
+  title: TCP 三次握手与半连接 / 全连接队列行为
+  prompt: 某高并发接入服务的业务线程因持有全局锁发生长时间卡顿，迟迟没有调用 `accept()`，导致该监听 socket 的**全连接队列（Accept Queue）已满**。关于 TCP 三次握手及内核双队列的机制，以下说法最准确的是：
+  options:
+  - key: A
+    text: 全连接队列容量由 listen(fd, backlog) 的调用参数直接决定，不受内核参数 net.core.somaxconn 限制，调大应用层 backlog 能直接扩大队列上限
+  - key: B
+    text: 若将 TCP 建连简化为两次握手，服务端在回复 SYN+ACK 后便完成状态同步，同样可防止网络滞留的历史旧 SYN 演变为无效半开连接
+  - key: C
+    text: SYN Flood 攻击主要消耗全连接队列槽位，开启 net.ipv4.tcp_syncookies 后内核会自动代业务线程完成 accept() 消费并腾出队列空间
+  - key: D
+    text: 全连接队列满时，Linux 默认（tcp_abort_on_overflow=0）会丢弃第三次握手 ACK，客户端误以为已 ESTABLISHED，随后发数据易遭遇超时或 RST
+  answer:
+  - D
+  explanation: |-
+    **正确答案：D**。
+
+    服务端监听 socket 在内核中维护两条队列：**半连接队列（SYN Queue）**存放收到 `SYN` 处于 `SYN_RCVD` 的连接；**全连接队列（Accept Queue）**存放已完成三次握手、等待业务进程 `accept()` 取走的连接。当业务进程来不及 `accept()` 导致全连接队列满时，Linux 默认行为（`tcp_abort_on_overflow = 0`）会直接丢弃第三次握手的 `ACK`（并由服务端定时重传 `SYN+ACK`）；而客户端发出 `ACK` 后就单方面进入 `ESTABLISHED`，一旦立即发送业务数据就会因服务端未完成建连而出现超时或收到 `RST`。
+
+    **错误选项逐项排除：**
+    - **A 错**：全连接队列上限受 `min(backlog, net.core.somaxconn)` 共同制约，单方面把 `backlog` 写很大但没调大 `somaxconn` 依然会被截断。
+    - **B 错**：防止历史延迟到达的旧 `SYN` 凭空在服务端建立僵尸连接，正是 TCP 必须采用**三次握手**（由客户端做最终 `ACK` 确认）而非两次握手的核心原因之一。
+    - **C 错**：SYN Flood 攻击者只发 `SYN` 不回第三次 `ACK`，打满的是**半连接队列（SYN Queue）**；`tcp_syncookies` 是在半连接队列满时用无状态 Cookie 绕过半连接队列内存分配，并不会替业务进程调用 `accept()`。
+- id: networks_011
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - tcp
+  - nagle
+  - delayed-ack
+  - tcp_nodelay
+  - low-latency
+  difficulty: 2
+  title: Nagle + Delayed ACK 引发 40 ms 尾延迟毛刺
+  prompt: 某 C++ 报单客户端基于标准 Linux TCP socket 向撮合网关发送订单。每次发单时代码先调用 `write(fd, header, 16)`，紧接着调用 `write(fd, body,
+    48)`，然后等待网关返回确认。压测发现同机房内网平均 RTT 不到 0.2 ms，但每笔报单的端到端延迟却稳定高达 **~40 ms**。最根本的成因与修复手段是：
+  options:
+  - key: A
+    text: 发送端 Nagle 算法与接收端 Delayed ACK 形成互等：应开启 TCP_NODELAY 并在用户态合并包头与包体后单次 write()/writev() 发送
+  - key: B
+    text: 频繁发单触发了 TCP 挥手阶段的 2MSL 延迟计时器：应将长连接改为每笔订单新建短连接并配置 SO_REUSEADDR 以避开等待
+  - key: C
+    text: 连续写入的 64 字节触发了内核 IP 层分片重组定时器等待：应将包体拆分为更小定长片并调用 flush() 强制网卡逐片立即发送
+  - key: D
+    text: 连接在两次 write() 间隙触发了内核 TCP Keepalive 探测超时等待：应调小 tcp_keepalive_time 并关闭应用层心跳重试
+  answer:
+  - A
+  explanation: |-
+    **正确答案：A**。
+
+    这是一个非常经典的低延迟网络陷阱：
+    1. 客户端第一次 `write(16B)` 立即发了出去；
+    2. 客户端紧接着第二次 `write(48B)` 时，因为 48 B 远小于 MSS 且第一个包的 `ACK` 还没回来，**Nagle 算法**把这 48 B 扣留在发送缓冲里不发；
+    3. 网关收到前 16 B 包头后，因为消息不完整无法处理、没有业务响应可发，于是触发 **Delayed ACK**（Linux 默认上限约 40 ms）干等顺风车；
+    4. 双方互相等待，直到 40 ms 定时器超时网关才勉强发出纯 `ACK`，客户端这才把后 48 B 发出去！
+
+    **根治方法**：对低延迟交易/RPC 链路开启 `TCP_NODELAY` 关闭 Nagle，同时在用户态先拼成完整 64 B 消息再一次 `write()`（或使用 `writev()` 聚集写），把系统调用和分包风险一并消掉。
+
+    **错误选项逐项排除：**
+    - **B 错**：`2MSL` 只发生在连接关闭后的 `TIME_WAIT` 阶段（Linux 默认约 60 秒，不是 40 ms）；改成每单新建短连接反而增加握手与端口耗尽灾难。
+    - **C 错**：64 字节远小于以太网 MTU（1500 B）与 MSS（1460 B），不会触发 IP 分片或分片重组定时器，拆成更小片反而会进一步加剧小包交互延迟。
+    - **D 错**：TCP Keepalive 仅在连接长时间空闲无数据交互时探测对端存活（默认 2 小时），与高频活跃收发中的 40 ms 延迟毛刺无关。
+- id: networks_012
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - udp
+  - multicast
+  - market-data
+  - hol-blocking
+  - low-latency
+  difficulty: 2
+  title: 交易所实时行情偏爱 UDP 组播而非 TCP 的核心原因
+  prompt: 在量化实盘系统中，交易所实时 Level-2 逐笔/快照行情通常优先采用 **UDP 组播（Multicast）+ 应用层序列号 + 独立补包通道**，而不是由行情源与每家机构逐一建立 TCP
+    长连接推送。以下哪项**最准确**地解释了这一架构选择？
+  options:
+  - key: A
+    text: UDP 组播依托交易所专用交换机的硬件链路层流控实现无丢包与保序交付，因此在同机房部署时省去了补包与重传开销
+  - key: B
+    text: UDP 组播可由交换机扇出降低多订阅者尾延迟不公平，且避免了 TCP 单包丢失引发的队头阻塞（HOL Blocking）拖慢后续最新盘口推送
+  - key: C
+    text: TCP 在协议栈内强制执行 UTF-8 字符校验与文本分帧，无法直接承载交易所定长二进制行情结构体，序列化开销过高
+  - key: D
+    text: UDP 协议不维护内核接收缓冲区，收到的数据报直接递交给用户态回调线程处理，即使策略消费变慢也不会发生缓冲溢出丢包
+  answer:
+  - B
+  explanation: |-
+    **正确答案：B**。
+
+    交易所行情是一对多、极度追求低延迟与公平性的广播场景：
+    1. **交换机硬件扇出更公平**：行情源只发一份组播包，交换机同时复制到所有会员端口；若用 TCP，服务端按 N 个连接逐个拷贝发送，排在后面的订阅者天生多出一截尾延迟。
+    2. **消除 TCP 队头阻塞（HOL Blocking）**：在 TCP 下，一旦某个旧行情包丢了，即使后面更新的盘口包已经到达本机网卡，内核也必须按序死死扣住不交给应用，直到旧包重传恢复；而 UDP 允许最新行情立即送达策略，缺口则由应用层凭 `seq_no` 检测 gap 后异步走 TCP 补包或快照重建。
+
+    **错误选项逐项排除：**
+    - **A 错**：UDP 是不可靠、不保序协议，正因为可能丢包/乱序，才需要应用层序列号、A/B 双路去重和独立补包通道。
+    - **C 错**：TCP 是通用透明字节流协议，不做字符集校验，完全可以直接传输任意二进制结构体（如交易所 TCP 报单网关）。
+    - **D 错**：常规 UDP socket 同样拥有内核接收缓冲区 `SO_RCVBUF`；一旦应用消费太慢把 `SO_RCVBUF` 塞满，内核会直接静默丢弃后续到达的 UDP 数据报。
+- id: networks_013
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - epoll
+  - socket
+  - non-blocking
+  - linux
+  - io-multiplexing
+  difficulty: 2
+  title: Linux epoll 边缘触发（ET）的经典使用陷阱
+  prompt: 在使用 Linux `epoll` 的**边缘触发（`EPOLLET`）**模式监听 TCP 连接时，某工程师保持 socket 为默认的**阻塞模式**，且每次 `epoll_wait` 返回可读事件后只调用一次
+    `read(fd, buf, 1024)`。当对端一次性发来 4096 字节数据后不再发送新数据时，最可能发生什么？如何规范修复？
+  options:
+  - key: A
+    text: 未读完的 3072 字节会在下次事件周期被内核清空丢弃；应改用 select/poll 轮询模型以突破单次 1024 字节的读取上限
+  - key: B
+    text: 由于内核接收缓冲区仍有剩余 3072 字节未消费，下次 epoll_wait 会继续上报可读事件直至数据读空，当前写法本身无功能缺陷
+  - key: C
+    text: 剩余 3072 字节滞留内核缓冲且不再触发新的 ET 通知，连接会看似“假死”；应将 socket 设为 O_NONBLOCK 并循环 read() 直至返回 EAGAIN/EWOULDBLOCK
+  - key: D
+    text: 保持阻塞模式并在回调中改用 while(read(...) > 0) 循环读完所有数据，待缓冲区读空后函数会自动跳出循环，不会阻塞同线程的其他连接
+  answer:
+  - C
+  explanation: |-
+    **正确答案：C**。
+
+    `epoll` 的边缘触发（ET）只在 socket 状态发生跃迁或有新数据到达时触发**一次**事件通知。若只读了 1024 B 就退出事件处理，且对端随后没再发新包，剩下 3072 B 虽然乖乖躺在内核缓冲区里，但 `epoll_wait` **不会再次提醒你**，应用层就会一直卡在等待剩余数据的“假死”状态。
+
+    规范做法是**“非阻塞 + 读干为止”**：先通过 `fcntl` 给 fd 设 `O_NONBLOCK`，收到可读事件后用 `while` 循环调用 `read()`，直到读空内核缓冲返回 `-1` 且 `errno == EAGAIN`（或 `EWOULDBLOCK`）再安全退出（注意同时处理 `n == 0` 对端关闭与 `EINTR`）。
+
+    **错误选项逐项排除：**
+    - **A 错**：TCP 内核缓冲区不会悄悄丢弃未读的 3072 B；`select` 的 1024 限制指的是 `FD_SETSIZE`（文件描述符数量上限），不是单次读取字节上限。
+    - **B 错**：描述的是默认的**水平触发（LT）**行为，不是边缘触发（ET）行为。
+    - **D 错**：在**阻塞模式**下写 `while(read(...) > 0)` 更危险——当把 4096 B 读空后，下一次 `read()` 会直接阻塞挂起，把整个单线程事件循环上所有其他连接全部卡死！
+- id: networks_014
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - sliding-window
+  - bdp
+  - window-scaling
+  - calculation
+  difficulty: 3
+  title: 带宽时延积（BDP）与 TCP 窗口缩放手算
+  prompt: 两地机房专线带宽为 $1\text{ Gbps}$（即 $10^9\text{ bit/s}$），单条 TCP 连接往返时延 $\text{RTT} = 20\text{ ms}$。假设未启用
+    TCP Window Scaling（窗口缩放选项），TCP 接收窗口被 16 位首部字段锁死在 $64\text{ KiB}$（约 $65536\text{ B}$）。忽略丢包、慢启动与协议头开销，该单条
+    TCP 连接的**理论最大吞吐量**以及**打满 $1\text{ Gbps}$ 链路所需的带宽时延积（BDP）**最接近：
+  options:
+  - key: A
+    text: 理论上限约 125 MB/s；BDP 约 64 KiB
+  - key: B
+    text: 理论上限约 3.28 MB/s（约 26.2 Mbps）；BDP 约 2.5 MB
+  - key: C
+    text: 理论上限约 32.8 MB/s（约 262 Mbps）；BDP 约 20 MB
+  - key: D
+    text: 理论上限约 65.5 MB/s；BDP 约 25 MB
+  answer:
+  - B
+  explanation: |-
+    **正确答案：B**。
+
+    分两步手算，非常清晰：
+    1. **未开 Window Scaling 时的单连接吞吐上限**：每个 $\text{RTT} = 20\text{ ms} = 0.02\text{ s}$ 最多只能在途确认一个窗口（$65536\text{ B}$）：
+       $$\text{Max Throughput} = \frac{65536\text{ B}}{0.02\text{ s}} = 3{,}276{,}800\text{ B/s} \approx 3.28\text{ MB/s}\;(\approx 26.2\text{ Mbps})$$
+    2. **打满 $1\text{ Gbps}$ 专线需要的 BDP**：先将 bit/s 换算成 B/s（除以 8），再乘以 RTT：
+       $$\text{BDP} = \frac{10^9\text{ bit/s}}{8} \times 0.02\text{ s} = 1.25 \times 10^8\text{ B/s} \times 0.02\text{ s} = 2.5 \times 10^6\text{ B} = 2.5\text{ MB}$$
+
+    可见不开窗口缩放时，单条 TCP 连千兆专线 3% 的带宽都吃不满！这也是高带宽高延迟（长肥管道 LFN）跨机房同步行情/回测数据时，必须保证 TCP Window Scaling 与内核 `rmem_max`/`wmem_max` 足够大的原因。
+
+    **错误选项逐项排除：**
+    - **A 错**：$125\text{ MB/s}$ 是 $1\text{ Gbps}$ 的链路满速，不是被 64 KiB 窗口卡死后的上限，且把 BDP 和原生窗口大小搞反了。
+    - **C 错**：把 $\text{RTT}=20\text{ ms}$ 错算成了 $2\text{ ms}$，且计算 BDP 时忘了把 bit 除以 8 换算为字节（得出 20 Mb 误当 20 MB）。
+    - **D 错**：吞吐量错按 $1\text{ ms}$ 估算，BDP 数量级同样大了 10 倍。
+- id: networks_015
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - congestion-control
+  - fast-retransmit
+  - cwnd
+  difficulty: 2
+  title: TCP 拥塞控制：3 次重复 ACK 与 RTO 超时的核心差异
+  prompt: 在经典 TCP Reno 拥塞控制下，某时刻发送方状态为 `cwnd = 32 MSS`、`ssthresh = 64 MSS`。对比**“连续收到 3 个重复 ACK（快重传）”**与**“发生
+    RTO 超时重传”**两种丢包事件，以下关于 `ssthresh` 与 `cwnd` 变化的描述正确的是：
+  options:
+  - key: A
+    text: 两者都会把 ssthresh 设为 16 MSS；但 3 次重复 ACK 进入快恢复使 cwnd 减半后线性增长，而 RTO 超时会把 cwnd 直接骤降至 1 MSS 重新慢启动
+  - key: B
+    text: 两者都会把 ssthresh 设为 16 MSS；但 3 次重复 ACK 会把 cwnd 骤降至 1 MSS 重新慢启动，而 RTO 超时仅将 cwnd 减半并直接进入拥塞避免
+  - key: C
+    text: 两种丢包事件均不调整发送端的 ssthresh 与 cwnd，而是由接收端在回送的 ACK 首部中主动把通告窗口 rwnd 减半以驱动发送方降速
+  - key: D
+    text: RTO 超时会把 ssthresh 与 cwnd 同时重置为初始值 64 MSS，而连续 3 次重复 ACK 仅触发快重传缺失报文段，不缩减 ssthresh 与 cwnd
+  answer:
+  - A
+  explanation: |-
+    **正确答案：A**。
+
+    TCP 拥塞控制对两类丢包信号的严重程度判断截然不同：
+    - **3 个重复 ACK（轻度丢包）**：说明后续至少有 3 个数据包仍然成功穿越了网络，链路并没有完全堵死。发送方不等超时立刻**快重传**缺失段，并进入**快恢复**：将 `ssthresh = cwnd / 2 = 16 MSS`，`cwnd` 减半至 `16 MSS` 附近后转为**拥塞避免**（每 RTT 线性 `+1 MSS`），保持较高吞吐。
+    - **RTO 超时（重度拥塞）**：连后续包的确认都收不到，网络很可能已严重拥塞或短暂中断。发送方同样把 `ssthresh = cwnd / 2 = 16 MSS`，但把 **`cwnd` 直接砸回 `1 MSS`**，从头重新开始慢启动。
+
+    **错误选项逐项排除：**
+    - **B 错**：把“3 次重复 ACK”和“RTO 超时”的处理动作正好说反了。
+    - **C 错**：`rwnd` 是接收端通告的**流量控制**窗口，路由器丢包属于网络拥塞，必须靠发送端调整 `cwnd` 降速。
+    - **D 错**：RTO 超时会将 `ssthresh` 设为原 `cwnd` 的一半（16 MSS）并把 `cwnd` 骤降至 1 MSS（而非重置为 64 MSS）；3 次重复 ACK 在快重传同时也会将 `ssthresh` 与 `cwnd` 减半进入快恢复，而不是维持原窗口不变。
+- id: networks_016
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - flow-control
+  - zero-window
+  - persist-timer
+  difficulty: 2
+  title: TCP 零窗口（rwnd=0）死锁与持续计时器机制
+  prompt: 某策略进程因突发 GC 暂停消费，其 TCP 接收缓冲区被填满，内核向发送端通告了 `rwnd = 0`。随后策略进程恢复并清空了缓冲区，接收端内核发送了一个携带新窗口大小的纯 `ACK` 报文，但该纯
+    `ACK` 在网络中意外丢失。TCP 协议如何避免双方陷入永久死锁？
+  options:
+  - key: A
+    text: 接收端内核在通告非零新窗口时会为该纯 ACK 启动 RTO 定时器并周期重传，直到收到发送端恢复发来的新数据段才停止
+  - key: B
+    text: 发送端收到 rwnd = 0 后仅暂停常规满载分段，当本地拥塞窗口 cwnd 仍大于 1 MSS 时会按正常节奏继续发包以试探接收缓冲空间
+  - key: C
+    text: 发送端收到 rwnd = 0 后启动持续计时器（Persist Timer），周期发送零窗口探测报文，触发接收端回送 ACK 重新通告最新 rwnd
+  - key: D
+    text: 发送端收到 rwnd = 0 后启动 2MSL 超时计时器，若期间未收到窗口更新报文则自动发送 RST 拆除连接，由应用层重新建连恢复
+  answer:
+  - C
+  explanation: |-
+    **正确答案：C**。
+
+    在 TCP 中，**不携带数据的纯 `ACK` 报文自身是不被确认、也不会被重传的**。因此，如果接收端发出的“窗口重新打开”的纯 `ACK` 丢在半路，接收端以为发端知道可以发了，发送端以为接收端还是 `rwnd=0`，双方就会陷入死锁。
+
+    TCP 的解法非常优雅：发送端一看到 `rwnd = 0`，就会启动**持续计时器（Persist Timer）**；定时器一到，即使对方窗口为 0，也强行发一个 1 字节的**零窗口探测报文（Zero Window Probe）**。接收端收到探测包必须回一个 `ACK`，顺带就把当前最新的非零 `rwnd` 带回来了，死锁立刻打破。
+
+    **错误选项逐项排除：**
+    - **A 错**：纯 `ACK` 报文不消耗序列号，TCP 协议**不会**对纯 `ACK` 启动超时重传。
+    - **B 错**：发送窗口严格受 `min(rwnd, cwnd)` 约束，发送端绝不会无视 `rwnd = 0` 继续灌数据（否则接收端只能丢包浪费带宽）。
+    - **D 错**：`2MSL` 是四次挥手 `TIME_WAIT` 的计时器，不是零窗口流量控制机制；零窗口只是临时背压，不会直接发 `RST` 拆连接。
+- id: networks_017
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - tls
+  - https
+  - security
+  - replay-attack
+  - latency
+  difficulty: 2
+  title: TLS 1.3 握手开销与 0-RTT Early Data 的重放风险
+  prompt: 某交易系统的外网控制面从 HTTP 升级到 HTTPS（TLS 1.3）。为了极致压低建连延迟，有人提议对所有接口——包括非幂等的下单接口 `POST /api/v1/orders`——全面开启
+    TLS 1.3 的 **0-RTT Early Data**。从协议开销与安全边界评估，以下结论最准确的是：
+  options:
+  - key: A
+    text: TLS 1.3 完整握手需要 3 RTT（含证书链校验与双向密钥确认），若要将外网控制面建连耗时压到 1 RTT 以内，必须全局开启 0-RTT Early Data
+  - key: B
+    text: TLS 1.3 的 0-RTT Early Data 借助客户端随机盐与 Session Ticket 签名实现了与 1-RTT 握手同等的前向防重放保障，可直接用于下单等非幂等写接口
+  - key: C
+    text: TLS 1.3 完整握手已缩至 1 RTT（较 TLS 1.2 省 1 RTT）；但 0-RTT Early Data 缺乏防重放保护，不宜直接用于下单等非幂等写操作，应优先靠长连接复用降开销
+  - key: D
+    text: 升级到 TLS 1.3 后，加密协商可跳过底层 TCP 三次握手直接随首包携带密文应用数据，从而在新建连接时将整体传输与握手开销压降至 0 RTT
+  answer:
+  - C
+  explanation: |-
+    **正确答案：C**。
+
+    从延迟与安全两个维度把 TLS 算清楚：
+    1. **握手开销**：在 TCP 三次握手（1 RTT）之外，经典 **TLS 1.2** 完整握手需要 **2 RTT**，而 **TLS 1.3** 把密钥交换参数直接放进首次 `ClientHello`，将完整握手压缩到了 **1 RTT**。
+    2. **0-RTT 的致命安全边界**：TLS 1.3 虽然允许会话恢复时把首包应用数据（0-RTT Early Data）紧跟 `ClientHello` 发出，但因为此时服务端尚未参与本轮新鲜随机数挑战，**中间网络攻击者截获该首包并重放一遍，服务端就会把这笔请求再执行一次**！因此 RFC 8446 明确警示：0-RTT 绝不能直接用于下单、撤单、转账等非幂等写操作；实战降延迟的正道是**复用 HTTPS/WebSocket 长连接**。
+
+    **错误选项逐项排除：**
+    - **A 错**：TLS 1.3 完整握手仅需 1 RTT，不是 3 RTT；即便不开 0-RTT，配合长连接复用后稳态请求也没有额外握手开销。
+    - **B 错**：恰恰相反，0-RTT 最大的代价就是**没有前向防重放保障**，直接开在下单接口上可能酿成重复下单事故。
+    - **D 错**：HTTPS（HTTP/1.1 或 HTTP/2 over TLS 1.3）底层依然走 TCP，仍需 TCP 三次握手（只有 HTTP/3 QUIC 才把传输层与 TLS 1.3 握手合并）。
+- id: networks_018
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - mtu
+  - mss
+  - pmtud
+  - icmp
+  - troubleshooting
+  difficulty: 3
+  title: Path MTU Discovery（PMTUD）黑洞故障定位与修复
+  prompt: 运维通过 IPsec/WireGuard 隧道打通了两地机房，上线后出现诡异故障：`ping` 测延迟正常、TCP 三次握手和 SSH 登录认证都能瞬间完成，但一旦执行 `ls -la /usr/bin`
+    或通过 HTTPS/SCP 拉取较大响应时，连接就会立刻卡死直至超时。抓包看到服务端反复重传 1500 字节且携带 `DF=1` 的 TCP 段却迟迟收不到 ACK。最可能的根因与有效解法是：
+  options:
+  - key: A
+    text: 以太网接口默认 MSS 应与 MTU 保持 1500 字节一致；将隧道两端的物理网卡 MTU 同步调大至 9000（Jumbo Frame），可避免大响应被隧道封装截断
+  - key: B
+    text: 服务端开启了 Nagle 算法并与对端 Delayed ACK 叠加造成输出停滞；在 SSH 客户端禁用 TCP_NODELAY 并将交互写缓冲调大后可消除该卡顿
+  - key: C
+    text: 触发了 PMTUD 黑洞：隧道拉低路径 MTU 而防火墙屏蔽了 ICMP Fragmentation Needed 报文，致发端不降包长；应放行该 ICMP 并在网关配 TCP MSS Clamping
+  - key: D
+    text: 对端接收进程消费停滞导致 TCP 接收窗口 rwnd 降至 0 且零窗口探测丢失；重启对端 SSH 守护进程释放接收缓冲后可恢复经过该隧道的 HTTPS 与 SCP 传输
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：这是最经典的 **Path MTU Discovery（PMTUD）黑洞**故障——小包（握手、ping、短命令）全通，但大包触发隧道 MTU 截断，且防火墙误杀了 **ICMP Type 3 Code 4（Fragmentation Needed and DF Set）**，导致发送端永远不知道自己该缩小分组大小。
+
+    拆解一下事发过程：
+    1. 以太网接口 `MTU = 1500 B`，双方握手按本地接口协商出 `MSS = 1460 B`（$1500 - 20\text{ B IP头} - 20\text{ B TCP头}$），且 Linux TCP 默认给 IPv4 包打上 **`DF=1`（禁止分片）** 标记以支持 PMTUD。
+    2. 中间隧道（如 WireGuard / IPsec / PPPoE / GRE）增加了外层封装头，把实际可用路径 MTU 压低到了 1420 B 左右。
+    3. 当大响应（1500 B）撞上隧道入口时，路由器因 `DF=1` 不能分片，只好丢包并回发 **ICMP Type 3 Code 4** 告知“下一跳 MTU 只有 1420”。
+    4. 一旦中间安全组/防火墙“一刀切禁掉所有 ICMP”，这个关键通知被丢弃，发送端死等不到 ACK，于是反复以原 1500 B 重传直到断连！
+    5. **工程解法**：① 放行 ICMP Type 3 Code 4（IPv6 对应 ICMPv6 Packet Too Big Type 2）；② 在隧道网关做 **TCP MSS Clamping**（在 `SYN`/`SYN+ACK` 阶段主动把 MSS 改写为适配隧道的安全值，如 1360~1380 B）；③ 服务端开启 RFC 4821 PLPMTUD（`net.ipv4.tcp_mtu_probing=1`）。
+
+    **干扰项逐条辨析：**
+    - **“MSS 设为 1500 并调大 MTU 到 9000”错误**：标准 1500 MTU 下 TCP MSS 最大为 1460 B，盲目开 9000 Jumbo Frame 只会让大包更早撞碎在低 MTU 隧道上。
+    - **“Nagle 算法导致小包不发”错误**：抓包已明确显示卡死的是 1500 B 满载大包反复重传，而非小包等待合并（且禁用 Nagle 应是开启而非关闭 `TCP_NODELAY`）。
+    - **“rwnd 永久为 0，重启 SSH 即可”错误**：若为 `rwnd=0` 抓包会看到对端回 ACK 通告 `win=0` 并伴随零窗口探测，而非 1500 B 重传无响应；而且 HTTPS/SCP 同样受影响，说明根因在网络路径而非单个 SSH 进程。
+- id: networks_019
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - keepalive
+  - half-open
+  - heartbeat
+  - reliability
+  difficulty: 2
+  title: TCP 半开连接检测与内核 Keepalive 的局限性
+  prompt: 策略客户端与行情中转网关之间维持着一条空闲 TCP 长连接，某时刻客户端机器突然断电（未能发送 `FIN` 或 `RST`），此时网关侧若长时间没有主动向该连接写数据，关于网关侧感知断连的机制与工程最佳实践，以下说法最准确的是：
+  options:
+  - key: A
+    text: 客户端异常断电后，沿途交换机会向对端回送链路不可达信号，网关侧内核据此启动 2MSL（60 秒）超时回收并将连接切换为 CLOSED
+  - key: B
+    text: 无发送时网关连接会滞留在 ESTABLISHED 形成半开连接；Linux TCP Keepalive 默认关闭且空闲首探长达 2 小时、也无法感知进程死锁，故生产需做应用层秒级心跳
+  - key: C
+    text: 在网关侧通过 setsockopt 开启 TCP Keepalive 后，内核默认每隔 1 秒发送保活探测并校验对端业务线程池活性，可省去应用层心跳协议设计
+  - key: D
+    text: RFC 规范要求所有 ESTABLISHED 状态的 TCP 连接在空闲期每隔 30 秒自动互发空 ACK 报文同步状态，因此连接在 1 分钟内便能发现对端断电
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：当对端断电、拔网线或中间 NAT/防火墙静默踢掉会话时，既没有 `FIN` 也没有 `RST`，空闲的本端会一直停在 **`ESTABLISHED`（半开连接 / Half-Open）**；Linux TCP Keepalive 默认不开，且系统默认参数 `tcp_keepalive_time = 7200s`（2 小时）太慢、又只能证明对端**内核协议栈**活着而非应用进程健康，因此必须用**应用层心跳**做秒级探活与摘除。
+
+    把 Linux TCP Keepalive 的三项默认参数和两大盲区记清楚：
+    1. **默认太慢**：即使代码显式调用 `setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, ...)`，Linux 默认要等连接彻底空闲 **`7200s`（2 小时）** 才发第 1 个探测包，之后每隔 **`75s`** 发一次，连续 **`9`** 次无响应才判定断连——全程超过 **2 小时 11 分钟**！
+    2. **探测层级太低**：TCP Keepalive 由内核协议栈直接回复 ACK。哪怕对端业务进程已经发生死锁、OOM 卡死或长时间 GC Pause，只要机器内核还活着，TCP Keepalive 依然全部正常回复！此外，如果中间经过 L7 反向代理，Keepalive 只覆盖客户端到代理这一段。
+    3. **正确解法**：应用层每 $5 \sim 15$ 秒互发业务 Ping/Pong 心跳帧（带读超时 Deadline），一旦连续丢失则主动 `close()` 释放资源并触发重连/告警。
+
+    **干扰项逐条辨析：**
+    - **“2MSL（60 秒）内自动切 CLOSED”错误**：`2MSL` 仅属于四次挥手末尾的 `TIME_WAIT`，断电未发 `FIN` 时连接压根没进入挥手状态。
+    - **“默认 1 秒探测且能检查业务线程池”错误**：Linux 默认首探是 7200 秒而非 1 秒，且内核层探测完全感知不到用户态业务线程池是否卡死。
+    - **“TCP 强制每 30 秒互发空 ACK”错误**：标准 TCP 在空闲期间完全静默、不发任何保活报文，这也是 TCP 允许连接跨越短暂网络抖动而不掉线的设计初衷。
+- id: networks_020
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - syn-cookies
+  - syn-flood
+  - security
+  - handshake
+  difficulty: 3
+  title: SYN Cookies 抵御 SYN Flood 的无状态机制与代价
+  prompt: 面对海量伪造源 IP 的 SYN Flood 攻击，Linux 开启 `net.ipv4.tcp_syncookies = 1` 可以在半连接队列（SYN Queue）满时继续为合法客户端完成建连。关于
+    SYN Cookies 的实现机制与工程代价，以下说法最准确的是：
+  options:
+  - key: A
+    text: 开启 tcp_syncookies = 1 后，内核会在半连接队列满时动态向高地址内存区无限扩容 request_sock 表，既抵御 SYN Flood 又完整保留所有 TCP 扩展选项
+  - key: B
+    text: SYN Cookies 的核心是在收到首个 SYN 后跳过半连接队列等待，由内核先行生成第三次握手 ACK 并直接将连接推入全连接队列，交由业务线程按需 accept() 鉴权
+  - key: C
+    text: 半连接队列满时内核不为 SYN 分配状态，而是将四元组与受限 MSS 哈希编码进 SYN+ACK 的 ISN，待第三次 ACK 校验后再建连；代价是服务端不重传 SYN+ACK，且未开 Timestamps
+      时会丢失 Window Scaling/SACK
+  - key: D
+    text: 开启 tcp_syncookies = 1 后，连接元数据改由无状态 Cookie 携带而不占用监听队列，即便业务进程卡死停止 accept() 导致全连接队列溢出，新客户端仍可继续完成建连
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：`tcp_syncookies = 1` 在**半连接队列溢出**时切换为无状态建连——不分配 `request_sock` 内存，而是把连接元数据哈希成 Cookie 藏在 `SYN+ACK` 的 **ISN** 里发给客户端；等合法客户端发来第三次 `ACK`（其 `ack_seq = Cookie + 1`）时再验签并重建连接状态。
+
+    高级工程师必须清楚它的**两个真实工程代价**（也是为何设为 `1` 仅溢出时启用，而不是无脑设为 `2` 全局强制开启）：
+    1. **服务端无法重传 `SYN+ACK`**：因为服务端发完 `SYN+ACK` 就把这条半连接忘了，如果 `SYN+ACK` 在半路丢包，服务端不会定时重传，只能靠客户端自己超时重传 `SYN`。
+    2. **TCP 选项容量受限**：ISN 只有 32 位，塞进加密哈希、时间片计数器后只能编码寥寥几个离散 MSS 档位。如果未启用 TCP Timestamps（`net.ipv4.tcp_timestamps = 1`，Linux 可借用 TSval 的低位编码扩展选项），则连接会丢失 **Window Scaling（窗口缩放）、SACK** 等关键性能优化选项，严重拖慢高带宽长距离连接！
+
+    **干扰项逐条辨析：**
+    - **“在内存无限扩容半连接队列”错误**：无限分配内存正是 SYN Flood 耗尽服务器内存导致宕机的攻击目标；SYN Cookies 的精髓恰恰是**不分配半连接内存**。
+    - **“服务端伪造第三次 ACK 移入全连接队列”错误**：攻击者的伪造 IP 根本不会回 ACK，把假连接放进全连接队列只会瞬间把 Accept Queue 和业务进程也打瘫。
+    - **“能绕过全连接队列溢出”错误**：SYN Cookies 保护的是**半连接队列（SYN Queue）**；第三次 ACK 验证通过后依然要入队全连接队列等待业务 `accept()`，全连接队列满照样建不了连。
+- id: networks_021
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - congestion-control
+  - bbr
+  - cubic
+  - bufferbloat
+  difficulty: 2
+  title: TCP Cubic 与 BBR 拥塞控制核心机制对比
+  prompt: 跨洲或跨运营商专线上同步海量历史行情数据时，将发送端 Linux 内核拥塞控制算法从默认的 **Cubic** 切换为 **BBR** 后，在存在少量随机丢包（约 0.5%）和深路由器缓存的链路上，吞吐提升显著且尾延迟明显下降。以下关于
+    Cubic 与 BBR 差异的描述最准确的是：
+  options:
+  - key: A
+    text: BBR 为了在有丢包的跨洲专线上保持满速，禁用了 TCP 的按序重传与接收窗口（rwnd）流量控制，转而按网卡线速持续发包，因此吞吐明显高于 Cubic
+  - key: B
+    text: Cubic 是基于估计瓶颈带宽与最小 RTT 的模型驱动算法，易受跨洲路径波动干扰；BBR 则是基于丢包信号的改良 AIMD 算法，靠更激进的窗口回升曲线提高吞吐
+  - key: C
+    text: Cubic 基于丢包控制，倾向填满瓶颈队列直至丢包才降窗（易致 Bufferbloat 且对轻度随机丢包敏感）；BBR 持续估计瓶颈带宽与最小传播时延并配合 pacing 将在途数据控在 BDP
+      附近，兼顾高吞吐与低排队延迟
+  - key: D
+    text: BBR 依赖扩展 TCP 首部字段传递沿途各跳队列占用率，因此必须发送端、接收端以及路径上所有核心路由器同步开启 BBR 协议头支持后才能发挥降延迟效果
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：**Cubic 是丢包驱动（Loss-based）**，不到路由器缓冲区塞爆丢包不罢休；**BBR 是模型驱动（Model-based）**，主动测量瓶颈带宽 `BtlBw` 和最小往返传播时延 `RTprop`，配合发送端 Pacing 把在途字节数精准控制在 `BDP = BtlBw × RTprop` 附近，既吃满带宽又不在路由器排长队。
+
+    为什么在“浅随机丢包 + 深队列（Bufferbloat）”场景下 BBR 优势巨大？
+    - **Cubic 的痛点**：① 在深缓存路由器上，Cubic 不断推高 `cwnd` 把路由器队列塞满直到尾部丢包，导致数据包在路由器里白白排队几十甚至几百毫秒（**缓冲膨胀 Bufferbloat**）；② 在跨洋/无线链路出现哪怕 0.5% 非拥塞随机丢包时，Cubic 误以为严重拥塞而频繁乘性降窗（默认乘以 0.7），带宽利用率暴跌。
+    - **BBR 的思路**：在 `Startup`、`Drain`、`ProbeBW`、`ProbeRTT` 四个状态间循环探测，以实际交付速率估计 `BtlBw`、以低队列时刻测量 `RTprop`，不将偶发丢包机械等同于严重拥塞，且**只需在发送端单边部署**（搭配 `fq` 队列规则做精细 Pacing 效果最佳）。
+
+    **干扰项逐条辨析：**
+    - **“BBR 取消可靠重传和 rwnd 流控”错误**：BBR 只替换了 TCP 的拥塞控制模块，TCP 的序列号确认、丢包重传与接收端 `rwnd` 流量控制全部保持不变。
+    - **“Cubic 基于模型、BBR 基于丢包”错误**：恰好把两种算法的范式彻底说反了。
+    - **“需要双端和沿途所有路由器升级协议头”错误**：BBR 是**纯发送端**拥塞控制算法，利用标准 TCP ACK 反馈估算带宽和 RTT，对接收端和中间路由器完全透明。
+- id: networks_022
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - tcp
+  - tcp_quickack
+  - tcp_nodelay
+  - delayed-ack
+  - low-latency
+  - linux
+  difficulty: 3
+  title: '`TCP_QUICKACK` 与 `TCP_NODELAY` 的作用侧与 Linux 非持久陷阱'
+  prompt: 在 Linux 低延迟交易网关调优中，工程师同时考察了 `TCP_NODELAY` 和 `TCP_QUICKACK` 两个 socket 选项。关于二者的控制方向以及在 Linux 内核中的生命周期行为，以下说法最准确的是：
+  options:
+  - key: A
+    text: TCP_QUICKACK 与 TCP_NODELAY 均作用于发送路径以禁用 Nagle 小包合并，两者在建连后调用一次 setsockopt() 都会在整条连接生命周期内持久有效
+  - key: B
+    text: 在接收端设置一次 TCP_QUICKACK 后，本端内核会通过 TCP 扩展选项协商要求对端关闭 Nagle 算法，因此发送端无需再单独配置 TCP_NODELAY
+  - key: C
+    text: TCP_QUICKACK 一经设置便在连接期内持久禁用 Delayed ACK，而 TCP_NODELAY 在每次 send() 返回后会被 Linux 内核重置，需在每次发送前重新设置
+  - key: D
+    text: TCP_NODELAY 作用于发送端（禁用 Nagle）且持久有效；TCP_QUICKACK 作用于接收端（禁用 Delayed ACK），但在 Linux 下是非持久的，内核会在后续交互中自动切回延迟确认，常需在读循环中重设
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`TCP_NODELAY` 管**发端**（关 Nagle）且**一次设置永久生效**；`TCP_QUICKACK` 管**收端**（关 Delayed ACK）且在 Linux 内核中是**非持久的（not permanent）**——后续内核启发式逻辑会自动重新开启 Delayed ACK，因此低延迟接收端往往需要在 `recv()` 之后反复重新开启 `TCP_QUICKACK`。
+
+    很多资深 C++ 工程师都曾踩过这个 Linux `man 7 tcp` 明文标注的坑：
+    - 当无法控制对端（例如外部交易所或老旧客户端忘了开 `TCP_NODELAY`，且分两次写包头/包体），本端作为接收方可以通过开启 **`TCP_QUICKACK`** 立即回 ACK，单方面打破“Nagle + Delayed ACK”互等的 ~40 ms 死锁。
+    - 但如果只在 `accept()` 后调用了一次 `setsockopt(fd, IPPROTO_TCP, TCP_QUICKACK, &one, sizeof(one))`，前几个包延迟确实降下来了，随后内核在发送纯 ACK 或检测到双向数据流模式后，就会悄悄重置内部 `ICSK_ACK_QUICK` 标志重新切回 Delayed ACK，40 ms 毛刺会再次卷土重来！因此在明确需要快速确认的热路径里，应在每次读取之后重新 `setsockopt(..., TCP_QUICKACK, ...)`。
+
+    **干扰项逐条辨析：**
+    - **“两者等价且均终生生效”错误**：二者分别控制发端 Nagle 与收端 Delayed ACK，且 `TCP_QUICKACK` 在 Linux 下并非永久生效。
+    - **“接收端开 `TCP_QUICKACK` 会通知对端关闭 Nagle”错误**：TCP 协议并没有报文选项去远程开关对端的 Nagle 算法；`TCP_QUICKACK` 只控制本端回 ACK 的时机。
+    - **“`TCP_NODELAY` 每次 `send()` 后会被重置”错误**：把两者的持久性说反了——持久的是 `TCP_NODELAY`，非持久易重置的是 `TCP_QUICKACK`。
+- id: networks_023
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - tcp
+  - socket
+  - send
+  - buffer
+  - reliability
+  difficulty: 1
+  title: TCP `send()` 返回正字节数的真实含义
+  prompt: 在 C++ 交易客户端中，代码调用 `ssize_t n = send(fd, order_buf, 128, 0);` 后得到返回值 `n == 128`。此时应用程序可以据此**确信**以下哪一项？
+  options:
+  - key: A
+    text: 这 128 字节已经通过本机网卡发出并完成链路传输，且对端 TCP 协议栈已回送对应序列号的 ACK 确认报文
+  - key: B
+    text: 这 128 字节已经成功从用户态拷贝进入了本机内核的 TCP 发送缓冲区（SO_SNDBUF），但不能证明其已发出网卡、已被对端确认或已被对端业务进程读取
+  - key: C
+    text: 这 128 字节已抵达对端内核接收缓冲并被交易网关进程通过 recv() 读入用户态内存，完成了协议帧接收
+  - key: D
+    text: 当 send() 未返回 -1 时，在阻塞或非阻塞 socket 上其返回值都会严格等于请求的 len（128），不会出现仅写入部分字节的短写情况
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：`send()` / `write()` 返回 `n == 128` 仅仅意味着这 128 字节已经被**拷贝进了本机内核的 TCP 发送缓冲区（`SO_SNDBUF`）**，由内核协议栈接管异步发送与重传；它**绝不代表**数据已经发上网线、对端已经收到 ACK，更不代表对端应用已经处理完毕！
+
+    这一底层语义在分布式系统与交易开发中极其关键：
+    - 假如在 `send()` 返回 `128` 的下一微秒，本机网线被拔断或对端进程崩溃，这 128 字节其实根本没能送达对端——应用层**绝不能**把 `send()` 成功等同于“下单已送达交易所”或“主从复制已落盘”。
+    - 要想真正确认对端业务已收到并处理，**唯一可靠的方式是等待对端发回应用层业务回执（Application-level ACK）**。
+    - 此外，即便对端正常，在非阻塞 socket 上当 `SO_SNDBUF` 剩余空间不足 128 字节（或阻塞 socket 被信号中断）时，`send()` 完全可能返回 $0 < n < 128$ 的**短写（Short Write / Partial Write）**，工程代码必须检查返回值并循环发送剩余字节。
+
+    **干扰项逐条辨析：**
+    - **“已发上链路并收到对端 TCP ACK”错误**：`send()` 是面向本地内核缓冲区的拷贝操作，不会同步阻塞等待跨网络 RTT 的对端 ACK。
+    - **“对端业务进程已调用 `recv()` 读入用户态”错误**：TCP 协议栈本身连“对端是否已读走接收缓冲”都不会通知发送端，更谈不上确认对端应用已处理。
+    - **“返回值严格等于 128、不会短写”错误**：非阻塞 socket 缓冲快满时返回部分写入字节数是常态，漏写短写循环是线上截断协议帧的高频 Bug。
+- id: networks_024
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - udp
+  - multicast
+  - so_rcvbuf
+  - rmem_max
+  - netstat
+  - linux
+  difficulty: 2
+  title: UDP 组播 `SO_RCVBUF` 静默截断与 `RcvbufErrors` 排障
+  prompt: 开盘集合竞价瞬间，量化 UDP 组播行情接收程序频繁出现序列号断层（gap）。工程师检查发现：网卡 `ethtool -S` 硬件丢包为 0，但 `netstat -su`（或 `nstat -az
+    UdpRcvbufErrors`）显示 `receive buffer errors` 持续暴涨；且代码里明明调用了 `setsockopt(fd, SOL_SOCKET, SO_RCVBUF, 16*1024*1024)`
+    并返回成功 `0`，可机器上 `net.core.rmem_max` 仍保持默认值 `212992`（约 208 KiB）。造成丢包的最直接原因与正确修复是：
+  options:
+  - key: A
+    text: setsockopt(SO_RCVBUF) 超出 net.core.rmem_max 时 Linux 不会报错而是静默截断（实效约 2 * rmem_max），微突发易打满丢包；应先调大 rmem_max，用
+      getsockopt 校验并优化消费线程
+  - key: B
+    text: netstat -su 的 receive buffer errors 持续递增对应的是网卡驱动硬件 RX Ring Buffer 溢出丢包，应通过 ethtool -G 扩容网卡接收环，调整
+      rmem_max 与 SO_RCVBUF 无法生效
+  - key: C
+    text: UDP 协议栈在 socket 接收缓冲接近写满时会向组播源回发流量控制通知请求降速，出现 RcvbufErrors 表明交易所行情报文校验和异常或单帧格式超限
+  - key: D
+    text: setsockopt(SO_RCVBUF) 返回 0 表明内核已为该 socket 精确分配 16 MiB 缓冲（不受 rmem_max 约束），开盘丢包源于单包过小引发中断过多，应将行情合并为
+      64 KB 大包发送
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：Linux 下 `setsockopt(SO_RCVBUF)` 请求的值如果超过 `net.core.rmem_max`，**系统调用依然返回 `0`（不报错）**，但内核会悄悄把缓冲大小**截断（clamp）到 `rmem_max`**（内核按历史约定内部翻倍用于包含 `sk_buff` 元数据开销，因此 `getsockopt` 读回来是 `2 * rmem_max`，即约 416 KiB，远非程序以为的 16 MiB）！
+
+    开盘瞬间行情微突发极高，400 KiB 缓冲在毫秒级就被打满溢出，新到的 UDP 报文在内核交付进 socket 接收队列这一步被直接静默丢弃——于是出现极具特征的排障指纹：
+    - **网卡层（`ethtool -S` / `ip -s link`）丢包为 0**（证明包成功过了网卡和驱动）；
+    - **UDP 协议栈（`netstat -su` / `/proc/net/snmp` 的 `RcvbufErrors`）狂飙**（精准锁定瓶颈在 UDP socket 接收队列溢出！）。
+    - **规范修复**：① 通过 `sysctl -w net.core.rmem_max=67108864` 调高内核上限（或在具备 `CAP_NET_ADMIN` 时使用 `SO_RCVBUFFORCE`）；② 程序启动后必须调 `getsockopt(SO_RCVBUF)` 打日志校验实际分配值；③ 给行情收包线程绑核、解耦落盘/解析耗时，防止消费停顿。
+
+    **干扰项逐条辨析：**
+    - **“`RcvbufErrors` 代表网卡硬件 Ring Buffer 溢出”错误**：网卡硬件 Ring 溢出体现在 `ethtool -S` 的 `rx_missed_errors` / `rx_fifo_errors` 或 `ip -s link` 的 `RX dropped`；`UdpRcvbufErrors` 专指已进内核协议栈但塞不进目标 UDP socket 接收缓冲的丢包。
+    - **“UDP 会发 `rwnd=0` 通知组播源降速”错误**：UDP 没有连接状态与滑动窗口流量控制，缓冲满了只能静默丢包。
+    - **“返回 0 就一定分配了 16 MiB，且应合并成 64 KB 大包”错误**：Linux 静默 clamp 是经典陷阱，绝不能只看 `setsockopt` 返回 0；且把 UDP 合并到 64 KB 会触发几十个 IP 分片，丢一片整包报废，雪上加霜。
+- id: networks_025
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - linux
+  - select
+  - poll
+  - epoll
+  - io-multiplexing
+  - fd_setsize
+  difficulty: 2
+  title: '`select`、`poll` 与 `epoll` 的 fd 限制与复杂度深层差异'
+  prompt: 某老旧 C++ 网关进程打开了 1100 个日志文件句柄后，再调用 `accept()` 获得一个值为 `1105` 的新 socket fd，随后仅监控这 **1 个**新 socket 并执行
+    `FD_SET(1105, &rfds)` 传入 `select()`，进程竟然随机发生栈内存越界崩溃。对比 `select`、`poll` 与 `epoll`，以下分析最准确的是：
+  options:
+  - key: A
+    text: select 的 FD_SETSIZE（默认 1024）约束的是单次监控的 fd 总数量而非编号大小，当前仅传入 1 个 socket 不会触发位图越界，栈崩溃更可能来自业务解析越界
+  - key: B
+    text: poll 与 select 在 glibc 底层共用同样的 1024 位监听掩码，同样无法处理编号为 1105 的 socket，因此必须绕开多路复用改写为多线程阻塞 read() 模型
+  - key: C
+    text: poll 改用 struct pollfd 数组传入监听列表，不仅突破了 1024 编号上限，还在内核中以红黑树持久维护该集合，使每次调用的扫描复杂度由 O(N) 降至 O(k)
+  - key: D
+    text: select 用 1024 位固定位图按 fd 数值置位，FD_SETSIZE 限的是最大 fd 值（<1024）而非个数，传 1105 直接越界写栈；poll 消除了 1024 限制但仍每次
+      O(N) 拷贝扫描；epoll 在内核持久维护并仅返活跃事件
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`select` 的 `FD_SETSIZE`（Linux glibc 默认 1024）本质上是一个 **1024 位固定大小位图数组（128 字节）**，限制的是 **`fd` 的整数值本身（必须 `< 1024`）**，而不是“你监控了几个 fd”！哪怕你只监控 1 个连接，只要进程前面打开了足够多的文件/管道/socket 使得新 fd 编号达到 1105，调 `FD_SET(1105, &rfds)` 就会直接越界写坏相邻栈帧引发神秘崩溃！
+
+    把三代 Linux I/O 多路复用的关键差异一次刻进脑子里：
+    1. **`select`**：① 位图固定大小 `FD_SETSIZE=1024`（限制最大 fd 值）；② 内核直接原地改写传入的 `fd_set`，每次循环前都必须重新 `FD_ZERO`/`FD_SET`；③ 每次调用都要把位图在用户态/内核态来回拷贝，且内核 $O(\text{nfds})$ 扫描。
+    2. **`poll`**：① 改用调用方传入的 `struct pollfd[]` 数组，输入 `events` 与输出 `revents` 分离，**彻底去掉 1024 限制**且不必每次重建输入掩码；② 但依然无内核持久化状态，每次 `poll()` 仍要把整份数组拷贝进内核并做 **$O(N)$ 线性扫描**，连接数上万时性能急剧退化。
+    3. **`epoll`**：`epoll_ctl` 将关注 fd 持久存入内核红黑树，网卡事件到达时经回调挂入就绪链表，`epoll_wait` 只拷回真正活跃的 $k$ 个事件，既无 1024 限制又摆脱每次全量 $O(N)$ 拷贝与扫描。
+
+    **干扰项逐条辨析：**
+    - **“`FD_SETSIZE` 只限制监控个数、监控 1 个不会越界”错误**：这是 C/C++ 网络编程里极具杀伤力的真实线上事故根因——位图按 `fd / 64` 和 `fd % 64` 寻址，超过 1023 立刻写越界！
+    - **“`poll` 同样受 1024 硬限制”错误**：`poll` 使用变长 `pollfd` 结构体数组，不受 `FD_SETSIZE` 约束，仅受进程 `RLIMIT_NOFILE`（`ulimit -n`）限制。
+    - **“`poll` 在内核用红黑树持久化且复杂度 $O(k)$”错误**：那是 `epoll` 的核心机制，`poll` 依然是无状态的每次全量拷贝 + $O(N)$ 扫描。
+- id: networks_026
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - http
+  - status-code
+  - gateway
+  - nginx
+  - troubleshooting
+  difficulty: 1
+  title: API 网关与微服务排障中的 HTTP `5xx` 与 `4xx` 状态码辨析
+  prompt: |-
+    客户端通过 Nginx/Envoy 反向代理调用后端行情查询 API。某次发布后监控面板先后出现三种告警：
+    - 现象 ①：后端服务因慢 SQL 卡顿超过 60 秒，代理超过 `proxy_read_timeout` 后给客户端返回状态码；
+    - 现象 ②：后端进程刚 OOM 崩溃导致代理连接上游时被拒（或收到半截非法 HTTP 响应），代理返回状态码；
+    - 现象 ③：某客户端已通过 Token 身份认证，但试图调用仅限管理员角色的运维接口，被鉴权层拦截。
+
+    现象 ①、②、③ 对应的标准 HTTP 状态码依次应当是：
+  options:
+  - key: A
+    text: 504 Gateway Timeout、502 Bad Gateway、403 Forbidden
+  - key: B
+    text: 502 Bad Gateway、504 Gateway Timeout、401 Unauthorized
+  - key: C
+    text: 503 Service Unavailable、429 Too Many Requests、401 Unauthorized
+  - key: D
+    text: 504 Gateway Timeout、503 Service Unavailable、429 Too Many Requests
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：① 代理等上游响应超时 → **`504 Gateway Timeout`**；② 代理连上游失败或收到损坏/无效响应 → **`502 Bad Gateway`**；③ 身份已认证但权限不足 → **`403 Forbidden`**。
+
+    把线上排障最常考的 6 个 HTTP 状态码分组刻牢：
+    - **网关/上游 `5xx` 三兄弟**：
+      - **`502 Bad Gateway`**：网关/代理自身活着，但上游后端挂了（`ECONNREFUSED` / `ECONNRESET`）或吐出了不合法的响应头。
+      - **`503 Service Unavailable`**：服务端主动宣告“暂时过载或维护中不可服务”（如限流熔断打开、健康检查无可用 Pod），通常配合 `Retry-After` 提示稍后重试。
+      - **`504 Gateway Timeout`**：网关连上了上游，但上游处理太慢（如慢 SQL、下游死锁），超过代理读取超时阈值仍未吐回响应。
+    - **认证/权限/限流 `4xx` 三兄弟**：
+      - **`401 Unauthorized`**：历史上命名容易误导，RFC 语义其实是 **Unauthenticated（未认证）**——缺 Token、Token 签名非法或已过期，重新登录换凭证可能解决。
+      - **`403 Forbidden`**：服务端**认得你是谁**，但你的权限/ACL 不够访问该资源，拿同一身份重试再多次也没用。
+      - **`429 Too Many Requests`**：触发频控/限流（Rate Limit），应结合 `Retry-After` 做退避重试。
+
+    **干扰项逐条辨析：**
+    - **“`502`、`504`、`401`”错误**：把 `502`（上游无效/断连）和 `504`（上游超时）搞反，且把“已认证但无权限”的 `403` 误判成了“未认证”的 `401`。
+    - **“`503`、`429`、`401`”错误**：慢 SQL 网关超时不是 `503`，上游 OOM 崩掉也不是客户端限流 `429`，权限不足也不是 `401`。
+    - **“`504`、`503`、`429`”错误**：上游崩溃连不上/半截响应在代理侧表现为 `502`，且管理员角色拦截属于权限拒绝 `403` 而非限流 `429`。
+- id: networks_027
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - grpc
+  - http2
+  - protobuf
+  - load-balancing
+  - rpc
+  difficulty: 3
+  title: gRPC 基于 HTTP/2 的帧结构与 L4 负载均衡倾斜陷阱
+  prompt: 某团队将内部风控 RPC 服务迁移到 **gRPC（HTTP/2 + Protobuf）** 并部署在 Kubernetes 中，客户端通过默认基于 **L4（TCP 级别）转发**的 ClusterIP
+    Service 连接后端。压测中将后端 Pod 从 2 个紧急扩容到 10 个，却发现新扩容的 8 个 Pod 流量几乎为 0，所有 RPC 仍死死打在最初的 2 个 Pod 上。最核心的协议根因与正确解法是：
+  options:
+  - key: A
+    text: gRPC 每次调用都会为请求新建并拆除短 TCP 连接，而 L4 Service 的 kube-proxy 会长时间缓存旧 Pod 的连接跟踪与 ARP 映射，导致新建连接继续路由到最初的 2
+      个 Pod
+  - key: B
+    text: gRPC 在单条 HTTP/2 长连接上多路复用大量并发 RPC Stream，而 L4 负载均衡仅在 TCP 建连时选一次后端，后续请求全黏在旧 Pod 上；应改用 L7 HTTP/2 代理（如
+      Envoy）或客户端负载均衡（Headless Service / xDS）
+  - key: C
+    text: Protobuf 二进制载荷缺乏 HTTP 文本换行分隔符，导致 L4 负载均衡无法识别请求边界进行拆包转发；应将 gRPC 降级为 HTTP/1.0 短连接模式以恢复轮询分发
+  - key: D
+    text: gRPC 默认基于无连接的 UDP 传输 Protobuf 数据报以降低 RPC 延迟，而 Kubernetes 默认 ClusterIP Service 仅针对 TCP 建连做负载均衡，无法将流分散到新
+      Pod
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：gRPC 架构在 **HTTP/2 长连接多路复用**之上——客户端与后端建立 1 条 TCP/HTTP/2 长连接后，成千上万个并发 RPC 全部作为独立 Stream 塞进这同一条连接里。传统 **L4（传输层 TCP）负载均衡**只在三次握手建立 TCP 连接的那一刻挑一台后端 Pod，之后该连接上源源不断的新 RPC 请求都会全部落到同一个老 Pod 上，扩容出来的新 Pod 颗粒无收！
+
+    顺带把 gRPC 的两个核心协议细节牢牢记住：
+    1. **Length-Prefixed Protobuf 分帧**：在 HTTP/2 DATA 帧载荷内，每条 gRPC 消息都带一个 **5 字节前缀**（`1B 压缩标志 + 4B 大端消息长度`）再紧跟 Protobuf 二进制字节——因此一条 HTTP/2 Stream 上既可做一元 RPC，也可轻松支持流式多消息传输（Server/Client/Bidi Streaming）。
+    2. **HTTP/2 Trailers 传状态码**：因为流式 RPC 往往在发出 HTTP `200 OK` 响应头之后、流传输中途才出错，gRPC 把真正的业务状态 `grpc-status` 和 `grpc-message` 放在响应末尾的 **HTTP/2 Trailers** 中回传。
+    3. **解决负载倾斜的三大工程方案**：① 引入 **L7 HTTP/2 感知代理**（如 Envoy / Istio / Nginx gRPC），拆包到 Stream 粒度按请求分发；② **客户端负载均衡（Client-side LB）**（配合 K8s Headless Service DNS 或 xDS 控制面，由 gRPC 客户端维护到全部 Pod 的 Subchannel 并 Round-Robin）；③ 搭配服务端 `MAX_CONNECTION_AGE` 定期优雅轮转长连接。
+
+    **干扰项逐条辨析：**
+    - **“gRPC 每次调用强制新建短连接”错误**：恰好相反，问题正是因为 gRPC **高度复用长连接**，导致 L4 没机会重新调度。
+    - **“Protobuf 不能被 TCP 切分，需降级 HTTP/1.0”错误**：gRPC 强依赖 HTTP/2 的二进制多路复用与 Trailers，根本不支持降级成 HTTP/1.0。
+    - **“gRPC 底层跑在 UDP 之上”错误**：标准 gRPC 跑在 HTTP/2 over TCP（或 TLS/TCP）之上。
+- id: networks_028
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - ethernet
+  - l2
+  - frame
+  - mtu
+  - csma-cd
+  difficulty: 2
+  title: 以太网 II 帧结构、64 字节最小帧长与 1500 B MTU 边界
+  prompt: 在标准以太网（Ethernet II，不含 802.1Q VLAN 标签）中，某主机需要发送一个仅 40 字节（20 B IPv4 头 + 20 B TCP 头、无应用载荷）的纯 TCP `ACK`
+    报文。关于该数据帧的二层封装、长度边界及设计原理，以下说法**最准确**的是：
+  options:
+  - key: A
+    text: 以太网 MTU 1500 字节包含 14 B MAC 帧头与 4 B FCS，因此 L3 IP 报文最长为 1482 字节；40 B 纯 ACK 会封装成 58 B 短帧发出，接收网卡依据 IP
+      首部总长度字段完成解析
+  - key: B
+    text: 标准以太网 II 帧为 14 B 帧头 + 46~1500 B 载荷 + 4 B FCS（共 64~1518 B）；40 B 载荷不足 46 B，网卡自动补齐 6 B 零填充以满足 64 B 最小帧长约束
+  - key: C
+    text: 上层载荷不足 46 B 时，发送网卡会将 8 B 物理层前导码（Preamble/SFD）与 12 B 帧间间隙（IFG）一并计入有效载荷区以凑足 64 B，接收端再依据 TCP 校验和剥离
+  - key: D
+    text: 发送 40 B 纯 TCP ACK 时，网卡会将 20 B IPv4 首部与 20 B TCP 首部重复封装一次凑够 80 B，否则会因不足 64 B 触发交换机与接收网卡的 Runt Frame
+      丢弃
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：标准无标签 Ethernet II 帧（不含物理层 7 B 前导码 + 1 B 帧起始定界符 SFD 和 12 B 帧间间隙 IFG）的组成是 **`14 B 帧头 + 46~1500 B 载荷 + 4 B FCS = 64~1518 B`**（若加 4 B 的 802.1Q VLAN 标签则为 `68~1522 B`）。当 IP 包仅 40 B（小于 46 B）时，发送端 MAC 层会自动补 6 字节全零 Padding，接收端 L3 再依据 IPv4 首部的 `Total Length = 40` 精准截去尾部填充。
+
+    为何硬性规定最小 64 字节（512 bit）？这源于早期半双工 10 Mbps 以太网的 **CSMA/CD 冲突检测**：最大冲突域往返传播时延约 512 bit-time，发送端必须保证在发完帧之前能检测到最远端传回的冲突信号；短于 64 字节的帧会被接收网卡视为异常残帧（Runt Frame）直接丢弃。顺带记住：**MTU = 1500 B 指的是 L2 帧内部承载的 L3 数据报最大载荷长度**，不包含 14 B 以太网头与 4 B FCS。
+
+    **干扰项逐条辨析：**
+    - **“MTU 1500 字节包含 MAC 头与 FCS、可直接发 58 字节短帧”错误**：MTU 1500 B 是二层**有效载荷（Payload）**上限，即 IP 包最大为 1500 B，加上 14 B 头与 4 B FCS 后二层帧才达到 1518 B；而且未补齐 Padding 的 58 字节帧违反 IEEE 802.3 最小帧长规范，会被交换机和接收网卡当作 Runt Frame 丢弃。
+    - **“把前导码与 IFG 合并计入有效载荷”错误**：前导码（7 B `0x55`）+ SFD（1 B `0xD5`）用于物理层时钟同步，IFG（12 B）是帧间隔离，三者位于 L1 物理层，既不计入 64~1518 B 帧长也不参与 FCS 校验。
+    - **“重复封装一次 IP+TCP 首部凑够 80 B”错误**：网卡在载荷不足 46 B 时只需在载荷尾部追加全零填充（Padding，本例补 6 B）至 46 B（总帧长 64 B）即可，绝不会把 L3/L4 首部重复拷贝一遍。
+- id: networks_029
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - vlan
+  - switch
+  - router
+  - l2
+  - l3
+  difficulty: 2
+  title: IEEE 802.1Q VLAN、二层交换机 MAC 自学习与三层路由器转发对比
+  prompt: 在数据中心机架顶（ToR）交换机配置了 VLAN 10（行情网）与 VLAN 20（管理网），交换机通过 Trunk 口上联至三层核心路由器。当 VLAN 10 内的主机 H1 向一台刚上线、交换机
+    MAC 表（CAM 表）尚未记录其位置的同 VLAN 主机 H2 发送单播帧时，关于二层交换机、802.1Q 标签与三层路由器的行为，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 交换机依据入帧的“目的 MAC”学习端口映射，并在查表未命中时将帧泛洪至包括 VLAN 20 在内的全部物理端口，以加速跨网段邻居发现
+  - key: B
+    text: 交换机转发该帧时会把 IP 头部 TTL 减 1 并重算首部校验和，同时将帧头源 MAC 改写为交换机入端口 MAC 后再泛洪给同 VLAN 其余端口
+  - key: C
+    text: IEEE 802.1Q 在帧尾追加 8 字节 VLAN 标签（16 位 VID 支持 65536 个可用 VLAN），Trunk 口仅在跨三层路由时才剥离该标签并递减 IP TTL
+  - key: D
+    text: 交换机按入帧源 MAC 与 VLAN 10 学习端口，仅在 VLAN 10 内除入端口外泛洪且不改 MAC/TTL；802.1Q 为 4 B 标签（12 位 VID），跨 VLAN 须经三层路由减
+      TTL 并重写 MAC
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：二层交换机靠**入帧源 MAC + VLAN ID** 自学习 CAM 表，遇未知单播或广播只在**同一 VLAN 广播域**内除入端口外泛洪，**不改 MAC、不减 TTL**；802.1Q 标签为插在源 MAC 后的 **4 字节**（2 B TPID `0x8100` + 2 B TCI，内含 **12 位 VID**，扣除保留的 `0` 和 `4095` 后共 **4094 个可用 VLAN**）；真正终结二层帧、将 IP TTL 减 1 并改写源/目的 MAC 的是**三层路由器（或三层交换机 SVI）**。
+
+    在机房实战中还要分清两种端口模式：
+    - **Access 口**：面向普通服务器网卡，收包时打上本端口 PVID 标签，发包时剥离标签还原普通无标签以太网帧。
+    - **Trunk 口**：面向交换机互联或单臂路由，允许携带多个 VLAN 的带标签（Tagged）帧复用同一根物理光纤。
+
+    **干扰项逐条辨析：**
+    - **“读取目的 MAC 学习并泛洪到 VLAN 20”错误**：交换机永远根据**源 MAC** 学习“谁从这个口进来”，且 VLAN 的核心价值正是逻辑隔离二层广播域，VLAN 10 的泛洪绝不会泄漏到 VLAN 20。
+    - **“交换机减 TTL 并改写源 MAC”错误**：纯二层转发对 L3 IP 透明，不碰 TTL，也不改写源/目的 MAC；减 TTL 与重封装 MAC 是三层路由转发的标志动作。
+    - **“帧尾追加 8 字节、16 位 VID 支持 65536 个 VLAN”错误**：802.1Q 标签插在源 MAC 与 EtherType 之间，仅 **4 字节**，VID 为 **12 位**（4094 个可用 VLAN；如需突破 4094 上限才会在云网络中引入 24 位 VNI 的 VXLAN）。
+- id: networks_030
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - routing
+  - ospf
+  - bgp
+  - igp
+  - egp
+  - l3
+  difficulty: 2
+  title: 域内路由 OSPF 与域间路由 BGP 的作用域、底层承载与选路机制对比
+  prompt: 在大型互联网与跨地域数据中心骨干网设计中，**OSPF** 与 **BGP（BGP-4）** 分别扮演域内与域间路由协议的核心角色。以下关于两者对比的描述，最准确的是：
+  options:
+  - key: A
+    text: OSPF 与 BGP 均基于 UDP 520 端口周期性广播整张路由表，且都以物理跳数（Hop Count，上限 15 跳）最少作为唯一的选路判据，仅在收敛定时器上存在差异
+  - key: B
+    text: BGP 属于自治系统内部的链路状态型 IGP，要求全球每台边界路由器运行 Dijkstra 算法同步完整物理拓扑；OSPF 则仅在跨运营商 AS 之间按商业结算策略交换可达前缀
+  - key: C
+    text: OSPF 是 AS 内链路状态型 IGP（直接跑在 IP 协议号 89 上、Dijkstra 算最短开销）；BGP 是跨 AS 路径矢量型 EGP（跑在 TCP 179 上、靠 AS_PATH
+      防环并按策略选路）
+  - key: D
+    text: OSPF 运行在 TCP 179 端口负责在全球公网运营商 AS 间传递近百万条路由前缀，而 BGP 直接封装于 IP 协议号 89 上，仅用于单机房内三层交换机的邻居自动发现与最短路计算
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：**OSPF = 域内（IGP）+ 链路状态（Link-State / Dijkstra）+ 直接封装在 IP（协议号 89）+ 追求最短路径开销**；**BGP = 域间（EGP）+ 路径矢量（Path-Vector）+ 运行在 TCP 179 端口 + 策略驱动（Policy-based）+ 靠 `AS_PATH` 防环**。
+
+    深度对比两者的架构分工：
+    - **为何域间必须用 BGP 而不能全局跑 OSPF**：不同运营商/企业 AS 间彼此不暴露内部拓扑，且选路首要考虑的是**商业结算与流量工程策略**（如客户流量优先、对等互联免费、热土豆路由），而非单纯的几何最短路径；此外把全球 90 万+ 路由条目的链路状态泛洪给所有路由器在扩展性上完全不可行。
+    - **BGP 选路与防环**：BGP 通告路由时把沿途经过的自治系统号依次压入 `AS_PATH`，路由器若在收到的路由 `AS_PATH` 中看到**自己的 ASN** 就直接丢弃，天然杜绝域间路由环路；选路时按严格优先级顺序比较（如 `Local_Preference` → 最短 `AS_PATH` → `Origin` → `MED` → eBGP 优于 iBGP 等）。（现代超大规模数据中心内部也会用 eBGP 替代 OSPF 构建 Clos 网络，但协议属性与机制本身不变。）
+
+    **干扰项逐条辨析：**
+    - **“都跑在 UDP 520 且按跳数最少选路”错误**：UDP 520 + 跳数限制 15 是古老的距离矢量协议 **RIP** 的特征，与 OSPF（IP 89，按链路带宽 Cost）和 BGP（TCP 179，按策略属性）完全不符。
+    - **“BGP 是链路状态域内协议、维护全球物理拓扑”错误**：把 OSPF 的链路状态 + Dijkstra 算法安到了 BGP 头上；BGP 只交换可达前缀及路径属性，看不到其他 AS 内部拓扑。
+    - **“OSPF 跨运营商传全球路由、BGP 仅用于单机房”错误**：彻底把 IGP（OSPF）和 EGP（BGP）的定位说反了。
+- id: networks_031
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - seq
+  - ack
+  - handshake
+  - calculation
+  difficulty: 2
+  title: TCP 序列号与确认号精确算术（SYN/FIN 占号与连续数据载荷）
+  prompt: |-
+    在某次无丢包、无重传的 TCP 通信抓包中，各报文依次如下：
+    1. 客户端发 `SYN`，`Seq = 1000`（无数据）
+    2. 服务端回 `SYN+ACK`，`Seq = 5000`（无数据）
+    3. 客户端回纯 `ACK` 完成三次握手（无数据）
+    4. 客户端连续发送两个数据段：第一段携带 **100 字节**应用载荷，第二段携带 **250 字节**应用载荷
+    5. 客户端紧接着发送主动断开的 `FIN` 报文（无应用载荷）
+    6. 服务端完整收到上述所有报文后，统一回复一个纯 `ACK` 报文（此时服务端尚未发送任何业务数据，也尚未发 `FIN`）
+
+    请问第 6 步服务端回复的这个纯 `ACK` 报文中，其 `Seq` 与 `Ack` 字段的值分别是多少？
+  options:
+  - key: A
+    text: Seq = 5000, Ack = 1350
+  - key: B
+    text: Seq = 5001, Ack = 1351
+  - key: C
+    text: Seq = 5001, Ack = 1352
+  - key: D
+    text: Seq = 5002, Ack = 1352
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：TCP 序列号推进的唯一黄金法则——**每 1 字节应用载荷消耗 1 个序列号，`SYN` 和 `FIN` 标志虽然不带载荷但各额外消耗 1 个序列号，而纯 `ACK`（无数据、无 SYN/FIN）消耗 0 个序列号**；`Ack` 永远表示**期望接收对端下一个字节的序号**。
+
+    逐步推演每一个报文（10 秒手算零失误）：
+    1. **客户端 `SYN`**：`Seq = 1000`（`SYN` 消耗 1 号 → 客户端下一发送序号为 `1001`）。
+    2. **服务端 `SYN+ACK`**：`Seq = 5000, Ack = 1001`（`SYN` 消耗 1 号 → 服务端下一发送序号为 **`5001`**）。
+    3. **客户端纯 `ACK`**：`Seq = 1001, Ack = 5001`（纯 ACK 消耗 0 号 → 下一序号仍为 `1001`）。
+    4. **客户端数据段 1（100 B）**：`Seq = 1001`，覆盖字节 `[1001, 1100]` → 下一序号 `1101`。
+       **客户端数据段 2（250 B）**：`Seq = 1101`，覆盖字节 `[1101, 1350]` → 下一序号 `1351`。
+    5. **客户端 `FIN`（0 B）**：`Seq = 1351`（`FIN` 消耗 1 号 → 客户端下一期望序号变为 **`1352`**）。
+    6. **服务端纯 `ACK`**：服务端自 `SYN+ACK` 后未发过数据也未发 `FIN`，故 `Seq` 仍保持 **`5001`**；确认收齐至客户端 `FIN`，故 `Ack = 1352`！
+
+    **干扰项逐条辨析：**
+    - **“`Seq = 5000, Ack = 1350`”错误**：完全忽略了服务端 `SYN` 占 1 号以及客户端 `SYN`、`FIN` 各占 1 号（$1000 + 100 + 250 = 1350$）。
+    - **“`Seq = 5001, Ack = 1351`”错误**：算对了 `SYN` 占 1 号，但漏算了客户端 `FIN` 也要消耗 1 个序列号（`1351` 只确认到第二段载荷末尾，还没确认 `FIN`）。
+    - **“`Seq = 5002, Ack = 1352`”错误**：误以为服务端发纯 `ACK` 也要自增 1 个 `Seq`，实际上纯 `ACK` 绝不消耗序列号。
+- id: networks_032
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - timestamps
+  - paws
+  - rtt
+  - high-speed
+  difficulty: 3
+  title: 高速链路下的 32 位序号回绕、TCP Timestamps 与 PAWS 保护机制
+  prompt: 在一条跑满 **10 Gbps** 吞吐的机房间 TCP 长连接上，32 位 TCP 序列号空间（$2^{32}\text{ B} \approx 4.29\text{ GB}$）大约每 **3.4
+    秒**就会完全回绕（Wrap Around）一圈，远短于网络报文的最大生存时间 MSL（通常 60~120 秒）。若此时关闭了 Linux 的 `net.ipv4.tcp_timestamps`，最主要会丧失哪两项核心能力？
+  options:
+  - key: A
+    text: 丧失 TCP 窗口缩放（Window Scaling）扩展支持导致吞吐被锁死在 64 KiB，同时丧失以太网二层帧尾 CRC-32 差错校验能力
+  - key: B
+    text: 丧失对 TCP 报文段载荷的端到端加密防篡改能力，同时导致沿途三层路由器无法递减 IP 首部 TTL 字段以防止路由环路
+  - key: C
+    text: 丧失基于 3 次重复 ACK 触发的快速重传与快速恢复机制，今后任意单包丢失都只能干等 200 ms 以上的 RTO 超时重传
+  - key: D
+    text: 丧失 PAWS 防回绕旧包串入当前窗口损坏字节流的能力，同时失去借助 TSval/TSecr 消除重传二义性以精确测量 RTT 的能力
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：**TCP Timestamps 选项（RFC 7323，含 `TSval` 与 `TSecr`，加 2 B NOP 对齐共占 12 字节）**在高速现代网络中有两大不可替代的作用：
+    1. **PAWS（防序号回绕污染）**：算一笔账——$10\text{ Gbps} = 1.25 \times 10^9\text{ B/s}$，回绕 $2^{32}\text{ B}$ 仅需 $\frac{4.295 \times 10^9}{1.25 \times 10^9} \approx \mathbf{3.44\text{ s}}$（100 Gbps 下更是仅 **0.34 秒**！）。如果几十秒前的一个旧滞留包此刻到达，它的 32 位 `Seq` 恰好重新落入当前合法接收窗口，没有 Timestamps 协议栈根本辨别不出它是上一轮回绕的幽灵包，直接覆盖损坏业务字节流！开启 PAWS 后，接收端把单调递增的 32 位 `TSval` 视作序列号的高位扩展，直接丢弃 `TSval` 倒退的旧包。
+    2. **精确 RTT 估算（破解重传二义性）**：没有 Timestamps 时，一旦某个分段被重传，收到 ACK 后发送端分不清这是对“原包”还是对“重传包”的确认（Karn 算法被迫放弃所有重传段的 RTT 采样）；有了 Timestamps，对端在 `TSecr` 中原样回显触发确认的那个包的发送时间戳 `TSval`，发送端用 `now - TSecr` 就能每个段（包括重传段）都算出无歧义的精准 RTT！
+
+    **干扰项逐条辨析：**
+    - **“丧失 Window Scaling 与二层 CRC”错误**：Window Scaling（RFC 7323）是独立的 3 字节选项，不依赖 Timestamps 启用（仅在 SYN Cookies 触发回退时可能借用 TSval 编码选项）；二层 CRC 在以太网帧尾，与 TCP 选项无关。
+    - **“丧失加密与 TTL 防环”错误**：TCP Timestamps 是明文时间戳，不提供加密，也不负责 IP 层 TTL 防环。
+    - **“丧失快速重传”错误**：3 次重复 ACK 触发快重传仅依赖基础累计确认号 `Ack`，无需 Timestamps。
+- id: networks_033
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - iw10
+  - slow-start
+  - low-latency
+  - linux
+  - congestion-control
+  difficulty: 3
+  title: TCP 初始拥塞窗口 `IW10` 与 `tcp_slow_start_after_idle` 引发的突发报单延迟毛刺
+  prompt: 某量化策略系统通过一条长连接 TCP 通道向券商柜台发送篮子调仓指令（单批突发约 30 KB，跨越 20 余个 MSS）。运维发现：只要该连接**空闲超过几百毫秒**后突然发出一批调仓单，首几个
+    RTT 就会明显卡顿——抓包显示前 10 个分段发出后发送端被迫停下来等 ACK 才肯发剩余 11 个分段；而在连续高频发单期间却能一次性连续发完。最核心的 Linux 内核机制与针对性调优是：
+  options:
+  - key: A
+    text: 因为 TCP 初始拥塞窗口 IW10 在整个连接生命周期内永久锁定为 10 MSS 不可增长，调仓系统必须把每批调仓消息硬拆分到 14.6 KB 以内才能避免排队
+  - key: B
+    text: 因为长连接空闲超过 200 ms 后内核会自动将其降级为半双工停止等待模式，必须在客户端与服务端同时关闭 Window Scaling 选项才能恢复连续滑动发送
+  - key: C
+    text: 因为接收端内核在连接空闲时会自动将通告接收窗口 rwnd 收缩为 0 以节省内存，必须由发送端每隔 50 ms 主动发一次零窗口探测包才能维持窗口不关闭
+  - key: D
+    text: 因为 Linux 默认启用 tcp_slow_start_after_idle = 1，空闲超 1 个 RTO 后内核将 cwnd 衰减回 IW10 触发重新慢启动；对可控专线长连接可将其设为
+      0 保留热窗口
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：现代 Linux 依据 **RFC 6928** 默认采用 **`IW10`（Initial Window = 10 MSS $\approx 14.6\text{ KB}$）**，大幅减少了短 HTTP/RPC 建连首屏轮次；但同时 Linux 默认开启了 **`net.ipv4.tcp_slow_start_after_idle = 1`**——一旦持久 TCP 连接空闲时间超过 **1 个 RTO**（内网中 `RTO_MIN` 通常为 200 ms！），内核就认为此前的网络容量探测已过时，再次发包时直接把辛辛苦苦涨上去的 `cwnd` **腰斩衰减甚至重置回 `IW10`**！
+
+    对于**间隙性突发**的量化调仓篮子、RPC 连接池和 CDN 回源长连接，这个默认行为非常隐蔽且伤尾延迟：每次空闲 200+ ms 后的第一批 30 KB 突发只能先发 10 个包（~14.6 KB），生生多卡 1~2 个 RTT！在可控的机房内网、专线或高可靠固定链路场景下，关闭该选项（`sysctl -w net.ipv4.tcp_slow_start_after_idle=0`）即可保持热窗口不衰减。（同时也可按需配合心跳保活或适当设置路由 `initcwnd`。）
+
+    **干扰项逐条辨析：**
+    - **“`IW10` 绝对不可增长”错误**：`IW10` 只是刚建连（或空闲重置后）的初始值，连续发包收到 ACK 后慢启动会指数增长远超 10 MSS。
+    - **“空闲后切换半双工、关 Window Scaling”错误**：TCP 不会在空闲时变半双工，关 Window Scaling 只会把窗口锁死在 64 KiB 让问题更糟。
+    - **“空闲时对端 `rwnd` 自动清零”错误**：只要应用正常消费，空闲期间接收缓冲是空的、`rwnd` 处于最大值而非 0，卡住发送方的是本端缩小的 **`cwnd`** 而不是对端 `rwnd`。
+- id: networks_034
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - flow-control
+  - silly-window-syndrome
+  - clark
+  - nagle
+  difficulty: 2
+  title: TCP 糊涂窗口综合征（Silly Window Syndrome）与 Clark 解决方案
+  prompt: 某服务端应用每次只从 TCP 接收缓冲区里极其缓慢地 `read()` 1 字节数据；当缓冲区满后，每腾出 1 字节，如果接收端内核立刻发 ACK 通告 `rwnd = 1`，发送端又立刻发来一个仅含
+    1 字节载荷却带着 40 字节 IP+TCP 首部的报文，导致链路有效载荷占比不足 2.5%——即经典的**糊涂窗口综合征（Silly Window Syndrome, SWS）**。针对**接收端**引发的
+    SWS，RFC 813 提出的 **Clark 解决方案**核心机制是：
+  options:
+  - key: A
+    text: 接收端在缓冲区空闲不足 1 个 MSS 时直接向发送端回复 RST 强行拆除当前连接，迫使发送端重连并协商更大的内核接收缓冲区
+  - key: B
+    text: 接收端在 socket 上开启 TCP_NODELAY 选项并禁用滑动窗口通告机制，改为每读取 1 字节就回传一次满载 MSS 的镜像确认报文
+  - key: C
+    text: 接收端继续通告 rwnd = 0（抑制微小窗口更新），直到可用接收缓冲增长至至少 min(MSS, 缓冲总容量一半) 时再通告新窗口
+  - key: D
+    text: 接收端通过 Window Scaling 选项把剩余 1 字节窗口人为放大 1024 倍诱导发送端发满整段 MSS，缓冲区溢出丢弃的数据再靠后续重传补齐
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：糊涂窗口综合征（SWS）分为**接收端触发**和**发送端触发**两面，需要双端协同根治：
+    - **接收端治理 —— Clark's Solution（RFC 813）**：只要空闲接收缓冲还太小，就**忍住不报小窗口**，继续通告 `rwnd = 0`（阻止发端发 1 字节碎片包），一直等到空闲空间累积达到 **`min(MSS, 接收缓冲区总大小 / 2)`** 时，才一次性通告一个足够大的 `rwnd` 让发端发完整的大段！
+    - **发送端治理 —— Nagle 算法 / 发送端 SWS 规避**：如果发送应用本身每次只写几个字节，发送端也避免立刻吐出碎包，而是等待攒够至少 1 个 `MSS` 或达到对端历史最大通告窗口的一半（或等上一个在途小包的 ACK 回来）再发。
+
+    **干扰项逐条辨析：**
+    - **“回复 `RST` 强拆连接”错误**：流量控制是正常速率匹配，绝不能靠发 `RST` 粗暴断开业务连接。
+    - **“接收端开 `TCP_NODELAY` 并禁用滑动窗口”错误**：`TCP_NODELAY` 控制的是发送端 Nagle 算法，不仅解决不了接收端通告小 `rwnd` 的问题，反而会让发送端更快地把 1 字节碎包发出去。
+    - **“人为放大窗口欺骗发送端，溢出靠重传”错误**：透支不存在的缓冲空间只会导致大量丢包与无效重传，彻底违背流量控制原则。
+- id: networks_035
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - socket
+  - writev
+  - readv
+  - scatter-gather
+  - low-latency
+  - linux
+  difficulty: 2
+  title: '`writev()` / `readv()` 分散-聚集 I/O 规避多次系统调用与用户态拼接拷贝'
+  prompt: 在低延迟二进制协议网关中，待发送的每条报单由两块物理不连续的用户态内存组成：一块是 16 字节固定协议头 `hdr`，另一块是 256 字节订单体 `body`。若改用 Linux 的 **`writev(fd,
+    iov, 2)`** 替代连续两次 `write()` 或“先 `memcpy` 拼包再单次 `write()`”，以下关于 `writev()`/`readv()`（Scatter-Gather I/O）行为的描述最准确的是：
+  options:
+  - key: A
+    text: writev() 会把每个 iovec 数组元素强制拆装为独立的 TCP 报文段分开发送，因此与连续两次 write() 完全一样，依然容易踩中 Nagle 与 Delayed ACK 冲突
+  - key: B
+    text: 在非阻塞 TCP socket 上调用 writev() 时，内核会以事务级原子语义将所有 iovec 元素整批写入发送缓冲区，要么全部成功返回总长度，要么整批失败返回 EAGAIN
+  - key: C
+    text: writev() 在单次系统调用内顺序聚集写入多块不连续缓冲，免去用户态 memcpy 并避开拆包写坑；但流式 socket 仍可能部分写入，须按返回值推进 iovec 偏移续写
+  - key: D
+    text: writev() 属于用户态 Kernel Bypass 接口，会直接将多个不连续物理页经 DMA 推送至网卡 PHY 芯片，完全绕过 Linux 系统调用与内核 TCP 协议栈
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：`writev()`（聚集写，Gather Write）与 `readv()`（分散读，Scatter Read）是 POSIX/Linux 高性能网络库（如 Nginx、Redis、Netty、C++ 交易网关）的标配系统调用：
+    - **一次系统调用 + 零用户态拼包拷贝**：将 `hdr` 和 `body` 的指针与长度装入 `struct iovec iov[2]`，内核在单次 `writev()` 内按序拷入同一个 `sk_buff` / 发送队列，既省掉用户态临时拼包的 `memcpy`，又把原本两次独立 `write()` 合并为单次交付，从源头杜绝“先写 16 B 头再写 256 B 体”踩中 Nagle + Delayed ACK 的 40 ms 延迟坑！
+    - **必须处理 Short Write**：在非阻塞 TCP socket 发送缓冲接近满（或被信号中断）时，`writev()` 返回的已写总字节数 `n` 完全可能小于 `sum(iov_len)`，甚至恰好停在某块 `iov` 的中间！工程代码必须写一个循环，按 `n` 依次扣减已完成的 `iov` 项、调整残余项的 `iov_base` 与 `iov_len` 继续写（直到写完或遇到 `EAGAIN` 注册 `EPOLLOUT`）。
+
+    **干扰项逐条辨析：**
+    - **“强制封装成多个独立 TCP 段”错误**：相反，`writev()` 正是为了让内核在一个系统调用里把多块数据连续聚集写入发送队列、合并封装发出。
+    - **“绝不会出现部分写入（Short Write）”错误**：这是写高性能网络引擎最常见的线上 Bug 之一——非阻塞 socket 缓冲剩余空间不足时，`writev()` 必然返回部分写入字节数。
+    - **“绕过内核直写网卡 PHY、不需要系统调用”错误**：`writev()` 本身就是标准内核系统调用，仍经由内核 TCP/IP 协议栈与 `sk_buff`；绕过内核的是 DPDK / OpenOnload 等 Kernel Bypass 技术。
+- id: networks_036
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - socket
+  - sigpipe
+  - msg_nosignal
+  - epipe
+  - linux
+  difficulty: 2
+  title: '`MSG_NOSIGNAL` 精准防止对已断连 Socket 写入触发 `SIGPIPE` 崩溃'
+  prompt: 某多线程 C++ 策略执行引擎集成了一个第三方行情/报单 SDK。上线后某天对端网关重启发回 `RST`，引擎在对已断连 TCP socket 执行二次写入时，整个交易进程竟然**毫无日志、瞬间静默退出**（退出码对应信号
+    13 `SIGPIPE`）。为了在 Linux 平台优雅防御此类崩溃且不污染同进程内其他子进程/第三方库的全局信号处置，最推荐的工程写法是：
+  options:
+  - key: A
+    text: 每次调用 send() 前先通过原始套接字向对端发一次 ICMP Echo Request 探测主机存活，确认收到回复后再向 TCP socket 写入数据
+  - key: B
+    text: 为交易连接 socket 开启 SO_REUSEADDR 与 TCP_NODELAY 选项，内核就会在写端收到对端 RST 后自动屏蔽 SIGPIPE 并安静返回写入 0 字节
+  - key: C
+    text: 将所有发单代码中的 send() 统一替换为 POSIX 标准 write() 系统调用，因为 Linux 内核仅对 send() 投递 SIGPIPE，对 write() 则直接返回 EPIPE
+  - key: D
+    text: 调用 send()/sendmsg() 时传入 MSG_NOSIGNAL 标志在单次调用粒度抑制 SIGPIPE，同时捕获返回值 -1 且 errno == EPIPE 执行清理重连
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：在 POSIX/Linux 中，向一个对端已关闭且已收到 `RST` 的 TCP socket（或读端已关闭的管道）继续写入时，内核会向写线程投递 **`SIGPIPE`（信号 13）**——而 `SIGPIPE` 的默认动作是**直接终止整个进程**！
+
+    对比几种防御方式的工程优劣：
+    - **最优（尤其是基础库/SDK 与多线程程序）**：在 Linux 上使用 **`send(..., MSG_NOSIGNAL)`** 或 `sendmsg(..., MSG_NOSIGNAL)`。它精确作用于单次系统调用，既彻底阻止内核向线程发 `SIGPIPE`，又仍旧原样返回 `-1` 并设置 `errno = EPIPE`，调用方按正常错误路径关闭并重连即可；**完全不会修改进程全局的信号表**（注：macOS/BSD 上对应的 socket 选项是 `SO_NOSIGPIPE`）。
+    - **进程主程序常用兜底**：进程启动时执行 `signal(SIGPIPE, SIG_IGN)`（或 `sigaction`）全局忽略 `SIGPIPE`；但在编写通用 C++ 库或需要 `fork()+exec()` 子进程（如管道下游依赖 `SIGPIPE` 退出）时，篡改全局信号处置会产生隐蔽副作用，因此库代码应当坚持用 `MSG_NOSIGNAL`！
+
+    **干扰项逐条辨析：**
+    - **“每次 `send()` 前先 `ping`”错误**：既带来巨大延迟，也存在 TOCTOU 竞态窗口（刚 ping 完进程就崩了），且 `ping` 通不代表 TCP 连接未断。
+    - **“开启 `SO_REUSEADDR` 自动屏蔽 `SIGPIPE`”错误**：`SO_REUSEADDR` 用于监听端口绑定复用（如跳过旧 `TIME_WAIT` 占位），与写端 `SIGPIPE` 毫无关系。
+    - **“换成 `write()` 绝不会触发 `SIGPIPE`”错误**：`write()` 写入已断连 socket **同样会触发 `SIGPIPE`**，而且 `write()` 还没有 flags 参数可以传 `MSG_NOSIGNAL`！
+- id: networks_037
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - nic
+  - ring-buffer
+  - ethtool
+  - interrupt-coalescing
+  - low-latency
+  - linux
+  difficulty: 3
+  title: 网卡 Ring Buffer（`ethtool -g/-S`）与中断合并（`rx-usecs`）的吞吐-尾延迟权衡
+  prompt: 某高频行情接入服务器在开盘微突发时段出现偶发丢包，工程师排查发现：`netstat -su` 中 `UdpRcvbufErrors` 为 0，但 **`ethtool -S eth0`** 中的
+    **`rx_missed_errors` / `rx_no_buffer_count`** 持续上涨；同时为优化平时 P99 延迟，团队也在评估网卡中断合并参数 **`ethtool -C eth0 rx-usecs`**
+    的调优。以下诊断与调优结论最准确的是：
+  options:
+  - key: A
+    text: rx_missed_errors 上涨表明 TCP 全连接队列溢出，调大 net.core.somaxconn 即可根治；同时将 rx-usecs 调大到 500 微秒可把单包 P99 延迟压到
+      1 微秒以内
+  - key: B
+    text: rx_missed_errors 表明网卡 RX Ring Buffer 在包进入 SO_RCVBUF 前已溢出，可用 ethtool -G 扩容并配合绑核缓解；rx-usecs 调大降中断提吞吐但增加尾延迟，低延迟场景常关闭自适应合并并设
+      0
+  - key: C
+    text: 将网卡 RX Ring Buffer 调至硬件上限（如 65536）并把 rx-usecs 设为 0，可把硬件中断开销压低至接近 0%，同时显著降低多核场景下的缓存污染与队列排队抖动
+  - key: D
+    text: 中断合并参数 rx-usecs 仅用于控制网卡发包队列（TX）的批量提交节奏，不影响收包路径延迟；而 ethtool -g/-G 则用于查看与调整 UDP socket 的 SO_RCVBUF
+      上限
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：数据帧抵达物理网卡后，**第一站是 NIC 驱动的 RX Ring Buffer（DMA 环形缓冲区）**，经硬中断 + NAPI SoftIRQ 抽干成 `sk_buff` 后才进入协议栈与 Socket 的 `SO_RCVBUF`。因此：
+    1. **`ethtool -S` 的 `rx_missed_errors` / `rx_no_buffer_count` 上涨**（而 `UdpRcvbufErrors == 0`）：铁证丢包发生在**网卡硬件/驱动 RX Ring 层**，包甚至没来得及进内核 UDP 接收队列！排查与调优组合拳包括：`ethtool -g eth0` 检查当前与最大 Ring 深度并用 `ethtool -G eth0 rx <N>` 适度扩容、检查对应 RX 队列 IRQ 绑核是否被其他重计算任务抢占、以及排查 `net.core.netdev_budget` / `netdev_budget_usecs`（SoftIRQ 单次轮询预算）。
+    2. **中断合并（Interrupt Coalescing, `ethtool -C eth0 adaptive-rx off rx-usecs 0`）的经典权衡**：
+       - 调大 `rx-usecs`（如 50~200 µs）：网卡收到首包后先憋一会儿攒多帧再触发一次硬中断 → **大幅降低 CPU 中断开销、提升大流吞吐**，代价是直接把低频/微突发报单和行情的 **P99 延迟硬生生抬高几十到上百微秒**！
+       - 低延迟交易与行情机：通常关闭自适应合并（`adaptive-rx off`）并将 `rx-usecs 0`（或极小值），**主动拿更高 CPU/IRQ 消耗换取最紧的尾延迟**。
+
+    **干扰项逐条辨析：**
+    - **“归因 `somaxconn` 且调大 `rx-usecs` 到 500 µs 降延迟”错误**：`rx_missed_errors` 是网卡 L2 DMA Ring 溢出而非 TCP Accept 队列；把 `rx-usecs` 设 500 µs 会让收包白白多等高达 500 µs 延迟！
+    - **“`rx-usecs 0` 让 CPU 中断占用降为 0% 且 Ring 越大越好”错误**：`rx-usecs 0` 意味着来包即中断，CPU 中断开销反而**上升**；且过大的 Ring 会撑大 L2/L3 Cache 工作集并可能引起缓存污染与排队抖动（Bufferbloat）。
+    - **“`rx-usecs` 仅影响发包、`ethtool -g` 改 `SO_RCVBUF`”错误**：`rx-usecs` 顾名思义控制收包（RX）中断合并（发包是 `tx-usecs`）；`ethtool -g/-G` 查改的是网卡驱动 Ring Buffer，不是 socket `SO_RCVBUF`。
+- id: networks_038
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - so_timestamping
+  - ptp
+  - tick-to-trade
+  - low-latency
+  - nic
+  - linux
+  difficulty: 3
+  title: Linux `SO_TIMESTAMPING` 硬件网卡时间戳与 Tick-to-Trade 精准测量
+  prompt: 在微秒级量化自营系统中，团队希望将端到端 **Tick-to-Trade（收到交易所行情包到发出报单离开本机网卡）** 延迟拆解为“网卡+内核接收延迟”、“策略计算延迟”与“内核+网卡发送延迟”。若直接用应用程序在
+    `recv()` 返回后与 `send()` 调用前各打一次 `clock_gettime()`，会漏掉整个内核协议栈与中断排队耗时。采用 Linux **`SO_TIMESTAMPING`** 硬件时间戳方案时，以下原理描述最准确的是：
+  options:
+  - key: A
+    text: SO_TIMESTAMPING 通过直接解析远程交易所写入 TCP Timestamps 选项的 TSval 字段来推算本机纳秒级网卡进出耗时，完全不依赖支持硬件时钟的网卡
+  - key: B
+    text: 在 socket 上启用 SOF_TIMESTAMPING_SOFTWARE 后，内核会借助驱动直接触发网卡物理层 PHY 芯片执行收发包纳秒打标，无需网卡 PHC 硬件时钟或 PTP 时钟同步
+  - key: C
+    text: 依托支持 PTP/PHC 的网卡开启 RAW_HARDWARE，收包硬件时间戳随 recvmsg() 的 SCM_TIMESTAMPING 控制消息返回，发包硬件时间戳则经 recvmsg(...,
+      MSG_ERRQUEUE) 异步取出
+  - key: D
+    text: 开启 SO_TIMESTAMPING 硬件发包打标后，send() 系统调用会强制阻塞至物理网卡发完最后一个比特，并直接将 64 位纳秒硬件时间戳作为 send() 返回值交付给业务线程
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：准确刻画 Tick-to-Trade 必须拿到**网卡物理口（Wire-level）**的硬件时间戳，Linux 提供的标准接口正是 **`SO_TIMESTAMPING`**（配合 `ptp4l`/`phc2sys` 将网卡 PHC 与系统时钟同步）：
+    - **三级时间戳层级**：
+      1. **用户态 `clock_gettime()`**：晚于驱动、中断、SoftIRQ、协议栈与进程调度唤醒；
+      2. **软件时间戳 `SOF_TIMESTAMPING_SOFTWARE`**（或 `SO_TIMESTAMPNS`）：内核刚构造完 `sk_buff` 或提交给网卡驱动时打标，仍缺失硬件 DMA / 中断合并 / 网卡排队耗时；
+      3. **硬件时间戳 `SOF_TIMESTAMPING_RAW_HARDWARE` + `RX/TX_HARDWARE`**：由支持 IEEE 1588 PTP 的网卡 MAC/PHY 硬件（PHC 时钟）在帧进入/离开网口瞬间直接记录纳秒级时间！
+    - **提取路径（高阶 Linux 编程考点）**：
+      - **RX 硬件时间戳**：随 `recvmsg()` 的辅助控制数据 `cmsg`（`SCM_TIMESTAMPING`，返回 3 个 `struct timespec`，其中索引 `[2]` 为 raw hardware timestamp）一并交付；
+      - **TX 硬件时间戳**：因为 `send()` 把数据拷进内核就先返回了，真正物理发包完成在几微秒之后，内核只能把发包完成的硬件时间戳异步放进该 socket 的 **`MSG_ERRQUEUE`**，应用监听 `POLLERR` 后调用 `recvmsg(fd, &msg, MSG_ERRQUEUE)` 取出！
+
+    **干扰项逐条辨析：**
+    - **“读取对端 TCP Timestamps 的 `TSval` 算本机进出耗时”错误**：TCP Timestamps 精度通常仅毫秒级、无跨机时钟同步且 UDP 行情根本没有 TCP 头。
+    - **“`SOF_TIMESTAMPING_SOFTWARE` 在 PHY 芯片打标”错误**：`SOFTWARE` 是内核软件时钟在协议栈/驱动层打标，物理层硬件打标必须依靠 `RAW_HARDWARE` 及网卡 PHC。
+    - **“`send()` 阻塞并直接把时间戳当返回值”错误**：`send()` 返回值永远是写入的**字节数**（或 `-1`），TX 硬件时间戳通过 `MSG_ERRQUEUE` 异步回收，绝不会改变 `send()` 返回值语义。
+- id: networks_039
+  type: single_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - http2
+  - hpack
+  - flow-control
+  - hol-blocking
+  - qpack
+  difficulty: 3
+  title: HTTP/2 HPACK 有状态压缩、双层流控与 TCP 队头阻塞根因
+  prompt: 在深入分析 HTTP/2（RFC 9113）的高并发连接性能时，工程师重点考察了 **HPACK 头部压缩**、**流控机制（`WINDOW_UPDATE`）**以及底层传输层的队头阻塞（HOL
+    Blocking）行为。以下关于 HTTP/2 的技术细节描述**完全正确**的是：
+  options:
+  - key: A
+    text: HTTP/2 的 WINDOW_UPDATE 流控统一约束 HEADERS、SETTINGS、PING 与 DATA 等全部帧类型，因此一旦某条大下载 Stream 耗尽窗口，整条连接上的控制帧也会随之阻塞
+  - key: B
+    text: HTTP/2 的 HPACK 采用完全无状态的逐帧 GZIP 压缩算法以免疫侧信道攻击，因此能够不作任何改动直接复用在允许乱序交付的 HTTP/3（QUIC）多路复用流上
+  - key: C
+    text: 启用 HTTP/2 多路复用后，当某条流出现单个 TCP 分段丢失时，内核协议栈会解析帧头的 Stream ID 并跳过该空洞，先将其他流的 DATA 帧交付上层以规避传输层队头阻塞
+  - key: D
+    text: HTTP/2 用“静态表 + 动态表 + 霍夫曼”的 HPACK 压缩头部，并设 Stream/Connection 双层流控（仅限 DATA 帧）；但因动态表强有序且共享单条 TCP 流，单包丢包仍会拖慢全部
+      Stream
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：把 HTTP/2 的三根顶梁柱和两处局限一口气理清：
+    1. **HPACK 头部压缩**：放弃易受 CRIME/BREACH 压缩侧信道攻击的 GZIP，改用**静态表（61 项高频头）+ 单连接共享的 FIFO 动态表 + 静态霍夫曼编码**。因为动态表的索引插入与淘汰依赖收发双方**严格按顺序同步状态**，HPACK 天然绑定在有序字节流上——到了允许各流乱序交付的 HTTP/3（QUIC）中，必须升级为带专用单向控制流的 **QPACK**！
+    2. **双层流控（Stream + Connection）**：HTTP/2 在 TCP 滑动窗口之上又做了两层应用流控（通过 `WINDOW_UPDATE` 增发信用额度），防止某个下载大文件的贪婪 Stream 耗尽整个连接缓冲饿死高优先级 API Stream。关键规范：**流控只约束 `DATA` 帧**，不约束 `HEADERS`/`RST_STREAM`/`SETTINGS`/`PING` 等控制帧，保证控制面永不死锁。
+    3. **传输层队头阻塞仍在**：TCP 看不到 `Stream ID`，丢一个 TCP 包导致内核缓冲暂扣后续所有字节，整条 HTTP/2 连接上全部 Stream 集体陪等。
+
+    **干扰项逐条辨析：**
+    - **“流控作用于所有帧类型”错误**：RFC 9113 明确规定只有 `DATA` 帧受流控约束，若连控制帧也受流控，双方都耗尽窗口时连 `WINDOW_UPDATE` 都发不出去就会死锁。
+    - **“HPACK 是无状态 GZIP，HTTP/3 原样复用”错误**：HTTP/2 专门禁止用 GZIP 压头部（防 CRIME 攻击），HPACK 是强有序有状态动态表，HTTP/3 必须改用 **QPACK**。
+    - **“TCP 协议栈自动跳过丢包先交付其他 Stream”错误**：TCP 严格按字节序号有序交付，对上层 HTTP/2 Stream 一无所知，无法跳过空洞交付后续流。
+- id: networks_040
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - ipv4
+  - ipv6
+  - checksum
+  - udp
+  - header
+  - l3
+  difficulty: 2
+  title: IPv4 与 IPv6 首部结构、首部校验和移除及传输层伪首部校验对比
+  prompt: 对比 IPv4 与 IPv6 协议首部设计演进（尤其是首部校验和的取舍及其对上层 UDP/TCP 的连带影响），以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: IPv4 首部包含 16 位 Header Checksum 字段，数据包每经过一台三层路由器递减 TTL 时都必须重新计算（或增量更新）该校验和；IPv6 为了减轻核心路由器逐跳转发开销，彻底移除了网络层首部校验和字段
+  - key: B
+    text: 因为 IPv6 移除了网络层首部校验和，所以 IPv6 同样强制关闭了上层 TCP 与 UDP 的校验和以追求极致转发性能
+  - key: C
+    text: IPv4 基本首部为 20~60 字节可变长（靠 IHL 字段指示），而 IPv6 基本首部固定为 40 字节、将不常用的可选功能后置为扩展首部链表（Next Header），显著简化了路由器硬件流水线解析
+  - key: D
+    text: 在 IPv4 中，UDP 首部的 Checksum 字段允许填 0 表示禁用校验；但在 IPv6 中（因已失去 L3 首部校验和保护），RFC 8200 强制要求 UDP 必须计算并携带覆盖 IPv6
+      伪首部（含源/目的 IPv6 地址）的校验和（除特定隧道例外外不可填 0）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心结论**：关于 IPv6 移除 L3 首部校验和避免每跳重算、固定 40 B 基本首部 + 扩展首部链以及 IPv6 下强制开启 UDP 伪首部校验和的三项陈述全部正确；声称 IPv6 也关闭 TCP/UDP 校验和的说法完全错误。
+
+    **逐条拆解：**
+    - **“IPv4 逐跳减 TTL 需更新首部校验和，IPv6 直接移除 L3 首部校验和”正确**：每跳路由器都要把 TTL（IPv6 中称 Hop Limit）减 1，若保留 L3 校验和意味着每一跳都得做校验和验证与重算；鉴于底层以太网已有 L2 CRC-32、上层 TCP/UDP 已有涵盖 IP 地址的端到端伪首部校验和，IPv6 干脆删掉冗余的 L3 校验和以加速硬件转发。
+    - **“IPv6 同时强制关闭 TCP 与 UDP 校验和”错误**：**恰恰相反！** 正因为 IPv6 删掉了 L3 首部校验和，保护源/目的 IP 地址不被比特翻转篡改的最后一道端到端防线完全落在了**传输层（TCP/UDP）伪首部校验和**身上，绝不可能关闭！
+    - **“IPv4 可变长 20~60 B vs IPv6 固定 40 B + 扩展首部链表”正确**：IPv6 把分片、路由、安全等低频特性移入按需串联的 Extension Headers，路由器常规转发路径只需固定偏移读取 40 B 基本头，硬件 ASIC 转发效率大幅提升。
+    - **“IPv4 允许 UDP 校验和为 0，IPv6 强制 UDP 计算含伪首部的校验和”正确**：这是 CS144 与 Top-Down 的经典深水考点！IPv4 中 UDP 校验和为 0 代表发送端未计算；而在 IPv6 中若收到校验和为 0 的普通 UDP 数据报，接收端按规范必须直接丢弃（仅 RFC 6935/6936 为 VXLAN 等内层自带强校验的特定隧道开了显式豁免条件）。
+- id: networks_041
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_l2_l3_nat
+  tags:
+  - icmp
+  - destination-unreachable
+  - fragmentation-needed
+  - l3
+  - troubleshooting
+  difficulty: 2
+  title: ICMP Type 3（Destination Unreachable）细分码、嵌入回溯匹配与防环规则
+  prompt: 关于 IPv4 网络中的 **ICMP Type 3（Destination Unreachable）** 差错报文结构、典型 Code 语义及 RFC 协议约束，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: ICMP Type 3 包含多种细分错误码：如 Code 0 表示目的网络不可达（Net Unreachable）、Code 1 表示目的主机不可达（Host Unreachable）、Code
+      3 表示端口不可达（Port Unreachable，常由无监听进程的 UDP 端口触发）、Code 4 表示需要分片但设置了 DF=1（Fragmentation Needed，且按 RFC 1191
+      携带下一跳 MTU）
+  - key: B
+    text: 为了让源主机内核精准定位是本机哪一条 socket 触发了差错，ICMP 差错报文的数据区会原样嵌入引发该错误的原始 IP 首部以及紧随其后的至少前 8 字节载荷（恰好包含 TCP/UDP 的源端口与目的端口）
+  - key: C
+    text: ICMP 属于传输层协议，固定封装在 UDP 7 号端口之上；当路由器转发一条 ICMP 差错报文再次出错时，必须立刻再回发一条新的 ICMP 差错报文逐级嵌套通知上游
+  - key: D
+    text: 为避免网络风暴与无限循环，RFC 1122 / 1812 规定路由器与主机绝不得针对“另一条 ICMP 差错报文”、二层/三层广播或组播地址数据包、以及非首片 IP 分片发送 ICMP 差错通知
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心结论**：关于 ICMP Type 3 典型细分码、嵌入原始 IP 头 + 前 8 字节 L4 头的定位机制以及防广播/嵌套风暴的禁止规则三项全部正确；将 ICMP 误认为 UDP 7 端口且允许对差错报文嵌套报错的说法错误。
+
+    **逐条拆解：**
+    - **“ICMP Type 3 的 Code 0/1/3/4 语义”正确**：排障看 `tcpdump icmp` 时一眼就能区分根因——Code 0/1 是路由表缺项或末跳 ARP 解析失败，Code 3 是对端主机收到了但 UDP 端口没人监听（也是 Linux 默认 UDP `traceroute` 判定抵达终点的信号），Code 4 是 PMTUD 缩窗的核心信令。
+    - **“嵌入原始 IP 首部 + 至少前 8 字节载荷用于精确匹配 socket”正确**：TCP 与 UDP 首部的最前 4 字节正好是 `Src Port (2B) + Dst Port (2B)`（TCP 随后 4 字节是 `Seq`，UDP 随后 4 字节是 `Length + Checksum`），因此带回原 IP 头 + 前 8 字节就凑齐了完整四元组，内核得以准确唤醒对应已连接的 UDP socket 报 `ECONNREFUSED` 或更新对应 TCP 连接的 PMTU 缓存！
+    - **“ICMP 跑在 UDP 7 端口、差错报文出错再发差错报文”错误**：ICMP 直接封装在 **IP 协议号 1** 之上（属于网络层辅助协议，UDP 7 是古老的 Echo 服务端口）；且对 ICMP 差错报文再次发送 ICMP 差错会瞬间引发网络环路雪崩，协议明令禁止！
+    - **“禁止对 ICMP 差错、广播/组播、非首片分片发送 ICMP 差错”正确**：除防环外，禁止响应广播/组播可防 Smurf 放大攻击，禁止对非首片分片报错则是因为非首片不包含 L4 端口号信息、发回也无法匹配 socket。
+- id: networks_042
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_tcp_state_ctrl
+  tags:
+  - tcp
+  - tfo
+  - fast-open
+  - handshake
+  - idempotency
+  - latency
+  difficulty: 3
+  title: TCP Fast Open（TFO, RFC 7413）工作流程、幂等性红线与工程局限
+  prompt: 为了省去广域网短连接建连时的 1 个 RTT 等待，RFC 7413 提出了 **TCP Fast Open（TFO）**。以下关于 TFO 工作机制、安全约束与部署现实的说法，哪些是**正确**的？
+  options:
+  - key: A
+    text: 首次连接时，客户端在 SYN 中携带空的 TFO 选项请求 Cookie，服务端用私钥加密客户端 IP 生成 TFO Cookie 随 SYN+ACK 返回，该首连仍需完整的 1 RTT 握手后才能发送应用数据
+  - key: B
+    text: 后续重连时，客户端可在 SYN 报文中直接同时携带缓存的 TFO Cookie 与首批应用请求数据；服务端验签通过后即可不等第三次 ACK、立刻将请求交付上层应用处理并在 SYN+ACK 后紧跟发回响应，从而节省
+      1 个 RTT
+  - key: C
+    text: 由于夹带在 SYN 中的 TFO 数据在完成三次握手前可能因网络重复或伪造被重放执行多次，RFC 7413 明确规定只允许对具备幂等性（如 HTTP GET、TLS ClientHello）的请求开启
+      TFO，严禁携带非幂等的下单/扣款操作
+  - key: D
+    text: 启用 TFO 后，客户端与服务端便省去了三次握手中的第三次 ACK 交互，且主流公网中间防火墙与 NAT 设备均会透明放行携带应用数据载荷的 SYN 报文
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心结论**：关于 TFO 首连拿 Cookie、后续连接在 `SYN` 中夹带数据省 1 RTT 以及仅限幂等请求防重放的三项陈述全部正确；认为 TFO 取消了第三次 ACK 且中间网络设备 100% 放行带载荷 `SYN` 的说法错误。
+
+    **逐条拆解：**
+    - **“首连请求并获取 TFO Cookie、仍需正常 1 RTT 握手”正确**：TFO Cookie 旨在防止伪造源 IP 的攻击者直接拿带数据的 `SYN` 打穿应用层资源放大攻击，因此首次建立联系必须先走完一轮验证，确认客户端确实能收到发往该 IP 的 `SYN+ACK` 才能拿到加密 Cookie。
+    - **“后续连接 `SYN` 携带 Cookie + 请求载荷节省 1 RTT”正确**：客户端用 `sendto(..., MSG_FASTOPEN, ...)`（或 Linux `TCP_FASTOPEN_CONNECT`）在 `SYN` 包里一并递交数据和 Cookie，服务端校验通过后直接把数据交应用并回 `SYN+ACK` + 响应数据，将传统“1 RTT 握手 + 1 RTT 请求响应”压成总计 1 RTT。
+    - **“存在重放风险，仅可用于幂等操作”正确**：与 TLS 1.3 0-RTT Early Data 如出一辙，未经完整握手确认的 `SYN` 载荷可能在网络中被路由器复制或重放，因此绝不可承载非幂等的 `POST /orders` 下单或资金划转请求。
+    - **“彻底省去第三次 ACK 且全部中间盒 100% 透明放行”错误**：第一，TFO **依然要走完三次握手**（客户端仍须回第三次 ACK 确认 `SYN+ACK` 才能正常进入后续交互，只是把应用数据传输提前与握手重叠了）；第二，现实互联网中大量老旧防火墙、DPI 盒子和运营商网关会把“带数据的 `SYN` 包”当作畸形攻击包直接丢弃，这也是 TFO 在公网普及受阻、业界转向基于 UDP 的 QUIC（HTTP/3）的重要原因！
+- id: networks_043
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_socket_lowlat
+  tags:
+  - socket
+  - listen
+  - accept4
+  - non-blocking
+  - cloexec
+  - linux
+  difficulty: 2
+  title: '`listen(fd, backlog)` 监听行为与 Linux `accept4(SOCK_NONBLOCK | SOCK_CLOEXEC)` 原子性'
+  prompt: 在 Linux 高并发多线程 C++ 网络服务端（如 `epoll` ET 网关）的建连路径中，关于 `listen()` 与 **`accept4(listen_fd, addr, addrlen,
+    SOCK_NONBLOCK | SOCK_CLOEXEC)`**，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: listen(fd, backlog) 是非阻塞调用，只负责把主动 socket 转为被动监听状态并设置全连接队列上限（受限于 min(backlog, net.core.somaxconn)）；客户端
+      TCP 三次握手完全由内核在后台完成，并将就绪连接放入全连接队列等待应用 accept() 取走
+  - key: B
+    text: 在 Linux 上，通过普通 accept() 返回的新已连接 socket 不会自动继承监听 socket 上的 O_NONBLOCK 标志；使用 accept4(..., SOCK_NONBLOCK
+      | SOCK_CLOEXEC) 可以在单次系统调用中原子完成两项标志设置，免去额外的 fcntl() 系统调用
+  - key: C
+    text: 在多线程服务端中，调用普通 accept() 后紧跟 fcntl(cfd, F_SETFD, FD_CLOEXEC) 在并发安全上等效于 accept4(..., SOCK_CLOEXEC)，因为内核对同进程
+      fd 表操作加锁可消除跨 exec 泄漏竞态
+  - key: D
+    text: 当 epoll 以边缘触发（EPOLLET）监听 listen_fd 时，可读事件触发后应在 while 循环中持续调用带 SOCK_NONBLOCK 的 accept4() 直至返回 EAGAIN/EWOULDBLOCK，避免瞬间并发抵达多个连接时遗漏残留在全连接队列中的连接
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心结论**：关于 `listen()` 的非阻塞队列职责、Linux `accept()` 不继承 `O_NONBLOCK` 故用 `accept4()` 原子设标志、以及 `epoll` ET 模式下必须循环 `accept4()` 至 `EAGAIN` 的三项陈述全部正确；认为 `accept() + fcntl(FD_CLOEXEC)` 无竞态窗口的说法错误。
+
+    **逐条拆解：**
+    - **“`listen()` 非阻塞设状态与队列，三次握手由内核后台完成”正确**：即使业务线程暂时忙于其他任务还没调 `accept()`，只要全连接队列未满，客户端依然可以瞬间完成 TCP 三次握手进入 `ESTABLISHED` 并开始发送首包数据到内核缓冲。
+    - **“Linux `accept()` 不继承 `O_NONBLOCK`，`accept4()` 单次系统调用原子设标志”正确**：这是 Linux 与 BSD/macOS 之间著名的 POSIX 差异！在 Linux `man 2 accept` 中明确说明：新 socket **不继承** `listen_fd` 的 `O_NONBLOCK` 状态，若用老式 `accept()`，每来一条新连接都得额外补 2 次 `fcntl()`；`accept4()` 一步到位省下系统调用。
+    - **“`accept()` 后立刻 `fcntl(FD_CLOEXEC)` 无竞态窗口”错误**：**经典多线程并发坑！** 如果线程 A 刚执行完 `accept()` 拿到 `cfd`、还没来得及执行 `fcntl(cfd, F_SETFD, FD_CLOEXEC)`，线程 B 恰好在同一微秒执行了 `fork() + exec()` 拉起外部脚本/监控进程，那么未带 `CLOEXEC` 标记的 `cfd` 就会意外继承泄露进子进程（进而导致前题讨论的“引用计数不为 0、永远发不出 FIN”惨案）！唯有 **`accept4(..., SOCK_CLOEXEC)`** 在内核分配 fd 的同一原子步打上标记才能根除竞态。
+    - **“`epoll` ET 监听 `listen_fd` 必须循环 `accept4()` 到 `EAGAIN`”正确**：同一毫秒内可能同时完成 5 次握手，但 ET 模式只触发 1 次可读通知；如果回调里只 `accept` 1 次，其余 4 条连接就会饿死在全连接队列里直到下一波新连接到来！
+- id: networks_044
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - tls
+  - session-resumption
+  - session-ticket
+  - psk
+  - forward-secrecy
+  - security
+  difficulty: 3
+  title: TLS 会话恢复（Session Tickets / PSK）与前向安全（Forward Secrecy）密钥轮换
+  prompt: 在深入设计大规模 HTTPS 接入网关的 **TLS 会话恢复（Session Resumption）** 与密码学安全策略时，关于静态 RSA 移除、Session Ticket / PSK
+    机制与**前向安全（Forward Secrecy, FS）**的交互，以下哪些判断是**正确**的？
+  options:
+  - key: A
+    text: TLS 1.3 彻底移除了传统静态 RSA 密钥交换，因为静态 RSA 模式下客户端直接用服务器长期 RSA 公钥加密 Pre-Master Secret，一旦服务器私钥在未来任意时刻泄漏，攻击者就能离线解密此前截获保存的全部历史密文流量（不具备前向安全）
+  - key: B
+    text: 相比依赖服务端内存共享状态的 TLS 1.2 Session ID，无状态 Session Ticket（RFC 5077）由服务端用加密密钥（STEK）加密会话状态交由客户端保存，极大方便了多台负载均衡接入机水平扩展；但若接入机长期不轮换
+      STEK 且该密钥泄漏，就会破坏经由该 Ticket 恢复的所有历史会话的前向安全
+  - key: C
+    text: 在 TLS 1.3 中采用纯 PSK 模式（psk_ke，不叠加额外 DHE 交换）进行会话恢复时，每次恢复都会由两端新随机数重新派生会话密钥，因此即便长期沿用同一 Ticket 加密密钥且发生泄漏，仍可保持历史会话的前向安全
+  - key: D
+    text: TLS 1.3 推荐使用 psk_dhe_ke 模式（在 PSK 会话恢复时顺带叠加一次临时 ECDHE 密钥交换）并配合小时/天级高频自动轮换 Session Ticket 加密密钥（STEK），以兼顾低延迟恢复与严格的前向安全
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心结论**：关于 TLS 1.3 移除无前向安全的静态 RSA、Session Ticket 水平扩展优势与 STEK 长期不轮换破坏 FS 的隐患、以及 TLS 1.3 推荐 `psk_dhe_ke` + 高频轮换 STEK 的三项陈述全部正确；认为纯 `psk_ke` 不轮换密钥仍天然保证完美前向安全的说法错误。
+
+    **逐条拆解：**
+    - **“TLS 1.3 移除静态 RSA 密钥交换以强制前向安全”正确**：在“先窃录、后解密（Harvest Now, Decrypt Later）”威胁模型下，静态 RSA 一旦私钥失守就是全盘覆灭；TLS 1.3 仅允许基于临时密钥协商的 **(EC)DHE**（服务器 RSA/ECDSA 长期私钥只用来对握手参数做**身份签名**，绝不直接加密会话主密钥），保证过去会话密钥用完即焚。
+    - **“Session Ticket 便于无状态水平扩展，但 STEK 不轮换会毁掉前向安全”正确**：很多运维配 Nginx 时随手用 `openssl rand 80 > ticket.key` 生成一份永久不变的 `ssl_session_ticket_key` 挂在集群上跑几年——这相当于亲手把前向安全开了一个巨大后门：只要 `ticket.key` 泄漏，拿到抓包里客户端交回的 Ticket 就能解出主密钥并还原会话明文！
+    - **“纯 `psk_ke` 多年不轮换密钥仍天然保证完美前向安全”错误**：纯 `psk_ke` 完全依赖从旧票据/PSK 派生的密钥，没有新的临时 Diffie-Hellman 熵注入，一旦静态票据密钥泄漏就会直接丧失前向安全。
+    - **“TLS 1.3 推荐 `psk_dhe_ke` + 高频自动轮换 STEK”正确**：`psk_dhe_ke` 在 1-RTT 恢复握手的同时免费搭车做一次新的 ECDHE 临时密钥交换，使新会话获得独立前向安全；再叠加每隔几小时自动在内存中滚动更新 STEK（不落盘持久化），就能把安全与性能同时拉满。
+- id: networks_045
+  type: multi_choice
+  module: networks
+  tracks:
+  - systems
+  chapter: net_http_ws_tls
+  tags:
+  - cors
+  - options
+  - samesite
+  - cookie
+  - csrf
+  - http
+  difficulty: 2
+  title: 浏览器跨域边界：CORS 预检（`OPTIONS`）机制与 `SameSite` Cookie 防 CSRF
+  prompt: 在开发 Web 版量化监控与运维控制台（前后端分离部署于不同子域/端口）时，工程师需要正确处理跨域资源共享（**CORS**）与 **`SameSite` Cookie** 安全策略。以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: CORS 由浏览器强制执行：非简单跨域请求（如 JSON、PUT/DELETE 或含自定义头）会先发 OPTIONS 预检；若携带凭证（credentials include），Access-Control-Allow-Origin
+      不得为 *，须精确指定来源并配合 Allow-Credentials true
+  - key: B
+    text: Cookie 的 SameSite 可缓解 CSRF：Strict 禁止跨站携带；Lax（现代默认值）仅放行跨站顶级安全导航（如外链 GET），拦截跨站 POST 表单与异步子资源；None 允许跨站携带但必须同时标记
+      Secure（仅限 HTTPS）
+  - key: C
+    text: 在反向代理与 API 网关配置严格的 CORS 白名单响应头后，HTTP 服务端本身会在接入层依据 Origin 规则拦截非法跨域调用（含 curl 或 Python requests 脚本），因此内部管理接口可省去独立的后端鉴权与
+      CSRF 校验
+  - key: D
+    text: 当浏览器控制台对某次前端跨域表单提交（如 POST x-www-form-urlencoded）报出 CORS 策略拦截错误时，说明请求在发出前已被浏览器在本地阻断而未抵达服务端，因此后端数据库不会产生任何写入副作用
+  answer:
+  - A
+  - B
+  explanation: |-
+    **核心结论**：关于浏览器 CORS 预检（`OPTIONS`）与带凭证禁止通配符 `*`、以及 `SameSite`（`Strict` / `Lax` / `None+Secure`）防 CSRF 机制的两项陈述完全正确；将 CORS 误作服务端鉴权防火墙或认为 CORS 报错就必然未发往后端的两项陈述均为典型安全误区！
+
+    **逐条拆解：**
+    - **“浏览器执行 CORS、`OPTIONS` 预检触发条件以及带凭证禁 `*`”正确**：浏览器把跨域请求分为**简单请求**（`GET`/`HEAD`/`POST` 且 `Content-Type` 限于 `text/plain`、`multipart/form-data`、`application/x-www-form-urlencoded` 且无自定义头）和**非简单请求**（如 `application/json`、`PUT`/`DELETE`、带 `Authorization`/`X-Token`）。非简单请求先发 `OPTIONS` 预检（可通过 `Access-Control-Max-Age` 缓存预检结果减少延迟）；一旦带 Cookie，必须精确指定单一允许 Origin + `Access-Control-Allow-Credentials: true`，否则浏览器直接拦截响应。
+    - **“`SameSite` 三档语义（`Strict` / `Lax` / `None; Secure`）”正确**：现代 Chrome/Firefox/Safari 已将未显式声明 `SameSite` 的 Cookie 默认视为 **`Lax`**，大幅遏制了传统跨站 `POST` 表单 CSRF；若确需跨站 iframe 或第三方登录携带 Cookie，必须显式写 `SameSite=None; Secure`。
+    - **“配了 CORS 就能拦住 `curl`/Python 脚本、省去后端鉴权”错误**：**极其危险的安全误区！** CORS 是**浏览器**替用户执行的客户端安全约束，`curl`、Python `requests` 或恶意攻击脚本根本不理会 `Access-Control-Allow-Origin`，照样直连后端接口并读取全部响应！后端鉴权与权限校验永远不可省略。
+    - **“浏览器报 CORS 错就证明请求没到达后端、绝无写入副作用”错误**：对于**简单请求**（如跨域 `POST application/x-www-form-urlencoded`），浏览器会**先直接把请求发给后端执行**，等后端改完数据库把响应吐回来时，浏览器一看缺少 CORS 允许头才把响应拦截报错——此时后端的副作用**已经发生了**！因此防 CSRF 必须靠 `SameSite` + CSRF Token / 自定义头 / 严格的 `Content-Type: application/json` 校验，绝不能单靠 CORS。

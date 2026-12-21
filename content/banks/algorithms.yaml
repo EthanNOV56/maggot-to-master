@@ -1,0 +1,3080 @@
+module: algorithms
+version: 1
+questions:
+- id: algorithms_001
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_bsearch_heap_interval
+  tags:
+  - intervals
+  - sorting
+  - greedy
+  difficulty: 1
+  title: 交易时段区间合并
+  prompt: |-
+    给定 $n$ 个交易活跃时段的闭区间 $[l_i, r_i]$（满足 $l_i \le r_i$）。若两个闭区间存在重叠**或端点相接**（即满足 $a.\text{end} \ge b.\text{start}$），则合并为一个闭区间。
+    请将所有可合并区间合并完毕，并按左端点升序输出结果。
+
+    ### 输入格式
+    - 第 1 行：整数 $n$（$1 \le n \le 2 \times 10^5$）。
+    - 接下来 $n$ 行：每行两个整数 `start end`（$-10^9 \le \text{start} \le \text{end} \le 10^9$）。
+
+    ### 输出格式
+    - 输出合并后的所有互不相交且不相邻闭区间，按 `start` 升序排列，每行输出 `start end`。
+
+    ### 样例
+    ```text
+    输入：
+    4
+    1 3
+    2 6
+    8 10
+    15 18
+    输出：
+    1 6
+    8 10
+    15 18
+    ```
+  flashcard:
+    approach: |
+      按区间左端点 `start` 升序排序后线性扫描合并：
+      维护当前合并区间 `[cur_l, cur_r]`，对每个新区间 `[l, r]`：
+      - 若 `l <= cur_r`（闭区间重叠或端点相接），将右端延展为 `cur_r = max(cur_r, r)`；
+      - 否则当前区间已定型，输出 `[cur_l, cur_r]` 并开启新区间 `[l, r]`。
+    complexity: Time $O(n \log n)$（瓶颈在排序），Space $O(n)$
+    edge_cases:
+    - 完全包含场景（如 `[1, 10]` 与 `[2, 3]`）：更新右端点必须取 `max(cur_r, r)`，绝不能直接赋值 `cur_r = r`
+    - 端点相接约定：闭区间 `[1, 4]` 与 `[4, 5]` 满足 `l <= cur_r` 应当合并；若是半开区间或要求严格重叠才合并，条件会改为 `<`，写代码前必须先核对端点约定
+    - 点区间 `[5, 5]` 与乱序输入、负坐标区间均应能正常排序合并
+    - 循环结束后别忘将最后一个正在维护的 `[cur_l, cur_r]` 推入结果列表
+    code_cloze:
+      language: python
+      template: |
+        def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+            if not intervals:
+                return []
+            intervals.sort(key=lambda x: ___BLANK_1___)
+            merged = []
+            cur_l, cur_r = intervals[0]
+            for l, r in intervals[1:]:
+                if ___BLANK_2___:
+                    cur_r = ___BLANK_3___
+                else:
+                    merged.append((cur_l, cur_r))
+                    cur_l, cur_r = l, r
+            ___BLANK_4___
+            return merged
+      blanks:
+      - id: BLANK_1
+        hint: 按区间左端点升序排序的 key
+        answer: x[0]
+      - id: BLANK_2
+        hint: 闭区间重叠或端点相接的合并条件
+        answer: l <= cur_r
+      - id: BLANK_3
+        hint: 防止被包含短区间缩回右端点的更新方式
+        answer: max(cur_r, r)
+      - id: BLANK_4
+        hint: 循环结束后补录最后一段合并区间
+        answer: merged.append((cur_l, cur_r))
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+
+
+        def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+            # TODO: 合并所有重叠或端点相接的闭区间
+            return intervals
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            intervals = [
+                (int(tokens[1 + 2 * i]), int(tokens[2 + 2 * i])) for i in range(n)
+            ]
+            for l, r in merge_intervals(intervals):
+                print(l, r)
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <utility>
+        #include <vector>
+
+        using namespace std;
+
+        vector<pair<long long, long long>> merge_intervals(
+            vector<pair<long long, long long>> intervals) {
+            // TODO: 合并所有重叠或端点相接的闭区间
+            return intervals;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                return 0;
+            }
+            vector<pair<long long, long long>> intervals(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> intervals[i].first >> intervals[i].second;
+            }
+            auto merged = merge_intervals(move(intervals));
+            for (const auto& [l, r] : merged) {
+                cout << l << ' ' << r << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn merge_intervals(intervals: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+            let _ = intervals;
+            todo!("合并重叠或端点相接的闭区间")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let intervals = (0..n)
+                .map(|_| {
+                    let left = it.next().unwrap().parse().unwrap();
+                    let right = it.next().unwrap().parse().unwrap();
+                    (left, right)
+                })
+                .collect();
+            for (left, right) in merge_intervals(intervals) {
+                println!("{left} {right}");
+            }
+        }
+    solution:
+      python: |
+        import sys
+
+
+        def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+            if not intervals:
+                return []
+            intervals.sort()
+            merged: list[tuple[int, int]] = []
+            cur_l, cur_r = intervals[0]
+            for l, r in intervals[1:]:
+                if l <= cur_r:
+                    if r > cur_r:
+                        cur_r = r
+                else:
+                    merged.append((cur_l, cur_r))
+                    cur_l, cur_r = l, r
+            merged.append((cur_l, cur_r))
+            return merged
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            intervals = [
+                (int(tokens[1 + 2 * i]), int(tokens[2 + 2 * i])) for i in range(n)
+            ]
+            merged = merge_intervals(intervals)
+            sys.stdout.write("\n".join(f"{l} {r}" for l, r in merged) + "\n")
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <utility>
+        #include <vector>
+
+        using namespace std;
+
+        vector<pair<long long, long long>> merge_intervals(
+            vector<pair<long long, long long>> intervals) {
+            if (intervals.empty()) {
+                return {};
+            }
+            sort(intervals.begin(), intervals.end());
+            vector<pair<long long, long long>> merged;
+            merged.reserve(intervals.size());
+
+            long long cur_l = intervals[0].first;
+            long long cur_r = intervals[0].second;
+            for (size_t i = 1; i < intervals.size(); ++i) {
+                auto [l, r] = intervals[i];
+                if (l <= cur_r) {
+                    cur_r = max(cur_r, r);
+                } else {
+                    merged.emplace_back(cur_l, cur_r);
+                    cur_l = l;
+                    cur_r = r;
+                }
+            }
+            merged.emplace_back(cur_l, cur_r);
+            return merged;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                return 0;
+            }
+            vector<pair<long long, long long>> intervals(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> intervals[i].first >> intervals[i].second;
+            }
+            auto merged = merge_intervals(move(intervals));
+            for (const auto& [l, r] : merged) {
+                cout << l << ' ' << r << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn merge_intervals(intervals: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+            let mut intervals = intervals;
+            intervals.sort_unstable();
+            let mut merged: Vec<(i64, i64)> = Vec::new();
+            for (left, right) in intervals {
+                if let Some((_, end)) = merged.last_mut()
+                    && left <= *end
+                {
+                    *end = (*end).max(right);
+                } else {
+                    merged.push((left, right));
+                }
+            }
+            merged
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let intervals = (0..n)
+                .map(|_| {
+                    let left = it.next().unwrap().parse().unwrap();
+                    let right = it.next().unwrap().parse().unwrap();
+                    (left, right)
+                })
+                .collect();
+            for (left, right) in merge_intervals(intervals) {
+                println!("{left} {right}");
+            }
+        }
+    test_cases:
+    - input: |
+        4
+        1 3
+        2 6
+        8 10
+        15 18
+      expected: |
+        1 6
+        8 10
+        15 18
+      hidden: false
+    - input: |
+        3
+        1 4
+        4 5
+        5 5
+      expected: |
+        1 5
+      hidden: false
+    - input: |
+        3
+        1 10
+        2 3
+        4 8
+      expected: |
+        1 10
+      hidden: false
+    - input: |
+        4
+        10 12
+        1 5
+        3 7
+        -5 -1
+      expected: |
+        -5 -1
+        1 7
+        10 12
+      hidden: true
+    - input: |
+        1
+        930 1130
+      expected: |
+        930 1130
+      hidden: true
+    - input: |
+        4
+        1 2
+        3 4
+        5 6
+        2 5
+      expected: |
+        1 6
+      hidden: true
+  explanation: |-
+    ### 正确性不变量
+    按左端点排序后，后续任意区间的左端 $l \ge \text{cur\_l}$。因此只要 $l \le \text{cur\_r}$，新区间必然与当前合并段重叠或相接，合并后的并集精确为 $[\text{cur\_l}, \max(\text{cur\_r}, r)]$；一旦出现 $l > \text{cur\_r}$，由于后面所有区间的左端点都 $\ge l > \text{cur\_r}$，当前段不可能再与任何后续区间相交，可立即定型输出。
+
+    ### 实盘与回测工程关联
+    此类区间合并常用于合并行情断点时段、停牌窗口、交易日历有效时段或限流熔断窗口。工程实现时务必确认输入是闭区间 `[l, r]` 还是半开区间 `[l, r)`，以及相接区间是否合并。
+- id: algorithms_002
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_bsearch_heap_interval
+  tags:
+  - heap
+  - priority-queue
+  - streaming
+  - top-k
+  difficulty: 2
+  title: 实时数据流第 K 大元素
+  prompt: |-
+    实时行情特征流依次到达 $n$ 个整数，给定正整数 $k$。每读入一个新元素，请立即输出当前已见所有元素中的**第 $k$ 大元素**（按降序排列的第 $k$ 个，重复元素各自单独计数；例如 `[5, 5, 3]` 的第 1、2、3 大分别为 `5, 5, 3`）。
+    若当前已到达元素总数不足 $k$ 个，则输出 `-1`。
+
+    ### 输入格式
+    - 第 1 行：两个整数 $k, n$（$1 \le k \le 2 \times 10^5$，$1 \le n \le 2 \times 10^5$）。
+    - 第 2 行：$n$ 个空格分隔的整数 $a_i$（$|a_i| \le 10^9$）。
+
+    ### 输出格式
+    - 单行输出 $n$ 个空格分隔的整数，第 $i$ 个数表示到达第 $i$ 个元素后的实时第 $k$ 大值（不足 $k$ 个时为 `-1`）。
+
+    ### 样例
+    ```text
+    输入：
+    3 6
+    4 5 8 2 3 10
+    输出：
+    -1 -1 4 4 4 5
+    ```
+  flashcard:
+    approach: |
+      维护一个容量不超过 $k$ 的**最小堆（min-heap）**，堆中始终保存迄今为止最大的 $k$ 个元素，则堆顶恰好是这 $k$ 个数中最小的——即全局**第 $k$ 大元素**。
+      每到达新元素 `x`：
+      - 若 `len(heap) < k`：直接入堆；
+      - 否则若 `x > heap[0]`：弹出堆顶并压入 `x`（Python 中 `heapq.heapreplace` 一步完成）；
+      - 若仍不足 $k$ 个输出 `-1`，否则输出堆顶 `heap[0]`。
+    complexity: Time $O(n \log k)$，Space $O(k)$（堆空间，不含输出缓存）
+    edge_cases:
+    - 求第 $k$ **大**必须用**最小堆**（淘汰较小者、保留前 $k$ 大）；若误用最大堆无法在 $O(1)$ 定位第 $k$ 大
+    - C++ 中 `std::priority_queue<int>` 默认是**最大堆**，必须显式写 `priority_queue<int, vector<int>, greater<int>>`
+    - 重复元素不去重，各自占据名次；当 `x == heap[0]` 时无需替换堆顶（结果不变，省一次堆调整）
+    - 兼容 $k > n$（全流输出 `-1`）以及 $k = 1$（退化为实时前缀最大值，含全负数）
+    code_cloze:
+      language: python
+      template: |
+        import heapq
+
+        def streaming_kth_largest(k: int, stream: list[int]) -> list[int]:
+            heap = []
+            ans = []
+            for x in stream:
+                if len(heap) < k:
+                    heapq.heappush(heap, x)
+                elif ___BLANK_1___:
+                    ___BLANK_2___
+                ans.append(___BLANK_3___ if len(heap) == k else -1)
+            return ans
+      blanks:
+      - id: BLANK_1
+        hint: 仅当新元素严格大于当前第 k 大（堆顶）时才替换
+        answer: x > heap[0]
+      - id: BLANK_2
+        hint: 弹出最小堆顶并压入新元素 x 的单次调整调用
+        answer: heapq.heapreplace(heap, x)
+      - id: BLANK_3
+        hint: 堆满 k 个时，第 k 大元素所在位置
+        answer: heap[0]
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import heapq
+        import sys
+
+
+        def streaming_kth_largest(k: int, stream: list[int]) -> list[int]:
+            # TODO: 用容量为 k 的最小堆维护流式第 k 大
+            _ = heapq
+            return [-1] * len(stream)
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            k = int(tokens[0])
+            n = int(tokens[1])
+            stream = [int(x) for x in tokens[2 : 2 + n]]
+            ans = streaming_kth_largest(k, stream)
+            print(" ".join(map(str, ans)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <functional>
+        #include <iostream>
+        #include <queue>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> streaming_kth_largest(int k, const vector<int>& stream) {
+            // TODO: 用容量为 k 的最小堆维护流式第 k 大
+            return vector<int>(stream.size(), -1);
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int k = 0, n = 0;
+            if (!(cin >> k >> n)) {
+                return 0;
+            }
+            vector<int> stream(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> stream[i];
+            }
+            auto ans = streaming_kth_largest(k, stream);
+            for (int i = 0; i < n; ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn streaming_kth_largest(k: usize, stream: &[i64]) -> Vec<i64> {
+            let _ = (k, stream);
+            todo!("输出每个前缀的第 k 大元素，不足 k 项时输出 -1")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let k: usize = it.next().unwrap().parse().unwrap();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = streaming_kth_largest(k, &nums);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    solution:
+      python: |
+        import heapq
+        import sys
+
+
+        def streaming_kth_largest(k: int, stream: list[int]) -> list[int]:
+            heap: list[int] = []
+            ans: list[int] = []
+            for x in stream:
+                if len(heap) < k:
+                    heapq.heappush(heap, x)
+                elif x > heap[0]:
+                    heapq.heapreplace(heap, x)
+                ans.append(heap[0] if len(heap) == k else -1)
+            return ans
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            k = int(tokens[0])
+            n = int(tokens[1])
+            stream = [int(x) for x in tokens[2 : 2 + n]]
+            ans = streaming_kth_largest(k, stream)
+            sys.stdout.write(" ".join(map(str, ans)) + "\n")
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <functional>
+        #include <iostream>
+        #include <queue>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> streaming_kth_largest(int k, const vector<int>& stream) {
+            priority_queue<int, vector<int>, greater<int>> min_heap;
+            vector<int> ans;
+            ans.reserve(stream.size());
+
+            for (int x : stream) {
+                if (static_cast<int>(min_heap.size()) < k) {
+                    min_heap.push(x);
+                } else if (x > min_heap.top()) {
+                    min_heap.pop();
+                    min_heap.push(x);
+                }
+                ans.push_back(static_cast<int>(min_heap.size()) == k ? min_heap.top() : -1);
+            }
+            return ans;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int k = 0, n = 0;
+            if (!(cin >> k >> n)) {
+                return 0;
+            }
+            vector<int> stream(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> stream[i];
+            }
+            auto ans = streaming_kth_largest(k, stream);
+            for (int i = 0; i < n; ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn streaming_kth_largest(k: usize, stream: &[i64]) -> Vec<i64> {
+            use std::cmp::Reverse;
+            use std::collections::BinaryHeap;
+
+            let mut heap = BinaryHeap::new();
+            let mut ans = Vec::with_capacity(stream.len());
+            for &value in stream {
+                heap.push(Reverse(value));
+                if heap.len() > k {
+                    heap.pop();
+                }
+                ans.push(if heap.len() == k {
+                    heap.peek().unwrap().0
+                } else {
+                    -1
+                });
+            }
+            ans
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let k: usize = it.next().unwrap().parse().unwrap();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = streaming_kth_largest(k, &nums);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    test_cases:
+    - input: |
+        3 6
+        4 5 8 2 3 10
+      expected: |
+        -1 -1 4 4 4 5
+      hidden: false
+    - input: |
+        2 5
+        5 5 5 3 6
+      expected: |
+        -1 5 5 5 5
+      hidden: false
+    - input: |
+        1 4
+        -10 -5 -20 -1
+      expected: |
+        -10 -5 -5 -1
+      hidden: false
+    - input: |
+        4 3
+        10 20 30
+      expected: |
+        -1 -1 -1
+      hidden: true
+    - input: |
+        3 5
+        1 2 3 4 5
+      expected: |
+        -1 -1 1 2 3
+      hidden: true
+    - input: |
+        3 5
+        5 4 3 2 1
+      expected: |
+        -1 -1 3 3 3
+      hidden: true
+  explanation: |-
+    ### 为什么用最小堆而不是全排序？
+    - 若每来一个元素就重排序，总时间复杂度 $O(n^2 \log n)$，完全无法承受 $n = 2 \times 10^5$ 的实时数据流。
+    - 容量为 $k$ 的最小堆只保留最大的 $k$ 个元素，新元素若 $\le$ 堆顶可以直接 $O(1)$ 丢弃；仅当严格大于堆顶时才执行 $O(\log k)$ 的替换操作。因此空间恒为 $O(k)$，特别适合在线流式 Top-K 监控（例如实时统计全市场涨幅前 50 标的、最慢前 $k$ 条查询延迟）。
+
+    ### Python `heapreplace` vs `heappushpop`
+    - 已知 `x > heap[0]` 且堆长已满 $k$ 时，`heapq.heapreplace(heap, x)` 直接弹出旧堆顶、把 `x` 放入堆顶再执行一次下滤（sift-down），比先 `heappop` 再 `heappush` 少一次堆调整。
+- id: algorithms_003
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_dp_fenwick
+  tags:
+  - dp
+  - state-machine-dp
+  - trading
+  difficulty: 2
+  title: 含固定手续费的股票买卖最大收益
+  prompt: |-
+    给定某只股票连续 $n$ 天的日收盘价数组 `prices`（非负整数）以及每完成一笔完整交易（一次买入 + 一次卖出）需支付的固定手续费 `fee`（非负整数）。
+    你可以在任意一天买入或卖出，不限制交易次数，但**同一时刻最多持有 1 股**（再次买入前必须先卖出此前持仓）。请计算可以获得的最大总收益。
+
+    ### 输入格式
+    - 第 1 行：两个整数 $n, \text{fee}$（$0 \le n \le 2 \times 10^5$，$0 \le \text{fee} \le 10^6$）。
+    - 第 2 行：$n$ 个空格分隔的非负整数 `prices[i]`（$0 \le \text{prices}[i] \le 10^6$；当 $n = 0$ 时第 2 行可为空）。
+
+    ### 输出格式
+    - 输出一个 64 位非负整数，表示最大总收益。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    6 2
+    1 3 2 8 4 9
+    输出：
+    8
+    ```
+    说明：第 1 天以 1 买入、第 4 天以 8 卖出（净赚 $8 - 1 - 2 = 5$）；第 5 天以 4 买入、第 6 天以 9 卖出（净赚 $9 - 4 - 2 = 3$），合计 `8`。
+
+    **样例 2**
+    ```text
+    输入：
+    6 3
+    1 3 7 5 10 3
+    输出：
+    6
+    ```
+    说明：因手续费高达 3，直接 `1 -> 10`（净赚 `6`）优于拆成 `1 -> 7` 和 `5 -> 10`（净赚 `3 + 2 = 5`）。
+  flashcard:
+    approach: |
+      一维状态机 DP，每天结束仅有两种持仓状态：
+      - `cash`：当天结束后**空仓（持有 0 股）**的最大收益；
+      - `hold`：当天结束后**持仓（持有 1 股）**的最大收益。
+      初始化第 0 天：`cash = 0`，`hold = -prices[0]`（约定在卖出时扣除一次 `fee`）。
+      第 $i$ 天状态转移（同步基于前一日状态）：
+      $$\text{cash}' = \max(\text{cash},\ \text{hold} + p_i - \text{fee}), \qquad \text{hold}' = \max(\text{hold},\ \text{cash} - p_i)$$
+      最终空仓收益必不劣于持仓收益，返回 `cash`。
+    complexity: Time $O(n)$，Space $O(1)$
+    edge_cases:
+    - 手续费每笔「买+卖」仅扣一次：要么统一在卖出时扣，要么统一在买入时扣，切勿买卖两端重复扣除
+    - 价格单调下跌或手续费高于最大价差时应不交易，最终返回 `0`（因为初始 `cash = 0` 且不降）
+    - $n = 0$ 或 $n = 1$ 时无法完成买卖闭环，直接返回 `0`
+    - 高频震荡 $n = 2 \times 10^5$、价差 $10^6$ 时总收益可达 $10^{11}$，C++ 中 `cash`、`hold`、`fee` 必须使用 `long long`
+    code_cloze:
+      language: python
+      template: |
+        def max_profit_with_fee(prices: list[int], fee: int) -> int:
+            if len(prices) < 2:
+                return 0
+            cash, hold = ___BLANK_1___, ___BLANK_2___
+            for p in prices[1:]:
+                cash, hold = (
+                    max(cash, ___BLANK_3___),
+                    max(hold, ___BLANK_4___),
+                )
+            return cash
+      blanks:
+      - id: BLANK_1
+        hint: 第 0 天空仓时的初始最大收益
+        answer: '0'
+      - id: BLANK_2
+        hint: 第 0 天买入 1 股后的初始持仓收益
+        answer: -prices[0]
+      - id: BLANK_3
+        hint: 由前一日持仓在今日卖出并扣除手续费后的收益
+        answer: hold + p - fee
+      - id: BLANK_4
+        hint: 由前一日空仓在今日买入 1 股后的持仓收益
+        answer: cash - p
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+
+
+        def max_profit_with_fee(prices: list[int], fee: int) -> int:
+            # TODO: 返回含固定手续费的股票买卖最大总收益
+            return 0
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                print(0)
+                return
+            n = int(tokens[0])
+            fee = int(tokens[1])
+            prices = [int(x) for x in tokens[2 : 2 + n]]
+            print(max_profit_with_fee(prices, fee))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        long long max_profit_with_fee(const vector<long long>& prices, long long fee) {
+            // TODO: 返回含固定手续费的股票买卖最大总收益
+            return 0;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            long long fee = 0;
+            if (!(cin >> n >> fee)) {
+                cout << 0 << '\n';
+                return 0;
+            }
+            vector<long long> prices(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> prices[i];
+            }
+            cout << max_profit_with_fee(prices, fee) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn max_profit_with_fee(prices: &[i64], fee: i64) -> i64 {
+            let _ = (prices, fee);
+            todo!("计算扣除交易手续费后的最大收益")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let fee = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", max_profit_with_fee(&nums, fee));
+        }
+    solution:
+      python: |
+        import sys
+
+
+        def max_profit_with_fee(prices: list[int], fee: int) -> int:
+            if len(prices) < 2:
+                return 0
+            cash = 0
+            hold = -prices[0]
+            for p in prices[1:]:
+                new_cash = cash if cash >= hold + p - fee else hold + p - fee
+                new_hold = hold if hold >= cash - p else cash - p
+                cash, hold = new_cash, new_hold
+            return cash
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                print(0)
+                return
+            n = int(tokens[0])
+            fee = int(tokens[1])
+            prices = [int(x) for x in tokens[2 : 2 + n]]
+            print(max_profit_with_fee(prices, fee))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        long long max_profit_with_fee(const vector<long long>& prices, long long fee) {
+            if (prices.size() < 2) {
+                return 0;
+            }
+            long long cash = 0;
+            long long hold = -prices[0];
+            for (size_t i = 1; i < prices.size(); ++i) {
+                long long p = prices[i];
+                long long new_cash = max(cash, hold + p - fee);
+                long long new_hold = max(hold, cash - p);
+                cash = new_cash;
+                hold = new_hold;
+            }
+            return cash;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            long long fee = 0;
+            if (!(cin >> n >> fee)) {
+                cout << 0 << '\n';
+                return 0;
+            }
+            vector<long long> prices(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> prices[i];
+            }
+            cout << max_profit_with_fee(prices, fee) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn max_profit_with_fee(prices: &[i64], fee: i64) -> i64 {
+            let Some((&first, rest)) = prices.split_first() else {
+                return 0;
+            };
+            let (mut cash, mut hold) = (0, -first);
+            for &price in rest {
+                (cash, hold) = (cash.max(hold + price - fee), hold.max(cash - price));
+            }
+            cash
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let fee = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", max_profit_with_fee(&nums, fee));
+        }
+    test_cases:
+    - input: |
+        6 2
+        1 3 2 8 4 9
+      expected: |
+        8
+      hidden: false
+    - input: |
+        6 3
+        1 3 7 5 10 3
+      expected: |
+        6
+      hidden: false
+    - input: |
+        5 1
+        9 7 5 3 1
+      expected: |
+        0
+      hidden: false
+    - input: |
+        4 0
+        1 5 2 8
+      expected: |
+        10
+      hidden: true
+    - input: |
+        4 100
+        1 5 2 8
+      expected: |
+        0
+      hidden: true
+    - input: |
+        1 2
+        50
+      expected: |
+        0
+      hidden: true
+    - input: |
+        6 1
+        0 1000000 0 1000000 0 1000000
+      expected: |
+        2999997
+      hidden: true
+  explanation: |-
+    ### 为什么贪心「见涨就卖」会出错？
+    以样例 2（`prices = [1, 3, 7, 5, 10, 3]`, `fee = 3`）为例：
+    - 若在 `7` 遇小回撤 `5` 时就盲目卖出再重买，需交两笔共 `6` 元手续费，总收益仅 $(7 - 1 - 3) + (10 - 5 - 3) = 5$；
+    - 而状态机 DP 在 `5` 处保留了「一直持有底仓 `1`」的状态 `hold = -1`（优于卖出后再买 `3 - 5 = -2`），于是到 `10` 时卖出直接获利 $10 - 1 - 3 = 6$。
+
+    ### 状态机通用框架
+    一维股票 DP 可无缝扩展到：
+    - 含 **1 天冷冻期**：引入第 3 个状态 `cooldown`（刚卖出）；
+    - 限制 **最多 $k$ 笔交易**：扩展状态维度为 `cash[j], hold[j]`（$0 \le j \le k$）。
+- id: algorithms_004
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_hash_window
+  tags:
+  - sliding-window
+  - monotonic-queue
+  - deque
+  - rolling
+  difficulty: 2
+  title: 滑动窗口最大值（单调队列）
+  prompt: |-
+    给定长度为 $n$ 的整数数组 `nums` 以及滑动窗口大小 $k$。窗口从数组最左侧开始，每次向右滑动 1 位，直到抵达最右侧。请依次输出每个长度为 $k$ 的窗口内的最大值。
+
+    这在量化因子计算中对应经典算子 `rolling_max(x, window=k)`，要求总时间复杂度为 $O(n)$。
+
+    ### 输入格式
+    - 第 1 行：两个整数 $n, k$（$1 \le k \le n \le 2 \times 10^5$）。
+    - 第 2 行：$n$ 个空格分隔的整数 $a_0, a_1, \dots, a_{n-1}$（$-10^9 \le a_i \le 10^9$）。
+
+    ### 输出格式
+    - 单行输出 $n - k + 1$ 个空格分隔的整数，依次表示每个窗口的最大值。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    8 3
+    1 3 -1 -3 5 3 6 7
+    输出：
+    3 3 5 5 6 7
+    ```
+    说明：窗口 `[1,3,-1]` 最大值为 `3`，`[3,-1,-3]` 为 `3`，`[-1,-3,5]` 为 `5`，以此类推。
+
+    **样例 2**
+    ```text
+    输入：
+    5 1
+    4 -2 7 0 3
+    输出：
+    4 -2 7 0 3
+    ```
+  flashcard:
+    approach: |
+      使用**单调递减双端队列（Monotonic Deque）**保存候选元素的**下标**（而非直接存值，便于判断是否过期）：
+      扫描到下标 $i$（值 $x = \text{nums}[i]$）时执行三步：
+      1. **队尾去劣**：循环弹出所有满足 $\text{nums}[\text{dq}[-1]] \le x$ 的旧下标——它们既更早过期又更小，永无可能成为当前或未来窗口的最大值；
+      2. **当前入尾**：将下标 $i$ 压入队尾；
+      3. **队首淘汰与记录**：若队首下标 $\text{dq}[0] \le i - k$ 则已滑出窗口 `[i-k+1, i]`，弹出队首；当 $i \ge k - 1$ 时，`nums[dq[0]]` 即为当前窗口最大值。
+    complexity: Time $O(n)$（每个元素至多入队、出队各一次），Space $O(k)$
+    edge_cases:
+    - 队列必须存**下标**而非数值：若只存值，遇到重复最大值时无法判断队首是否已经滑出窗口
+    - 过期边界为 `dq[0] <= i - k`（等价于 `dq[0] < i - k + 1`），若错写成 `< i - k` 会导致窗口变成 $k + 1$
+    - 队尾去劣条件用 `<=` 比 `<` 更紧凑，同时保证队列长度严格不超过 $k$
+    - 当 $k = 1$ 时输出原数组；当 $k = n$ 时输出全局唯一最大值；全负数数组不可用 `0` 作为最大值初值
+    code_cloze:
+      language: python
+      template: |
+        from collections import deque
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for i, x in enumerate(nums):
+                while dq and ___BLANK_1___:
+                    dq.pop()
+                dq.append(i)
+                if ___BLANK_2___:
+                    dq.popleft()
+                if i >= k - 1:
+                    res.append(___BLANK_3___)
+            return res
+      blanks:
+      - id: BLANK_1
+        hint: 队尾对应元素不大于当前值 x 时失去竞争力，需弹出
+        answer: nums[dq[-1]] <= x
+      - id: BLANK_2
+        hint: 队首下标已离开窗口 [i - k + 1, i] 的过期判定
+        answer: dq[0] <= i - k
+      - id: BLANK_3
+        hint: 从单调递减队列队首读取当前窗口最大值
+        answer: nums[dq[0]]
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            # TODO: 用单调队列在 O(n) 时间内求每个长度为 k 的滑动窗口最大值
+            _ = deque
+            return []
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            k = int(tokens[1])
+            nums = [int(x) for x in tokens[2 : 2 + n]]
+            ans = max_sliding_window(nums, k)
+            print(" ".join(map(str, ans)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <deque>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> max_sliding_window(const vector<int>& nums, int k) {
+            // TODO: 用单调队列在 O(n) 时间内求每个长度为 k 的滑动窗口最大值
+            (void)nums;
+            (void)k;
+            return {};
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, k = 0;
+            if (!(cin >> n >> k)) {
+                return 0;
+            }
+            vector<int> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            vector<int> ans = max_sliding_window(nums, k);
+            for (size_t i = 0; i < ans.size(); ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn max_sliding_window(nums: &[i64], k: usize) -> Vec<i64> {
+            let _ = (nums, k);
+            todo!("计算每个长度为 k 的窗口最大值")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let k: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = max_sliding_window(&nums, k);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    solution:
+      python: |
+        import sys
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for i, x in enumerate(nums):
+                while dq and nums[dq[-1]] <= x:
+                    dq.pop()
+                dq.append(i)
+                if dq[0] <= i - k:
+                    dq.popleft()
+                if i >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            k = int(tokens[1])
+            nums = [int(x) for x in tokens[2 : 2 + n]]
+            ans = max_sliding_window(nums, k)
+            print(" ".join(map(str, ans)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <deque>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> max_sliding_window(const vector<int>& nums, int k) {
+            int n = static_cast<int>(nums.size());
+            deque<int> dq;
+            vector<int> res;
+            res.reserve(static_cast<size_t>(n - k + 1));
+
+            for (int i = 0; i < n; ++i) {
+                while (!dq.empty() && nums[dq.back()] <= nums[i]) {
+                    dq.pop_back();
+                }
+                dq.push_back(i);
+                if (dq.front() <= i - k) {
+                    dq.pop_front();
+                }
+                if (i >= k - 1) {
+                    res.push_back(nums[dq.front()]);
+                }
+            }
+            return res;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, k = 0;
+            if (!(cin >> n >> k)) {
+                return 0;
+            }
+            vector<int> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            vector<int> ans = max_sliding_window(nums, k);
+            for (size_t i = 0; i < ans.size(); ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn max_sliding_window(nums: &[i64], k: usize) -> Vec<i64> {
+            use std::collections::VecDeque;
+
+            let mut queue: VecDeque<usize> = VecDeque::new();
+            let mut ans = Vec::new();
+            for (i, &value) in nums.iter().enumerate() {
+                if queue.front().is_some_and(|&j| j + k <= i) {
+                    queue.pop_front();
+                }
+                while queue.back().is_some_and(|&j| nums[j] <= value) {
+                    queue.pop_back();
+                }
+                queue.push_back(i);
+                if i + 1 >= k {
+                    ans.push(nums[queue[0]]);
+                }
+            }
+            ans
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let k: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = max_sliding_window(&nums, k);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    test_cases:
+    - input: |
+        8 3
+        1 3 -1 -3 5 3 6 7
+      expected: |
+        3 3 5 5 6 7
+      hidden: false
+    - input: |
+        5 1
+        4 -2 7 0 3
+      expected: |
+        4 -2 7 0 3
+      hidden: false
+    - input: |
+        5 5
+        -5 -1 -9 -2 -3
+      expected: |
+        -1
+      hidden: true
+    - input: |
+        6 3
+        9 8 7 6 5 4
+      expected: |
+        9 8 7 6
+      hidden: true
+    - input: |
+        6 3
+        1 2 3 4 5 6
+      expected: |
+        3 4 5 6
+      hidden: true
+    - input: |
+        7 3
+        5 5 5 2 5 5 1
+      expected: |
+        5 5 5 5 5
+      hidden: true
+  explanation: |-
+    ### 单调队列 vs 堆（`priority_queue`）
+    - **最大堆方案**：存 `(val, idx)`，查询时惰性弹出 `idx <= i - k` 的堆顶。时间复杂度 $O(n \log n)$，最坏空间 $O(n)$（例如递减序列中旧元素迟迟不出堆）。
+    - **单调队列方案**：维护「值严格递减、下标严格递增」的候选集合。每次比较若 `nums[old] <= nums[new]`，因为 `old < new`，`old` 比 `new` 更早过期且数值不占优，**在任何未来窗口中都不可能胜出**，可以直接永久淘汰。因此每个下标最多入队一次、出队一次，总时间严格 $O(n)$，空间严格 $O(k)$。
+
+    ### 扩展：窗口最小值与窗口极差
+    - 求滑动窗口最小值只需把 `<=` 改成 `>=`；
+    - 在量化行情风控中，同时维护一个单调递减队列（`rolling_max`）和一个单调递增队列（`rolling_min`），即可在 $O(n)$ 内实时检测区间最大回撤或波动幅度超限。
+- id: algorithms_005
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_graph_stream
+  tags:
+  - topological-sort
+  - graph
+  - kahn-bfs
+  - min-heap
+  - dag
+  - cycle-detection
+  difficulty: 2
+  title: 任务依赖拓扑排序与环检测（Kahn BFS）
+  prompt: |-
+    量化数据调度系统中有 $n$ 个离线计算任务，编号为 $0, 1, \dots, n - 1$，以及 $m$ 条有向依赖边 `u v`，表示任务 `u` 必须在任务 `v` **之前**执行完成。
+
+    请计算一个合法的任务执行顺序（拓扑序）：
+    - 若存在多个合法顺序，请输出**字典序最小**的拓扑序（每一步在所有当前可执行的任务中优先选编号最小者）；
+    - 若依赖图中存在**循环依赖（环）**导致无法完成全部任务，请输出 `CYCLE`。
+
+    ### 输入格式
+    - 第 1 行：两个整数 $n, m$（$1 \le n \le 10^5$，$0 \le m \le 2 \times 10^5$）。
+    - 接下来 $m$ 行：每行两个整数 `u v`（$0 \le u, v < n$），表示一条有向边 $u \to v$（允许输入存在重边或自环）。
+
+    ### 输出格式
+    - 若无环，单行输出 $n$ 个空格分隔的整数，表示字典序最小的合法拓扑序；
+    - 若存在环，单行输出 `CYCLE`。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    4 4
+    1 0
+    2 0
+    3 1
+    3 2
+    输出：
+    3 1 2 0
+    ```
+    说明：初始仅任务 `3` 入度为 0；执行 `3` 后 `1` 与 `2` 同时就绪，因求字典序最小先选 `1` 再选 `2`，最后执行 `0`。
+
+    **样例 2**
+    ```text
+    输入：
+    3 3
+    0 1
+    1 2
+    2 0
+    输出：
+    CYCLE
+    ```
+  flashcard:
+    approach: |
+      使用 **Kahn BFS + 最小堆**：
+      1. 构建邻接表 `adj[u]` 与每个节点的入度数组 `indeg[v]`；
+      2. 将所有 `indeg[i] == 0` 的节点放入**最小堆**（普通队列只能得到任意拓扑序，最小堆才能保证每步选最小编号，从而得到全局字典序最小）；
+      3. 每次弹出最小节点 `u` 追加到结果 `order`，遍历其出边 `v`，执行 `indeg[v] -= 1`，当 `indeg[v] == 0` 时将 `v` 压入最小堆；
+      4. 循环结束后，若 `len(order) == n` 则无环并输出 `order`，否则必然存在环（含自环或局部子图环），输出 `CYCLE`。
+    complexity: Time $O((n + m) \log n)$，Space $O(n + m)$
+    edge_cases:
+    - 图中可能同时存在「入度为 0 的无环部分」和「孤立的局部环」（如 `0->1, 1->2->1`），不能只判断初始堆是否为空，必须严格以最终 `len(order) == n` 判环
+    - 自环 `u -> u` 会使 `indeg[u] >= 1`，节点永不入堆，`len(order) < n`，自然判为 `CYCLE`
+    - 输入中若含重边 `u -> v`，邻接表和 `indeg[v]` 均按出现次数累加，弹出 `u` 时会对应减回相同次数，结果依然正确
+    - 当 $m = 0$（无依赖边）时，所有节点初始入度为 0，应按 `0 1 ... n-1` 输出
+    code_cloze:
+      language: python
+      template: |
+        import heapq
+
+        def topo_sort_lex_min(n: int, edges: list[tuple[int, int]]) -> list[int] | None:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            indeg = [0] * n
+            for u, v in edges:
+                adj[u].append(v)
+                indeg[v] += 1
+            heap = [___BLANK_1___]
+            heapq.heapify(heap)
+            order: list[int] = []
+            while heap:
+                u = heapq.heappop(heap)
+                order.append(u)
+                for v in adj[u]:
+                    indeg[v] -= 1
+                    if ___BLANK_2___:
+                        heapq.heappush(heap, v)
+            return order if ___BLANK_3___ else None
+      blanks:
+      - id: BLANK_1
+        hint: 收集所有初始入度为 0 的节点编号
+        answer: i for i in range(n) if indeg[i] == 0
+      - id: BLANK_2
+        hint: 后继节点的所有前置依赖均已满足的条件
+        answer: indeg[v] == 0
+      - id: BLANK_3
+        hint: 全部节点均成功出队即证明图无环
+        answer: len(order) == n
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import heapq
+        import sys
+
+
+        def topo_sort_lex_min(n: int, edges: list[tuple[int, int]]) -> list[int] | None:
+            # TODO: 使用 Kahn BFS + 最小堆求字典序最小拓扑序；有环返回 None
+            _ = (n, edges, heapq)
+            return None
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            m = int(tokens[1])
+            edges: list[tuple[int, int]] = []
+            pos = 2
+            for _ in range(m):
+                edges.append((int(tokens[pos]), int(tokens[pos + 1])))
+                pos += 2
+            order = topo_sort_lex_min(n, edges)
+            if order is None:
+                print("CYCLE")
+            else:
+                print(" ".join(map(str, order)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <functional>
+        #include <iostream>
+        #include <queue>
+        #include <utility>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> topo_sort_lex_min(int n, const vector<pair<int, int>>& edges) {
+            // TODO: 返回字典序最小拓扑序；若存在环返回空 vector
+            (void)n;
+            (void)edges;
+            return {};
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, m = 0;
+            if (!(cin >> n >> m)) {
+                return 0;
+            }
+            vector<pair<int, int>> edges(m);
+            for (int i = 0; i < m; ++i) {
+                cin >> edges[i].first >> edges[i].second;
+            }
+            vector<int> order = topo_sort_lex_min(n, edges);
+            if (static_cast<int>(order.size()) != n) {
+                cout << "CYCLE\n";
+            } else {
+                for (int i = 0; i < n; ++i) {
+                    if (i > 0) cout << ' ';
+                    cout << order[i];
+                }
+                cout << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn topo_sort(n: usize, edges: &[(usize, usize)]) -> Option<Vec<usize>> {
+            let _ = (n, edges);
+            todo!("返回字典序最小的拓扑序，存在环时返回 None")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let m: usize = it.next().unwrap().parse().unwrap();
+            let edges: Vec<_> = (0..m)
+                .map(|_| {
+                    let u = it.next().unwrap().parse().unwrap();
+                    let v = it.next().unwrap().parse().unwrap();
+                    (u, v)
+                })
+                .collect();
+            match topo_sort(n, &edges) {
+                Some(order) => println!(
+                    "{}",
+                    order
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+                None => println!("CYCLE"),
+            }
+        }
+    solution:
+      python: |
+        import heapq
+        import sys
+
+
+        def topo_sort_lex_min(n: int, edges: list[tuple[int, int]]) -> list[int] | None:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            indeg = [0] * n
+            for u, v in edges:
+                adj[u].append(v)
+                indeg[v] += 1
+
+            heap = [i for i in range(n) if indeg[i] == 0]
+            heapq.heapify(heap)
+
+            order: list[int] = []
+            while heap:
+                u = heapq.heappop(heap)
+                order.append(u)
+                for v in adj[u]:
+                    indeg[v] -= 1
+                    if indeg[v] == 0:
+                        heapq.heappush(heap, v)
+
+            return order if len(order) == n else None
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            m = int(tokens[1])
+            edges: list[tuple[int, int]] = []
+            pos = 2
+            for _ in range(m):
+                edges.append((int(tokens[pos]), int(tokens[pos + 1])))
+                pos += 2
+            order = topo_sort_lex_min(n, edges)
+            if order is None:
+                print("CYCLE")
+            else:
+                print(" ".join(map(str, order)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <functional>
+        #include <iostream>
+        #include <queue>
+        #include <utility>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> topo_sort_lex_min(int n, const vector<pair<int, int>>& edges) {
+            vector<vector<int>> adj(n);
+            vector<int> indeg(n, 0);
+            for (const auto& [u, v] : edges) {
+                adj[u].push_back(v);
+                ++indeg[v];
+            }
+            priority_queue<int, vector<int>, greater<int>> pq;
+            for (int i = 0; i < n; ++i) {
+                if (indeg[i] == 0) {
+                    pq.push(i);
+                }
+            }
+            vector<int> order;
+            order.reserve(n);
+            while (!pq.empty()) {
+                int u = pq.top();
+                pq.pop();
+                order.push_back(u);
+                for (int v : adj[u]) {
+                    if (--indeg[v] == 0) {
+                        pq.push(v);
+                    }
+                }
+            }
+            if (static_cast<int>(order.size()) != n) {
+                return {};
+            }
+            return order;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, m = 0;
+            if (!(cin >> n >> m)) {
+                return 0;
+            }
+            vector<pair<int, int>> edges(m);
+            for (int i = 0; i < m; ++i) {
+                cin >> edges[i].first >> edges[i].second;
+            }
+            vector<int> order = topo_sort_lex_min(n, edges);
+            if (static_cast<int>(order.size()) != n) {
+                cout << "CYCLE\n";
+            } else {
+                for (int i = 0; i < n; ++i) {
+                    if (i > 0) cout << ' ';
+                    cout << order[i];
+                }
+                cout << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn topo_sort(n: usize, edges: &[(usize, usize)]) -> Option<Vec<usize>> {
+            use std::cmp::Reverse;
+            use std::collections::BinaryHeap;
+
+            let mut graph = vec![Vec::new(); n];
+            let mut degree = vec![0; n];
+            for &(u, v) in edges {
+                graph[u].push(v);
+                degree[v] += 1;
+            }
+            let mut ready = BinaryHeap::new();
+            for (v, &d) in degree.iter().enumerate() {
+                if d == 0 {
+                    ready.push(Reverse(v));
+                }
+            }
+            let mut order = Vec::with_capacity(n);
+            while let Some(Reverse(u)) = ready.pop() {
+                order.push(u);
+                for &v in &graph[u] {
+                    degree[v] -= 1;
+                    if degree[v] == 0 {
+                        ready.push(Reverse(v));
+                    }
+                }
+            }
+            (order.len() == n).then_some(order)
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let m: usize = it.next().unwrap().parse().unwrap();
+            let edges: Vec<_> = (0..m)
+                .map(|_| {
+                    let u = it.next().unwrap().parse().unwrap();
+                    let v = it.next().unwrap().parse().unwrap();
+                    (u, v)
+                })
+                .collect();
+            match topo_sort(n, &edges) {
+                Some(order) => println!(
+                    "{}",
+                    order
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+                None => println!("CYCLE"),
+            }
+        }
+    test_cases:
+    - input: |
+        4 4
+        1 0
+        2 0
+        3 1
+        3 2
+      expected: |
+        3 1 2 0
+      hidden: false
+    - input: |
+        3 3
+        0 1
+        1 2
+        2 0
+      expected: |
+        CYCLE
+      hidden: false
+    - input: |
+        5 2
+        4 2
+        3 1
+      expected: |
+        0 3 1 4 2
+      hidden: true
+    - input: |
+        4 4
+        0 1
+        1 2
+        2 3
+        3 1
+      expected: |
+        CYCLE
+      hidden: true
+    - input: |
+        2 1
+        1 1
+      expected: |
+        CYCLE
+      hidden: true
+    - input: |
+        4 5
+        0 2
+        0 2
+        2 1
+        3 1
+        0 3
+      expected: |
+        0 2 3 1
+      hidden: true
+  explanation: |-
+    ### 为什么贪心选最小入度 0 节点一定得到字典序最小拓扑序？
+    用数学归纳法：假设前 $k$ 个位置已经达到所有合法拓扑序中的最小前缀，则第 $k+1$ 个位置的可选集合**严格等于**删去前 $k$ 个节点后所有入度为 `0` 的节点集合 $S$。选择 $\min(S)$ 既保证第 $k+1$ 位尽可能小，又因剩余子图仍为 DAG（必存在合法补全），不会阻塞后续可行性。因此最小堆驱动的 Kahn 算法一步到位得到全局字典序最小解。
+
+    ### Kahn BFS 与三色 DFS 的工程对比
+    - **Kahn BFS**：非递归无爆栈风险、天然支持「按优先级/字典序调度」与「分层求关键路径长度（DAG 最长路）」；
+    - **三色 DFS**（`0=未访, 1=递归栈中, 2=已完成`）：适合只需判环或打印环路径的场景，但在 $n = 10^5$ 链状图上 Python 易触达递归深度限制。
+- id: algorithms_006
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_dp_fenwick
+  tags:
+  - dp
+  - unbounded-knapsack
+  - coin-change
+  difficulty: 2
+  title: 零钱兑换最少硬币数（完全背包 1D DP）
+  prompt: |-
+    给定 $n$ 种不同面额的硬币（每种面额的数量**无限**）以及一个目标非负金额 `amount`。请计算凑出总金额 `amount` 所需的**最少硬币枚数**；如果无法由这些面额凑出，则输出 `-1`。
+
+    ### 输入格式
+    - 第 1 行：两个整数 $n, \text{amount}$（$1 \le n \le 50$，$0 \le \text{amount} \le 10^4$）。
+    - 第 2 行：$n$ 个正整数 $c_1, c_2, \dots, c_n$（$1 \le c_i \le 10^6$），表示硬币面额。
+
+    ### 输出格式
+    - 输出一个整数，表示凑出 `amount` 的最少硬币枚数；无解输出 `-1`。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    3 11
+    1 2 5
+    输出：
+    3
+    ```
+    说明：$11 = 5 + 5 + 1$，共 3 枚硬币。
+
+    **样例 2**
+    ```text
+    输入：
+    1 3
+    2
+    输出：
+    -1
+    ```
+  flashcard:
+    approach: |
+      **完全背包一维 DP**：
+      - **状态定义**：$dp[a]$ 表示凑出金额 $a$ 所需的最少硬币数；
+      - **初始化**：$dp[0] = 0$，其余 $dp[1 \dots \text{amount}] = \text{INF}$（取 `amount + 1` 即可，因为最小面额为 1 时最多用 `amount` 枚）；
+      - **转移方程**：枚举硬币面额 $c$，**正序**遍历 $a = c, c+1, \dots, \text{amount}$（正序允许同一硬币在当前轮被重复累加，对应完全背包）：
+        $$dp[a] = \min(dp[a],\ dp[a - c] + 1)$$
+      - **答案**：若 $dp[\text{amount}] \le \text{amount}$ 则输出之，否则输出 `-1`。
+    complexity: Time $O(n \cdot \text{amount})$，Space $O(\text{amount})$
+    edge_cases:
+    - '**贪心不可行反例**：面额 `[1, 3, 4]`、目标 `6`，贪心选 `4+1+1` 需 3 枚，而最优解 `3+3` 仅需 2 枚'
+    - '`amount = 0` 时需要 `0` 枚硬币（不是 `-1`）'
+    - 某些硬币面额可能大于 `amount`（如 `c = 10^6`），循环起点 `range(c, amount + 1)` 自动跳过，切勿直接访问 `dp[c]` 越界
+    - '`INF` 切勿设为 `INT_MAX`，否则 `dp[a - c] + 1` 在 C++ 中会发生有符号整型溢出 UB；取 `amount + 1` 安全且免溢出'
+    code_cloze:
+      language: python
+      template: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            INF = amount + 1
+            dp = [INF] * (amount + 1)
+            dp[0] = ___BLANK_1___
+            for c in coins:
+                for a in range(___BLANK_2___):
+                    if dp[a - c] + 1 < dp[a]:
+                        dp[a] = ___BLANK_3___
+            return dp[amount] if dp[amount] <= amount else -1
+      blanks:
+      - id: BLANK_1
+        hint: 凑出金额 0 所需的最少硬币数
+        answer: '0'
+      - id: BLANK_2
+        hint: 完全背包内层正序枚举容量区间 [c, amount]
+        answer: c, amount + 1
+      - id: BLANK_3
+        hint: 选一枚面额为 c 的硬币后的状态转移值
+        answer: dp[a - c] + 1
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+
+
+        def coin_change(coins: list[int], amount: int) -> int:
+            # TODO: 完全背包 1D DP 求凑出 amount 的最少硬币数，无解返回 -1
+            return -1
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            amount = int(tokens[1])
+            coins = [int(x) for x in tokens[2 : 2 + n]]
+            print(coin_change(coins, amount))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        int coin_change(const vector<int>& coins, int amount) {
+            // TODO: 完全背包 1D DP 求凑出 amount 的最少硬币数，无解返回 -1
+            (void)coins;
+            (void)amount;
+            return -1;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, amount = 0;
+            if (!(cin >> n >> amount)) {
+                return 0;
+            }
+            vector<int> coins(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> coins[i];
+            }
+            cout << coin_change(coins, amount) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn coin_change(coins: &[usize], amount: usize) -> i64 {
+            let _ = (coins, amount);
+            todo!("返回凑出目标金额的最少硬币数，无解时返回 -1")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let amount = it.next().unwrap().parse().unwrap();
+            let coins: Vec<usize> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", coin_change(&coins, amount));
+        }
+    solution:
+      python: |
+        import sys
+
+
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for c in coins:
+                if c > amount:
+                    continue
+                for a in range(c, amount + 1):
+                    cand = dp[a - c] + 1
+                    if cand < dp[a]:
+                        dp[a] = cand
+            return dp[amount] if dp[amount] <= amount else -1
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            amount = int(tokens[1])
+            coins = [int(x) for x in tokens[2 : 2 + n]]
+            print(coin_change(coins, amount))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        int coin_change(const vector<int>& coins, int amount) {
+            const int inf = amount + 1;
+            vector<int> dp(amount + 1, inf);
+            dp[0] = 0;
+            for (int c : coins) {
+                if (c > amount) {
+                    continue;
+                }
+                for (int a = c; a <= amount; ++a) {
+                    if (dp[a - c] + 1 < dp[a]) {
+                        dp[a] = dp[a - c] + 1;
+                    }
+                }
+            }
+            return dp[amount] <= amount ? dp[amount] : -1;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0, amount = 0;
+            if (!(cin >> n >> amount)) {
+                return 0;
+            }
+            vector<int> coins(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> coins[i];
+            }
+            cout << coin_change(coins, amount) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn coin_change(coins: &[usize], amount: usize) -> i64 {
+            let inf = amount + 1;
+            let mut dp = vec![inf; amount + 1];
+            dp[0] = 0;
+            for &coin in coins {
+                for value in coin..=amount {
+                    dp[value] = dp[value].min(dp[value - coin] + 1);
+                }
+            }
+            if dp[amount] == inf {
+                -1
+            } else {
+                dp[amount] as i64
+            }
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let amount = it.next().unwrap().parse().unwrap();
+            let coins: Vec<usize> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", coin_change(&coins, amount));
+        }
+    test_cases:
+    - input: |
+        3 11
+        1 2 5
+      expected: |
+        3
+      hidden: false
+    - input: |
+        1 3
+        2
+      expected: |
+        -1
+      hidden: false
+    - input: |
+        3 0
+        1 2 5
+      expected: |
+        0
+      hidden: true
+    - input: |
+        3 6
+        1 3 4
+      expected: |
+        2
+      hidden: true
+    - input: |
+        2 10
+        20 30
+      expected: |
+        -1
+      hidden: true
+    - input: |
+        4 6249
+        186 419 83 408
+      expected: |
+        20
+      hidden: true
+  explanation: |-
+    ### 背包 DP 的循环方向与内外层顺序口诀
+    - **0-1 背包（每件限用 1 次）**：外层物品、内层容量**倒序**（防止同一件物品在当轮被重复叠加）；
+    - **完全背包（每件无限次）**：外层物品、内层容量**正序**（`dp[a - c]` 可能已包含若干枚当前硬币 `c`，正序天然实现无限次复用）；
+    - **求最值（最少枚数）**：外层物品与外层容量均可；
+    - **求方案数（Coin Change II）**：
+      - 外层硬币、内层金额正序 $\Rightarrow$ **组合数**（不计硬币排列顺序）；
+      - 外层金额、内层硬币 $\Rightarrow$ **排列数**（如爬楼梯，计顺序）。
+- id: algorithms_007
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_hash_window
+  tags:
+  - monotonic-stack
+  - stack
+  - next-greater-element
+  - array
+  difficulty: 2
+  title: 每日温度 / 下一个更大元素距离（单调栈）
+  prompt: |-
+    给定长度为 $n$ 的整数序列 `nums`（如每日收盘价或温度）。对于每个位置 $i$（$0 \le i < n$），请计算从 $i$ 向右找到**第一个严格大于** `nums[i]` 的元素位置 $j$（$j > i$ 且 $\text{nums}[j] > \text{nums}[i]$）所需的下标距离 $j - i$；若右侧不存在严格更大的元素，则该位置输出 `0`。
+
+    ### 输入格式
+    - 第 1 行：整数 $n$（$0 \le n \le 2 \times 10^5$）。
+    - 第 2 行：$n$ 个空格分隔的整数 $a_0, a_1, \dots, a_{n-1}$（$-10^9 \le a_i \le 10^9$；当 $n = 0$ 时第 2 行可为空）。
+
+    ### 输出格式
+    - 单行输出 $n$ 个空格分隔的非负整数 `ans[0] ans[1] ... ans[n-1]`（当 $n = 0$ 时输出空行）。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    8
+    73 74 75 71 69 72 76 73
+    输出：
+    1 1 4 2 1 1 0 0
+    ```
+    说明：位置 2（`75`）右侧首个严格更大的元素是位置 6（`76`），距离为 $6 - 2 = 4$；最后两位右侧均无更大值，输出 `0`。
+
+    **样例 2**
+    ```text
+    输入：
+    4
+    30 40 50 60
+    输出：
+    1 1 1 0
+    ```
+  flashcard:
+    approach: |
+      **单调非递增栈（Monotonic Stack）存下标**：
+      栈中保存「尚未找到右侧首个严格更大元素」的位置下标，从栈底到栈顶对应的数值保持**单调不增**（$\text{nums}[s_0] \ge \text{nums}[s_1] \ge \dots$）：
+      1. 从左到右遍历下标 $i$（值 $x = \text{nums}[i]$）；
+      2. 只要栈非空且 `nums[stack[-1]] < x`（注意严格小于），说明 $i$ 就是栈顶 `prev` 右侧第一个严格更大的位置：弹出 `prev` 并置 `ans[prev] = i - prev`；
+      3. 将当前下标 `i` 压栈；
+      4. 遍历结束后，仍留在栈中的位置右侧均无更大值，`ans` 保持默认值 `0`。
+    complexity: Time $O(n)$（每个下标最多压栈、弹栈各一次），Space $O(n)$
+    edge_cases:
+    - 比较条件必须是严格 `<`（`nums[stack[-1]] < x`），不可写成 `<=`：例如 `[5, 5, 6]` 中前两个 `5` 必须跨越相等的 `5` 配对到 `6`，答案是 `[2, 1,
+      0]` 而非 `[1, 1, 0]`
+    - 结果数组初始化为全 `0`，单调递减序列所有元素都留在栈内，自然输出全 `0`
+    - 数组含负数或 $n = 0$、$n = 1$ 时均需正常处理（不可依赖正数假设）
+    - 栈内存**下标**而非数值，这样既能通过 `nums[stack[-1]]` 取值，又能直接算距离 `i - prev`
+    code_cloze:
+      language: python
+      template: |
+        def next_greater_distance(nums: list[int]) -> list[int]:
+            ans = [0] * len(nums)
+            stack: list[int] = []
+            for i, x in enumerate(nums):
+                while stack and ___BLANK_1___:
+                    prev = stack.pop()
+                    ans[prev] = ___BLANK_2___
+                ___BLANK_3___
+            return ans
+      blanks:
+      - id: BLANK_1
+        hint: 当前值 x 严格大于栈顶对应元素时触发结算
+        answer: nums[stack[-1]] < x
+      - id: BLANK_2
+        hint: 计算右侧首个严格更大元素与栈顶下标的距离
+        answer: i - prev
+      - id: BLANK_3
+        hint: 将当前下标压入单调栈等待右侧更大元素
+        answer: stack.append(i)
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+
+
+        def next_greater_distance(nums: list[int]) -> list[int]:
+            # TODO: 用单调栈求每个位置到右侧首个严格更大元素的距离
+            return [0] * len(nums)
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                print()
+                return
+            n = int(tokens[0])
+            nums = [int(x) for x in tokens[1 : 1 + n]]
+            ans = next_greater_distance(nums)
+            print(" ".join(map(str, ans)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> next_greater_distance(const vector<int>& nums) {
+            // TODO: 用单调栈求每个位置到右侧首个严格更大元素的距离
+            return vector<int>(nums.size(), 0);
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                cout << '\n';
+                return 0;
+            }
+            vector<int> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            vector<int> ans = next_greater_distance(nums);
+            for (int i = 0; i < n; ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn next_greater_distance(nums: &[i64]) -> Vec<usize> {
+            let _ = nums;
+            todo!("计算到右侧第一个更大元素的距离，不存在时填 0")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = next_greater_distance(&nums);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    solution:
+      python: |
+        import sys
+
+
+        def next_greater_distance(nums: list[int]) -> list[int]:
+            ans = [0] * len(nums)
+            stack: list[int] = []
+            for i, x in enumerate(nums):
+                while stack and nums[stack[-1]] < x:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                print()
+                return
+            n = int(tokens[0])
+            nums = [int(x) for x in tokens[1 : 1 + n]]
+            ans = next_greater_distance(nums)
+            print(" ".join(map(str, ans)))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        vector<int> next_greater_distance(const vector<int>& nums) {
+            int n = static_cast<int>(nums.size());
+            vector<int> ans(n, 0);
+            vector<int> st;
+            st.reserve(n);
+            for (int i = 0; i < n; ++i) {
+                while (!st.empty() && nums[st.back()] < nums[i]) {
+                    int prev = st.back();
+                    st.pop_back();
+                    ans[prev] = i - prev;
+                }
+                st.push_back(i);
+            }
+            return ans;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                cout << '\n';
+                return 0;
+            }
+            vector<int> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            vector<int> ans = next_greater_distance(nums);
+            for (int i = 0; i < n; ++i) {
+                if (i > 0) cout << ' ';
+                cout << ans[i];
+            }
+            cout << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn next_greater_distance(nums: &[i64]) -> Vec<usize> {
+            let mut ans = vec![0; nums.len()];
+            let mut stack: Vec<usize> = Vec::new();
+            for (i, &value) in nums.iter().enumerate() {
+                while let Some(&j) = stack.last()
+                    && nums[j] < value
+                {
+                    stack.pop();
+                    ans[j] = i - j;
+                }
+                stack.push(i);
+            }
+            ans
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            let ans = next_greater_distance(&nums);
+            println!(
+                "{}",
+                ans.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+    test_cases:
+    - input: |
+        8
+        73 74 75 71 69 72 76 73
+      expected: |
+        1 1 4 2 1 1 0 0
+      hidden: false
+    - input: |
+        4
+        30 40 50 60
+      expected: |
+        1 1 1 0
+      hidden: false
+    - input: |
+        5
+        90 80 70 60 50
+      expected: |
+        0 0 0 0 0
+      hidden: true
+    - input: |
+        6
+        5 5 5 5 5 6
+      expected: |
+        5 4 3 2 1 0
+      hidden: true
+    - input: |
+        5
+        -10 -10 -5 -20 -1
+      expected: |
+        2 1 2 1 0
+      hidden: true
+    - input: |
+        1
+        42
+      expected: |
+        0
+      hidden: true
+  explanation: |-
+    ### 单调栈的四类高频变形（一通百通）
+    只要题目出现「找每个元素左/右侧**第一个**更大/更小的元素」，立刻套用单调栈：
+    - **右侧第一个严格更大**：从左到右扫描，栈单调不增（`nums[st[-1]] < x` 时弹出）；
+    - **右侧第一个严格更小**：从左到右扫描，栈单调不减（`nums[st[-1]] > x` 时弹出）；
+    - **柱状图最大矩形 / 接雨水**：在单调递增/递减栈弹出栈顶时，**当前索引 `i` 是右边界、新栈顶 `st[-1]` 是左边界**，一次扫描同时获知左右两侧首个更小/更大位置。
+    - 在 C++ 中优先使用 `std::vector<int>` 搭配 `reserve(n)` 替代 `std::stack`（底层默认 `deque`），连续内存布局缓存友好且开销更低。
+- id: algorithms_008
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_graph_stream
+  tags:
+  - sliding-window
+  - deque
+  - vwap
+  - streaming
+  - quant-data
+  - precision
+  difficulty: 2
+  title: 滑动时间窗口 VWAP 计算（定量数据流）
+  prompt: |-
+    在量化实盘行情与因子流水线中，**VWAP（Volume-Weighted Average Price，成交量加权均价）**是最核心的微结构指标之一。
+
+    给定按时间戳 $t$ **非递减**到达的 $n$ 笔逐笔成交记录 `(t, price, qty)` 以及时间窗口宽度 $W$。每当第 $i$ 笔成交到达时，请计算当前左开右闭时间窗口 $(t_i - W,\ t_i]$ 内（包含本笔以及同时间戳先前到达的成交）所有成交的实时 VWAP：
+    $$\text{VWAP}_i = \frac{\sum_{j \in \text{window}_i} \text{price}_j \times \text{qty}_j}{\sum_{j \in \text{window}_i} \text{qty}_j}$$
+    结果保留 **4 位小数**输出。
+
+    ### 输入格式
+    - 第 1 行：两个正整数 $n, W$（$1 \le n \le 2 \times 10^5$，$1 \le W \le 10^9$）。
+    - 接下来 $n$ 行：每行三个数 `t price qty`，其中 `t` 为非负 64 位整数时间戳（$0 \le t \le 10^{12}$，保证非递减），`price` 为正浮点数（$0 < \text{price} \le 10^6$），`qty` 为正整数成交量（$1 \le \text{qty} \le 10^6$）。
+
+    ### 输出格式
+    - 输出 $n$ 行，第 $i$ 行为第 $i$ 笔成交到达后窗口 $(t_i - W,\ t_i]$ 内的 VWAP，四舍五入保留 4 位小数（如 `101.5000`）。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    4 10
+    1 100.0 10
+    5 102.0 30
+    11 104.0 10
+    12 106.0 40
+    输出：
+    100.0000
+    101.5000
+    102.5000
+    104.2500
+    ```
+    说明：第 3 笔成交到达时刻 $t = 11$，窗口为 $(1, 11]$，因此 $t = 1$ 的成交过期移出，窗口内仅剩 `(5, 102.0, 30)` 与 `(11, 104.0, 10)`，$\text{VWAP} = (3060 + 1040) / 40 = 102.5000$。
+
+    **样例 2**
+    ```text
+    输入：
+    4 5
+    10 50.0 100
+    10 52.0 100
+    10 51.0 200
+    15 60.0 100
+    输出：
+    50.0000
+    51.0000
+    51.0000
+    60.0000
+    ```
+    说明：同时间戳 `t = 10` 的三笔依次累计；到达 `t = 15` 时窗口为 `(10, 15]`，所有 `t = 10` 的成交同时过期。
+  flashcard:
+    approach: |
+      使用 **时间滑动队列（`deque`）+ 增量维护分子分母**：
+      维护队列 `dq` 存放窗口 `(t - W, t]` 内活跃成交 `(ts, price, qty)`，同时维护运行和 `sum_pq`（总成交额）与 `sum_q`（总成交量）：
+      1. 新成交 `(t, price, qty)` 到达时，先循环弹出队首所有满足 `dq[0].ts <= t - W` 的过期成交，并从 `sum_pq`、`sum_q` 中同步扣减；
+      2. 若弹出后队列变空，主动将 `sum_pq = 0.0` 清零消除浮点残差；
+      3. 将当前成交入队，累加 `sum_pq += price * qty` 与 `sum_q += qty`；
+      4. 输出 `sum_pq / sum_q`（格式化为 4 位小数）。
+    complexity: Time $O(n)$（每笔成交至多入队、出队各一次），Space $O(n)$（最坏全部成交落入同一窗口）
+    edge_cases:
+    - 左开右闭边界 `ts <= t - W` 必须含等号：`W = 10` 时，`t = 10` 的窗口为 `(0, 10]`，时间戳 `0` 应被淘汰而 `1` 保留
+    - '**浮点加减漂移（Cancellation Drift）**：长序列不断加减 `double` 成交额会累积舍入误差，至少应在窗口清空时重置 `sum_pq = 0.0`；在实盘 C++ 系统中更推荐将价格转为整数
+      Tick（`int64_t` / `__int128`）或定期按队列重算校验'
+    - 时间戳 `t` 可达 $10^{12}$、累计成交量 `sum_q` 可达 $2 \times 10^{11}$，C++ 中 `t`、`W`、`sum_q` 必须使用 `long long`，避免 32
+      位整数溢出
+    - 因为先淘汰旧记录再把当前笔（`qty >= 1`）入队，窗口内至少有 1 笔有效成交，`sum_q > 0` 恒成立，无除零风险
+    code_cloze:
+      language: python
+      template: |
+        from collections import deque
+
+        def sliding_vwap(trades: list[tuple[int, float, int]], w: int) -> list[float]:
+            dq: deque[tuple[int, float, int]] = deque()
+            sum_pq = 0.0
+            sum_q = 0
+            res: list[float] = []
+            for t, price, qty in trades:
+                while dq and ___BLANK_1___:
+                    _, old_p, old_q = dq.popleft()
+                    sum_pq -= ___BLANK_2___
+                    sum_q -= old_q
+                if not dq:
+                    sum_pq = 0.0
+                dq.append((t, price, qty))
+                sum_pq += price * qty
+                sum_q += qty
+                res.append(___BLANK_3___)
+            return res
+      blanks:
+      - id: BLANK_1
+        hint: 左开右闭时间窗 (t - W, t] 的队首过期条件
+        answer: dq[0][0] <= t - w
+      - id: BLANK_2
+        hint: 过期成交出队时需扣减的成交额
+        answer: old_p * old_q
+      - id: BLANK_3
+        hint: 窗口内成交量加权均价计算公式
+        answer: sum_pq / sum_q
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+        from collections import deque
+
+
+        def sliding_vwap(trades: list[tuple[int, float, int]], w: int) -> list[float]:
+            # TODO: 对每笔成交维护时间窗 (t - w, t] 内的 VWAP
+            _ = deque
+            return []
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            w = int(tokens[1])
+            trades: list[tuple[int, float, int]] = []
+            pos = 2
+            for _ in range(n):
+                t = int(tokens[pos])
+                price = float(tokens[pos + 1])
+                qty = int(tokens[pos + 2])
+                trades.append((t, price, qty))
+                pos += 3
+            ans = sliding_vwap(trades, w)
+            sys.stdout.write("\n".join(f"{v:.4f}" for v in ans) + "\n")
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <deque>
+        #include <iomanip>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        struct Trade {
+            long long t;
+            double price;
+            long long qty;
+        };
+
+        vector<double> sliding_vwap(const vector<Trade>& trades, long long w) {
+            // TODO: 对每笔成交维护时间窗 (t - w, t] 内的 VWAP
+            (void)trades;
+            (void)w;
+            return {};
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            long long w = 0;
+            if (!(cin >> n >> w)) {
+                return 0;
+            }
+            vector<Trade> trades(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> trades[i].t >> trades[i].price >> trades[i].qty;
+            }
+            vector<double> ans = sliding_vwap(trades, w);
+            cout << fixed << setprecision(4);
+            for (double v : ans) {
+                cout << v << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn sliding_vwap(trades: &[(i64, f64, i64)], window: i64) -> Vec<f64> {
+            let _ = (trades, window);
+            todo!("计算每笔交易到达时窗口 (t - W, t] 内的成交量加权均价")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let window = it.next().unwrap().parse().unwrap();
+            let trades: Vec<_> = (0..n)
+                .map(|_| {
+                    let time = it.next().unwrap().parse().unwrap();
+                    let price = it.next().unwrap().parse().unwrap();
+                    let qty = it.next().unwrap().parse().unwrap();
+                    (time, price, qty)
+                })
+                .collect();
+            for v in sliding_vwap(&trades, window) {
+                println!("{v:.4}");
+            }
+        }
+    solution:
+      python: |
+        import sys
+        from collections import deque
+
+
+        def sliding_vwap(trades: list[tuple[int, float, int]], w: int) -> list[float]:
+            dq: deque[tuple[int, float, int]] = deque()
+            sum_pq = 0.0
+            sum_q = 0
+            res: list[float] = []
+            for t, price, qty in trades:
+                cutoff = t - w
+                while dq and dq[0][0] <= cutoff:
+                    _, old_p, old_q = dq.popleft()
+                    sum_pq -= old_p * old_q
+                    sum_q -= old_q
+                if not dq:
+                    sum_pq = 0.0
+                dq.append((t, price, qty))
+                sum_pq += price * qty
+                sum_q += qty
+                res.append(sum_pq / sum_q)
+            return res
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            w = int(tokens[1])
+            trades: list[tuple[int, float, int]] = []
+            pos = 2
+            for _ in range(n):
+                t = int(tokens[pos])
+                price = float(tokens[pos + 1])
+                qty = int(tokens[pos + 2])
+                trades.append((t, price, qty))
+                pos += 3
+            ans = sliding_vwap(trades, w)
+            sys.stdout.write("\n".join(f"{v:.4f}" for v in ans) + "\n")
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <deque>
+        #include <iomanip>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        struct Trade {
+            long long t;
+            double price;
+            long long qty;
+        };
+
+        vector<double> sliding_vwap(const vector<Trade>& trades, long long w) {
+            deque<Trade> dq;
+            double sum_pq = 0.0;
+            long long sum_q = 0;
+            vector<double> res;
+            res.reserve(trades.size());
+
+            for (const auto& tr : trades) {
+                long long cutoff = tr.t - w;
+                while (!dq.empty() && dq.front().t <= cutoff) {
+                    const auto& old = dq.front();
+                    sum_pq -= old.price * static_cast<double>(old.qty);
+                    sum_q -= old.qty;
+                    dq.pop_front();
+                }
+                if (dq.empty()) {
+                    sum_pq = 0.0;
+                }
+                dq.push_back(tr);
+                sum_pq += tr.price * static_cast<double>(tr.qty);
+                sum_q += tr.qty;
+                res.push_back(sum_pq / static_cast<double>(sum_q));
+            }
+            return res;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            long long w = 0;
+            if (!(cin >> n >> w)) {
+                return 0;
+            }
+            vector<Trade> trades(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> trades[i].t >> trades[i].price >> trades[i].qty;
+            }
+            vector<double> ans = sliding_vwap(trades, w);
+            cout << fixed << setprecision(4);
+            for (double v : ans) {
+                cout << v << '\n';
+            }
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn sliding_vwap(trades: &[(i64, f64, i64)], window: i64) -> Vec<f64> {
+            let mut left = 0;
+            let mut amount = 0.0;
+            let mut volume = 0;
+            let mut ans = Vec::with_capacity(trades.len());
+            for (i, &(time, price, qty)) in trades.iter().enumerate() {
+                while left < i && trades[left].0 <= time - window {
+                    let (_, old_price, old_qty) = trades[left];
+                    amount -= old_price * old_qty as f64;
+                    volume -= old_qty;
+                    left += 1;
+                }
+                if volume == 0 {
+                    amount = 0.0;
+                }
+                amount += price * qty as f64;
+                volume += qty;
+                ans.push(amount / volume as f64);
+            }
+            ans
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+
+            let window = it.next().unwrap().parse().unwrap();
+            let trades: Vec<_> = (0..n)
+                .map(|_| {
+                    let time = it.next().unwrap().parse().unwrap();
+                    let price = it.next().unwrap().parse().unwrap();
+                    let qty = it.next().unwrap().parse().unwrap();
+                    (time, price, qty)
+                })
+                .collect();
+            for v in sliding_vwap(&trades, window) {
+                println!("{v:.4}");
+            }
+        }
+    test_cases:
+    - input: |
+        4 10
+        1 100.0 10
+        5 102.0 30
+        11 104.0 10
+        12 106.0 40
+      expected: |
+        100.0000
+        101.5000
+        102.5000
+        104.2500
+      hidden: false
+    - input: |
+        4 5
+        10 50.0 100
+        10 52.0 100
+        10 51.0 200
+        15 60.0 100
+      expected: |
+        50.0000
+        51.0000
+        51.0000
+        60.0000
+      hidden: false
+    - input: |
+        4 10
+        0 10.0 10
+        1 20.0 10
+        10 40.0 20
+        11 50.0 10
+      expected: |
+        10.0000
+        15.0000
+        33.3333
+        43.3333
+      hidden: true
+    - input: |
+        4 60
+        100 12.34 50
+        120 12.66 50
+        1000 99.99 10
+        1059 100.01 10
+      expected: |
+        12.3400
+        12.5000
+        99.9900
+        100.0000
+      hidden: true
+    - input: |
+        1 1
+        0 123.4567 7
+      expected: |
+        123.4567
+      hidden: true
+    - input: |
+        5 100
+        1700000000000 10.12 1000000
+        1700000000020 10.35 500000
+        1700000000050 9.88 1500000
+        1700000000100 10.50 1000000
+        1700000000120 10.75 2000000
+      expected: |
+        10.1200
+        10.1967
+        10.0383
+        10.1650
+        10.4044
+      hidden: true
+  explanation: |-
+    ### 数据处理中的三个边界条件
+    1. **数值稳定性（浮点漂移）**：如果连续运行一整天（数百万笔逐笔成交），对 `sum_pq` 反复做 `+=` 和 `-=` 会导致灾难性抵消（例如先加一笔 `1e10` 的大单再减去它，留下的低位精度误差永远残留在 `sum_pq` 里）。生产环境通常采用三种手段之一：
+       - **定点数（Fixed-Point Integer）**：交易所价格存在最小变动价位（如 `0.0001` 元），将 `price` 乘以 $10^4$ 转为 `int64_t`，分子用 `__int128` 累加，完全零舍入误差；
+       - **两栈模拟队列（Two-Stack Queue）**：仅做加法不减法，每笔均摊 $O(1)$，彻底规避减法抵消；
+       - **周期性重算 / 窗口清空重置**：每出队 $K$ 次或队列清空时重置累加器。
+    2. **乱序 / 迟到成交（Out-of-Order Ticks）**：若输入流不保证时间戳非递减（存在网卡乱序或跨机房同步延迟），`deque` 失效，需要改用**事件时间水印（Watermark）+ 按时间排序的平衡树 / 最小堆**，或在批处理框架（Polars `rolling` / SQL `RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW`）中先按 `event_time` 稳定排序再开窗。
+    3. **多标的并发维护**：按 `symbol` 分桶维护各自的 `deque + (sum_pq, sum_q)`；若需统一按全局最新时间淘汰所有静默标的，可再配一个全局队列或时间轮。
+- id: algorithms_009
+  type: coding
+  module: algorithms
+  tracks:
+  - code
+  chapter: algo_dp_fenwick
+  tags:
+  - dp
+  - circular-array
+  - house-robber
+  difficulty: 2
+  title: 环形数组不相邻最大和（打家劫舍 II，两次 1D DP）
+  prompt: |-
+    有 $n$ 个非负权重的节点排成一个**首尾相连的环**（即下标 `0` 与下标 `n - 1` 也视为相邻），每个节点的收益为 `nums[i]`。
+
+    请从中选出若干个节点，要求**任意两个相邻节点不能同时被选中**，使得所选节点的收益总和最大。
+
+    ### 输入格式
+    - 第 1 行：一个正整数 $n$（$1 \le n \le 2 \times 10^5$）。
+    - 第 2 行：$n$ 个空格分隔的非负整数 `nums[i]`（$0 \le \text{nums}[i] \le 10^9$）。
+
+    ### 输出格式
+    - 输出一个非负整数，表示合法选择的最大收益总和（C++ 请使用 `long long` 防溢出）。
+
+    ### 样例
+    **样例 1**
+    ```text
+    输入：
+    3
+    2 3 2
+    输出：
+    3
+    ```
+    说明：`nums[0]` 与 `nums[2]` 在环上相邻不可同时选，最优只选 `nums[1] = 3`。
+
+    **样例 2**
+    ```text
+    输入：
+    4
+    1 2 3 1
+    输出：
+    4
+    ```
+    说明：选 `nums[0] = 1` 与 `nums[2] = 3`，不相邻且总和最大为 `4`。
+  flashcard:
+    approach: |-
+      **破环成链（两次线性 1D DP 取最大）**：
+      1. 先特判 $n = 1$：环上唯一节点无冲突，直接返回 `nums[0]`；
+      2. 当 $n \ge 2$ 时，由于下标 `0` 与 `n - 1` 互为邻居，**绝不可能同时选中两者**，因此所有合法方案必然完整覆盖在以下两个线性子问题之一中：
+         - **情形 A（不选末尾 `n - 1`）**：在链 `nums[0 .. n - 2]` 上跑线性打家劫舍；
+         - **情形 B（不选首位 `0`）**：在链 `nums[1 .. n - 1]` 上跑线性打家劫舍；
+      3. 线性子问题用滚动变量 `prev2, prev1` 维护前两步最优解，转移为 `cur = max(prev1, prev2 + nums[i])`，最终返回两种情形的最大值。
+    complexity: Time $O(n)$，Space $O(1)$ 额外空间
+    edge_cases:
+    - '**$n = 1$ 致命边界**：若不先特判 `len(nums) == 1`，切片 `nums[0..n-2]` 与 `nums[1..n-1]` 均为空区间，会错误返回 `0` 而非 `nums[0]`！'
+    - 最优解可能连续跳过 2 个元素（例如 `[10, 1, 1, 10, 2]` 选下标 `0` 和 `3`），`dp` 转移自然涵盖跳 1 步或跳多步，切忌用奇偶下标和代替 DP
+    - 累加和可达 $10^5 \times 10^9 = 10^{14}$，C++ 必须用 `long long`
+    - 注意情形 A「不选末尾」并不强制必须选 `0`（同样涵盖首尾都不选的方案），因此两情形之并集严格等于原问题可行域
+    code_cloze:
+      language: python
+      template: |
+        def rob_circle(nums: list[int]) -> int:
+            if len(nums) == 1:
+                return ___BLANK_1___
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi):
+                    prev2, prev1 = prev1, ___BLANK_2___
+                return prev1
+
+            return ___BLANK_3___
+      blanks:
+      - id: BLANK_1
+        hint: n = 1 单节点环时的直接返回值
+        answer: nums[0]
+      - id: BLANK_2
+        hint: 线性子问题中决定跳过或选取 nums[i] 的状态转移表达式
+        answer: max(prev1, prev2 + nums[i])
+      - id: BLANK_3
+        hint: 破环成两条线性链 [0, n-1) 与 [1, n) 并取最大值的调用表达式
+        answer: max(rob_linear(0, len(nums) - 1), rob_linear(1, len(nums)))
+  coding:
+    io_mode: stdin_stdout
+    languages:
+    - python
+    - cpp
+    - rust
+    starter:
+      python: |
+        import sys
+
+
+        def rob_circle(nums: list[int]) -> int:
+            # TODO: 返回环形数组不选相邻元素的最大和
+            _ = nums
+            return 0
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            nums = [int(x) for x in tokens[1 : 1 + n]]
+            print(rob_circle(nums))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        long long rob_circle(const vector<long long>& nums) {
+            // TODO: 返回环形数组不选相邻元素的最大和
+            (void)nums;
+            return 0;
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                return 0;
+            }
+            vector<long long> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            cout << rob_circle(nums) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn rob_circle(nums: &[i64]) -> i64 {
+            let _ = nums;
+            todo!("求环形数组中不相邻元素的最大和")
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", rob_circle(&nums));
+        }
+    solution:
+      python: |
+        import sys
+
+
+        def rob_circle(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = 0
+                prev1 = 0
+                for i in range(lo, hi):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 1), rob_linear(1, n))
+
+
+        def main() -> None:
+            tokens = sys.stdin.read().split()
+            if not tokens:
+                return
+            n = int(tokens[0])
+            nums = [int(x) for x in tokens[1 : 1 + n]]
+            print(rob_circle(nums))
+
+
+        if __name__ == "__main__":
+            main()
+      cpp: |
+        #include <algorithm>
+        #include <iostream>
+        #include <vector>
+
+        using namespace std;
+
+        static long long rob_linear(const vector<long long>& nums, int lo, int hi) {
+            long long prev2 = 0;
+            long long prev1 = 0;
+            for (int i = lo; i < hi; ++i) {
+                long long cur = max(prev1, prev2 + nums[i]);
+                prev2 = prev1;
+                prev1 = cur;
+            }
+            return prev1;
+        }
+
+        long long rob_circle(const vector<long long>& nums) {
+            int n = static_cast<int>(nums.size());
+            if (n == 1) {
+                return nums[0];
+            }
+            return max(rob_linear(nums, 0, n - 1), rob_linear(nums, 1, n));
+        }
+
+        int main() {
+            ios::sync_with_stdio(false);
+            cin.tie(nullptr);
+
+            int n = 0;
+            if (!(cin >> n)) {
+                return 0;
+            }
+            vector<long long> nums(n);
+            for (int i = 0; i < n; ++i) {
+                cin >> nums[i];
+            }
+            cout << rob_circle(nums) << '\n';
+            return 0;
+        }
+      rust: |
+        use std::io;
+
+        fn rob_circle(nums: &[i64]) -> i64 {
+            fn linear(values: &[i64]) -> i64 {
+                let (mut prev, mut best) = (0, 0);
+                for &value in values {
+                    (prev, best) = (best, best.max(prev + value));
+                }
+                best
+            }
+            match nums {
+                [] => 0,
+                [value] => *value,
+                _ => linear(&nums[1..]).max(linear(&nums[..nums.len() - 1])),
+            }
+        }
+
+        fn main() {
+            let input = io::read_to_string(io::stdin()).unwrap();
+            let mut it = input.split_whitespace();
+            let n: usize = it.next().unwrap().parse().unwrap();
+            let nums: Vec<i64> = it.take(n).map(|s| s.parse().unwrap()).collect();
+            println!("{}", rob_circle(&nums));
+        }
+    test_cases:
+    - input: |
+        3
+        2 3 2
+      expected: |
+        3
+      hidden: false
+    - input: |
+        4
+        1 2 3 1
+      expected: |
+        4
+      hidden: false
+    - input: |
+        1
+        99
+      expected: |
+        99
+      hidden: true
+    - input: |
+        2
+        10 25
+      expected: |
+        25
+      hidden: true
+    - input: |
+        5
+        10 1 1 10 2
+      expected: |
+        20
+      hidden: true
+    - input: |
+        6
+        1000000000 1 1000000000 1 1000000000 1
+      expected: |
+        3000000000
+      hidden: true
+  explanation: |-
+    ### 环形 DP 的通用拆解套路
+    当一维 DP 被加上**首尾相邻约束**时，一般有两种标准破环方法：
+    1. **按边界决策分类（本题最优）**：枚举首尾的互斥状态——排除 `n - 1` 跑 `[0, n - 2]`，排除 `0` 跑 `[1, n - 1]`，两者均严格满足环上不相邻且无遗漏覆盖「首尾都不选」的情形，复杂度与链式完全一致仍为 $O(n)$ 时间、$O(1)$ 空间；
+    2. **倍长数组 $2n$ + 滑动窗口/区间 DP**：适用于「环形最大子数组和」「石子合并」等不限于首尾单边互斥的环形问题。
+
+    ### 系列追问：树形打家劫舍（House Robber III）
+    若节点排成二叉树、父子节点不能同选，则对每个子树后序 DFS 返回二元组 `(rob_root, skip_root)`：
+    - `rob_root = val + left.skip + right.skip`
+    - `skip_root = max(left) + max(right)`
+    时间与空间均为 $O(n)$。

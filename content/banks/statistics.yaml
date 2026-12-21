@@ -1,0 +1,1689 @@
+module: statistics
+version: 1
+questions:
+- id: statistics_001
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - academy
+  - inference
+  difficulty: 1
+  title: 读懂双侧检验
+  prompt: 事先固定的双侧检验给出 p=0.03。模型假设成立时，这个值表示什么？
+  options:
+  - key: A
+    text: 零假设为真的概率为 3%
+  - key: B
+    text: 下一次检验拒绝的概率为 97%
+  - key: C
+    text: 策略亏损概率为 3%
+  - key: D
+    text: 零假设下统计量至少同样极端的概率为 3%
+  answer:
+  - D
+  explanation: 尾概率的计算以零假设为条件，既没有给出后验概率，也没有预测下次收益。
+- id: statistics_002
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - academy
+  - inference
+  difficulty: 2
+  title: 十行数据有几次独立观测
+  prompt: 五个独立同分布交易日，每日收益方差 σ²>0。每一天都被原样记录两次。哪些说法成立？
+  options:
+  - key: A
+    text: 十行均值等于五日均值
+  - key: B
+    text: 十行均值真实方差为 σ²/5
+  - key: C
+    text: 十行均值真实方差为 σ²/10
+  - key: D
+    text: 同一天两条记录的协方差为 σ²
+  answer:
+  - A
+  - B
+  - D
+  explanation: 每个日期在均值中仍占 1/5。重复项完全相同，其协方差等于自身方差。
+- id: statistics_003
+  type: short_answer
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - academy
+  - inference
+  difficulty: 3
+  title: 交易成本改变结论吗
+  prompt: 四日毛收益为 1、3、5、7 基点，每日固定成本 1 基点。假设净收益独立同分布且正态。双侧 95% 的 t 临界值为 3.182。求净均值区间并解释零均值检验。
+  rubric_points:
+  - id: r1
+    text: 求净序列、均值 3 和离差平方和 20
+    weight: 30
+  - id: r2
+    text: 按自由度 3 算 s²=20/3、标准误 √(5/3) 和区间
+    weight: 40
+  - id: r3
+    text: 说明包含零、不能拒绝，并区分未拒绝与证明为零
+    weight: 30
+  model_answer: 净值变化以基点计为 (0,2,4,6)，均值 3，平方和 9+1+1+9=20。s²=20/3，标准误 √(5/3)≈1.291。区间 3±3.182×1.291≈[−1.11,7.11]。含零，在
+    5% 水平未拒绝零均值，也仍容许正负多种均值。
+  explanation: 固定费用平移区间，样本离散程度保持不变。
+- id: statistics_004
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - academy
+  - testing
+  difficulty: 2
+  title: 找回未展示的试验
+  prompt: 预登记 12 个窗口，报告只展示最优三个。全族水平 0.06，按 Bonferroni，最小原始 p=0.006。结论是什么？
+  options:
+  - key: A
+    text: 阈值 0.005，未通过
+  - key: B
+    text: 阈值 0.02，通过
+  - key: C
+    text: 阈值 0.06，通过
+  - key: D
+    text: 校正 p 为 0.0005，通过
+  answer:
+  - A
+  explanation: 按全部 12 项计算，校正 p=0.072，超过 0.06。
+- id: statistics_005
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - academy
+  - testing
+  difficulty: 2
+  title: 复制样本的代价
+  prompt: 每个独立冲击被原样登记三次，各冲击在零假设下独立且对称。哪些判断成立？
+  options:
+  - key: A
+    text: 等次数复制保持均值
+  - key: B
+    text: 每行独立翻符号保留了块内依赖
+  - key: C
+    text: 每个冲击一起翻符号能保留块内结构
+  - key: D
+    text: 把三行视作独立会夸大独立信息量
+  answer:
+  - A
+  - C
+  - D
+  explanation: 同一冲击的副本必须共享符号。复制使总和与行数同比增加，独立单位数保持原值。
+- id: statistics_006
+  type: short_answer
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - academy
+  - testing
+  difficulty: 3
+  title: 小样本右尾检验
+  prompt: 三块净差为 3、2、−1 bp。零假设下固定绝对值，各块独立等概率翻符号。用总和作右尾统计量，列出所有可能总和（含重复），算精确 p，再按五个候选、全族 5% 做 Bonferroni 判断。
+  rubric_points:
+  - id: p1
+    text: 给出观测和 4 与八个总和，保留两个零
+    weight: 30
+  - id: p2
+    text: 含等号计数 2 并算出 0.25
+    weight: 40
+  - id: p3
+    text: 比较 0.01 阈值并说明未拒绝的含义
+    weight: 30
+  model_answer: 观测 4。八个和为 −6、−4、−2、0、0、2、4、6。右尾含 4 和 6，p=2/8=0.25。阈值 0.05/5=0.01，证据不足，不能由此断言真实效应为零。
+  explanation: 枚举的等概率单位是符号配置，合并相同总和时必须保留频数。
+- id: statistics_007
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - variance
+  - equicorrelation
+  - effective_sample_size
+  - statistics
+  difficulty: 2
+  title: 等相关观测下的样本均值方差与有效样本量 N_eff
+  prompt: |-
+    在股票截面因子研究中，某行业板块内共有 $N$ 只股票的残差收益率 $r_1, r_2, \dots, r_N$，各自具有相同的方差 $\text{Var}(r_i) = \sigma^2 > 0$，且任意两只不同股票之间存在相同的正相关系数 $\text{Corr}(r_i, r_j) = \rho > 0\;(i \ne j)$。
+
+    记该板块等权样本均值为 $\bar{r}_N = \frac{1}{N}\sum_{i=1}^{N} r_i$。定义「有效独立样本量」$N_{\text{eff}} = \frac{\sigma^2}{\text{Var}(\bar{r}_N)}$（即需要多少个 i.i.d. 同方差样本才能达到相同的均值方差）。则关于 $\text{Var}(\bar{r}_N)$ 与 $N_{\text{eff}}$，下列哪项**正确**？
+  options:
+  - key: A
+    text: $\text{Var}(\bar{r}_N) = \frac{\sigma^2}{N}(1 + \rho)$，$N_{\text{eff}} = \frac{N}{1 + \rho}$，且当 $N
+      \to \infty$ 时 $\text{Var}(\bar{r}_N) \to 0$
+  - key: B
+    text: $\text{Var}(\bar{r}_N) = \frac{\sigma^2}{N}\big(1 + (N - 1)\rho\big)$，$N_{\text{eff}} = \frac{N}{1
+      + (N - 1)\rho}$，且当 $N \to \infty$ 时 $N_{\text{eff}} \to \frac{1}{\rho}$
+  - key: C
+    text: $\text{Var}(\bar{r}_N) = \frac{\sigma^2}{N}(1 - \rho) + \rho^2\sigma^2$，$N_{\text{eff}} = \frac{N}{1
+      + N\rho^2}$
+  - key: D
+    text: $\text{Var}(\bar{r}_N) = \frac{\sigma^2}{N}(1 + N\rho)$，$N_{\text{eff}} = \frac{N}{1 + N\rho}$，且当
+      $N \to \infty$ 时 $\text{Var}(\bar{r}_N) \to \rho\sigma^2$
+  answer:
+  - B
+  explanation: |-
+    直接展开等权均值 $\bar{r}_N = \frac{1}{N}\sum_{i=1}^{N} r_i$ 的方差：协方差矩阵共有 $N$ 个对角元（各为 $\sigma^2$）与 $N(N - 1)$ 个非对角元（各为 $\rho\sigma^2$）：
+
+    $$
+    \begin{aligned}
+    \text{Var}(\bar{r}_N)
+    &= \frac{1}{N^2}\left(\sum_{i=1}^{N} \text{Var}(r_i) + \sum_{i \ne j} \text{Cov}(r_i, r_j)\right) \\
+    &= \frac{1}{N^2}\Big(N\sigma^2 + N(N - 1)\rho\sigma^2\Big) \\
+    &= \frac{\sigma^2}{N}\big(1 + (N - 1)\rho\big) = \sigma^2\left(\rho + \frac{1 - \rho}{N}\right)
+    \end{aligned}
+    $$
+
+    由此立刻算出有效独立样本量（Design Effect 的倒数）：
+
+    $$
+    N_{\text{eff}} = \frac{\sigma^2}{\text{Var}(\bar{r}_N)} = \frac{N}{1 + (N - 1)\rho} = \frac{1}{\rho + \frac{1 - \rho}{N}}
+    $$
+
+    **关键极限与边界验证**：
+    - 取 $N = 1$：$\text{Var}(\bar{r}_1) = \sigma^2,\; N_{\text{eff}} = 1$（选项 D 在 $N = 1$ 时给出 $(1 + \rho)\sigma^2 \ne \sigma^2$，立判错误）；
+    - 取 $\rho = 0$：退化回经典 i.i.d. 结论 $\text{Var}(\bar{r}_N) = \frac{\sigma^2}{N},\; N_{\text{eff}} = N$；
+    - 取 $N \to \infty$（且 $\rho > 0$）：方差**不会归零**，而是收敛至不可分散下限 $\rho\sigma^2$，同时有效独立样本量存在硬天花板：
+      $$
+      \lim_{N \to \infty} N_{\text{eff}} = \frac{1}{\rho}
+      $$
+
+    **量化研究警示**：哪怕板块里有 $N = 500$ 只股票，只要截面相关性 $\rho = 0.25$，有效独立样本量也严格小于 $\frac{1}{0.25} = 4$！如果研究员天真地用 i.i.d. 标准误 $\sigma / \sqrt{N}$ 算 $t$ 统计量，真实标准误会被低估 $\sqrt{1 + (N-1)\rho} \approx 11.2$ 倍，制造大量虚假显著因子（在聚类数据或重叠收益率窗口中同理）。
+
+    综上，正确答案选 **B**。
+- id: statistics_008
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - multiple_testing
+  - bonferroni
+  - backtest_overfitting
+  - sharpe_ratio
+  difficulty: 2
+  title: 多重检验族错误率、Bonferroni 校正与数据挖掘夏普虚高
+  prompt: |-
+    某量化研究员在历史数据上同时测试了 $M = 100$ 个相互独立、但**真实超额期望收益均为 $0$**（即全为纯噪音无 Alpha）的候选策略。对每个策略单独进行单侧显著性检验，单次检验显著性水平固定为 $\alpha = 5\%$（$p < 0.05$ 即判为「显著有效」）。
+
+    关于至少出现 $1$ 个假阳性策略的概率（族错误率 FWER）、Bonferroni 校正阈值，以及从这 $100$ 个策略中挑选**样本内最高夏普比率**所带来的过拟合效应，下列哪项**正确**？
+  options:
+  - key: A
+    text: 至少出现 $1$ 个假阳性的概率仍为 $5\%$；仅当策略高度正相关时 FWER 才显著膨胀，独立尝试下无需按 $M$ 缩放阈值，且最大夏普均值保持在 $0$ 附近
+  - key: B
+    text: 至少出现 $1$ 个假阳性的概率为 $1 - 0.95^{100} \approx 99.4\%$；Bonferroni 校正将单次阈值调至 $\alpha_{\text{adj}} = \frac{0.05}{\sqrt{100}}
+      = 0.5\%$，且纯噪音最大夏普按 $\ln M$ 增长
+  - key: C
+    text: 至少出现 $1$ 个假阳性的概率为 $1 - 0.95^{100} \approx 99.4\%$；Bonferroni 校正需将单次阈值收紧至 $\alpha_{\text{adj}} = \frac{0.05}{100}
+      = 0.05\%$，且纯噪音最大夏普按 $\sqrt{2\ln M}$ 级别虚高
+  - key: D
+    text: 至少出现 $1$ 个假阳性的概率约为 $100 \times 5\% / 2 = 25\%$；由于策略相互独立，挑选样本内 $t > 2.0$ 的最优策略无需按 $M$ 校正，其样本外夏普期望与样本内一致
+  answer:
+  - C
+  explanation: |-
+    **1. 族错误率（FWER）的爆炸式膨胀**
+    在 $M = 100$ 次独立原假设检验下，每次不犯第一类错误（不误报）的概率为 $1 - \alpha = 0.95$，全部 $100$ 次都不误报的概率仅为 $0.95^{100} \approx 0.00592$，因此**至少挖出 $1$ 个虚假「显著」策略**的概率高达：
+
+    $$
+    \text{FWER} = 1 - (1 - \alpha)^M = 1 - 0.95^{100} \approx 99.4\%
+    $$
+
+    而且平均期望会挖出 $M\alpha = 100 \times 0.05 = 5$ 个表面上满足 $p < 0.05$ 的纯噪音策略！注意：正相关反而会降低有效独立尝试次数，独立尝试时 FWER 膨胀最剧烈（排除 A）。
+
+    **2. Bonferroni 校正（Boole 不等式上界）**
+    记 $E_i$ 为第 $i$ 个策略发生假阳性的事件。由概率并集上界（**不要求独立性**）：
+
+    $$
+    P\!\left(\bigcup_{i=1}^{M} E_i\right) \le \sum_{i=1}^{M} P(E_i) = M \cdot \alpha_{\text{adj}}
+    $$
+
+    令 $M \cdot \alpha_{\text{adj}} = \alpha = 0.05$，得单次检验显著性阈值必须按尝试次数 $M$ 线性收紧为：
+
+    $$
+    \alpha_{\text{adj}} = \frac{\alpha}{M} = \frac{0.05}{100} = 0.0005 = 0.05\%
+    $$
+
+    （干扰项 B 错除以 $\sqrt{M}$，无法保证 $\text{FWER} \le 5\%$，且将高斯极值尺度误写成 $\ln M$。）
+
+    **3. 样本内最大夏普虚高与 Deflated Sharpe Ratio（DSR）直觉**
+    设 $M$ 个独立纯噪音策略的标准化统计量 $Z_1, \dots, Z_M \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1)$。由极值理论，样本内挑选出的最大值满足：
+
+    $$
+    \mathbb{E}\!\left[\max_{1 \le i \le M} Z_i\right] \approx \sqrt{2\ln M}
+    $$
+
+    当 $M = 100$ 时，$\sqrt{2\ln 100} \approx 3.03$（精确值约 $2.51$），意味着即使全部 $100$ 个策略都是纯随机白噪音，你挑出的「冠军策略」样本内 $t$ 值轻轻松松超过 $2.5$、年化夏普看似亮眼，但一上实盘（样本外）收益期望立刻回归为 $0$（胜者诅咒 / Winner's Curse，故排除低估 FWER 且忽略多重检验校正的选项 D）。Bailey & López de Prado 的 **Deflated Sharpe Ratio (DSR)** 与 Harvey-Liu-Zhu 提出的「因子检验 $t > 3.0$ 门槛」，本质上都是在针对隐藏的尝试次数 $M$ 对夏普基准进行上移校正。
+
+    综上，正确答案选 **C**。
+- id: statistics_009
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - mle
+  - uniform_distribution
+  - bias
+  - umvue
+  - mse
+  difficulty: 2
+  title: Uniform[0, θ] 的极大似然估计偏差、无偏修正与 MSE 比较
+  prompt: 设 $X_1, X_2, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} \text{Uniform}[0, \theta]$（$\theta > 0$ 未知），记最大次序统计量
+    $M = \max_{1 \le i \le n} X_i$。若在某次实盘高频延迟抽样中取 $n = 4$ 且观测到最大值 $M = 8$，关于 $\theta$ 的极大似然估计 $\hat{\theta}_{\text{MLE}}$、无偏估计
+    $\hat{\theta}_U$ 以及两者的均方误差（MSE），下列哪项**正确**？
+  options:
+  - key: A
+    text: $\hat{\theta}_{\text{MLE}} = M = 8$ 为严格无偏估计，因极大似然估计在任意样本量下均保持无偏，故无需修正且 $\text{MSE}(\hat{\theta}_{\text{MLE}})
+      = \text{Var}(M)$
+  - key: B
+    text: 对对数似然 $\ell(\theta) = -n\ln\theta$ 求导令零无解，因此 $\theta$ 不存在极大似然估计，只能用矩估计 $\hat{\theta}_{\text{MoM}}
+      = 2\bar{X}$
+  - key: C
+    text: $\hat{\theta}_{\text{MLE}} = M = 8$ 的偏差为 $-\frac{\theta}{n+1}$，无偏修正为 $\hat{\theta}_U = \frac{n+1}{n}M
+      = 10$，且 $n \ge 2$ 时 $\text{MSE}(\hat{\theta}_U) < \text{MSE}(\hat{\theta}_{\text{MLE}})$
+  - key: D
+    text: $\hat{\theta}_{\text{MLE}} = M = 8$ 的偏差为 $-\frac{\theta}{n}$，无偏修正应为 $\frac{n}{n-1}M$，且 $\text{MSE}(\hat{\theta}_{\text{MLE}})
+      < \text{MSE}(\hat{\theta}_U)$
+  answer:
+  - C
+  explanation: |-
+    **1. 为什么不能求导令零？**
+    样本联合密度为：
+    $$
+    L(\theta; \mathbf{x}) = \prod_{i=1}^{n} \frac{1}{\theta}\mathbf{1}_{\{0 \le x_i \le \theta\}} = \theta^{-n}\,\mathbf{1}_{\{\theta \ge M\}}
+    $$
+    当 $\theta < M$ 时似然严格为 $0$；当 $\theta \ge M$ 时 $\theta^{-n}$ 关于 $\theta$ 严格单调递减，因此最大值在左边界取得：$\hat{\theta}_{\text{MLE}} = M$（排除 B）。
+
+    **2. 偏差与无偏修正**
+    由均匀分布最大值次序统计量分布 $F_M(x) = (x/\theta)^n$（$0 \le x \le \theta$），有：
+    $$
+    \mathbb{E}[M] = \frac{n}{n + 1}\theta, \qquad \text{Bias}(M) = \mathbb{E}[M] - \theta = -\frac{\theta}{n + 1} < 0
+    $$
+    因此 $\hat{\theta}_{\text{MLE}}$ 必然低估 $\theta$（排除 A、D）。乘以 $\frac{n+1}{n}$ 即得无偏估计（同时也是 UMVUE）：
+    $$
+    \hat{\theta}_U = \frac{n + 1}{n} M = \frac{5}{4} \times 8 = 10
+    $$
+
+    **3. 精确 MSE 对比（高频反直觉点）**
+    利用 $\mathbb{E}[(M/\theta)^2] = \frac{n}{n+2}$，可得 $\text{Var}(M) = \frac{n}{(n+1)^2(n+2)}\theta^2$，进而：
+    $$
+    \text{MSE}(\hat{\theta}_{\text{MLE}}) = \text{Var}(M) + \text{Bias}^2(M) = \frac{n + (n + 2)}{(n + 1)^2(n + 2)}\theta^2 = \frac{2}{(n + 1)(n + 2)}\theta^2
+    $$
+    $$
+    \text{MSE}(\hat{\theta}_U) = \left(\frac{n+1}{n}\right)^2 \text{Var}(M) = \frac{1}{n(n + 2)}\theta^2
+    $$
+    当 $n \ge 2$ 时，$2n > n + 1 \implies \frac{1}{n(n+2)} < \frac{2}{(n+1)(n+2)}$，即 $\text{MSE}(\hat{\theta}_U) < \text{MSE}(\hat{\theta}_{\text{MLE}})$！（进一步求导可知使 $\text{MSE}(cM)$ 最小的系数是 $c^* = \frac{n+2}{n+1}$，介于 $1$ 和 $\frac{n+1}{n}$ 之间。）
+
+    综上，正确答案选 **C**。
+- id: statistics_010
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - mle
+  - normal_variance
+  - bias_variance
+  - mse
+  - degrees_of_freedom
+  difficulty: 2
+  title: 正态总体方差的 MLE、无偏样本方差与最小 MSE 尺度因子
+  prompt: 设 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(\mu, \sigma^2)$（$n \ge 2$，$\mu$ 与 $\sigma^2$
+    均未知），记离差平方和 $Q = \sum_{i=1}^{n}(X_i - \bar{X})^2$。考虑形如 $\hat{\sigma}^2_c = c Q$ 的方差估计量，包括极大似然估计 $\hat{\sigma}^2_{\text{MLE}}
+    = \frac{Q}{n}$ 与无偏样本方差 $S^2 = \frac{Q}{n-1}$。下列结论哪项**正确**？
+  options:
+  - key: A
+    text: $\mathbb{E}[\hat{\sigma}^2_{\text{MLE}}] = \frac{n-1}{n}\sigma^2$（有负偏），但 $\text{MSE}(\hat{\sigma}^2_{\text{MLE}})
+      < \text{MSE}(S^2)$，且在 $cQ$ 族中最小 MSE 系数为 $c^* = \frac{1}{n+1}$
+  - key: B
+    text: 因 $S^2 = \frac{Q}{n-1}$ 是正态方差的 UMVUE，它在全部估计量（包括所有收缩有偏估计 $cQ$）中实现最小 MSE，满足 $\text{MSE}(S^2) < \text{MSE}(\hat{\sigma}^2_{\text{MLE}})$
+  - key: C
+    text: 即便总体均值 $\mu$ 已知，用 $\frac{1}{n}\sum_{i=1}^n (X_i - \mu)^2$ 估计 $\sigma^2$ 仍存在 $-\frac{\sigma^2}{n}$
+      偏差，须除以 $n-1$ 才能恢复无偏性
+  - key: D
+    text: 由于 $S^2 = \frac{Q}{n-1}$ 满足 $\mathbb{E}[S^2] = \sigma^2$，开平方得到的样本标准差 $S = \sqrt{S^2}$ 同样是总体标准差 $\sigma$
+      的严格无偏估计量，即 $\mathbb{E}[S] = \sigma$
+  answer:
+  - A
+  explanation: |-
+    **1. 自由度损失与偏差由来**
+    由恒等式 $\sum_{i=1}^n (X_i - \mu)^2 = \sum_{i=1}^n (X_i - \bar{X})^2 + n(\bar{X} - \mu)^2$ 两边取期望，得 $\mathbb{E}[Q] = (n-1)\sigma^2$。因此 $\hat{\sigma}^2_{\text{MLE}} = \frac{Q}{n}$ 期望为 $\frac{n-1}{n}\sigma^2$，系统性低估方差；而若 $\mu$ 已知，直接用 $(X_i - \mu)^2$ 求均值则无需估计 $\mu$，分母为 $n$ 即严格无偏（排除 C）。
+
+    **2. 精确计算 $cQ$ 的 MSE**
+    因为 $Q/\sigma^2 \sim \chi^2_{n-1}$，故 $\mathbb{E}[Q] = (n-1)\sigma^2$，$\text{Var}(Q) = 2(n-1)\sigma^4$。于是：
+    $$
+    \frac{\text{MSE}(cQ)}{\sigma^4} = \text{Var}\!\left(\frac{cQ}{\sigma^2}\right) + \left[\mathbb{E}\!\left(\frac{cQ}{\sigma^2}\right) - 1\right]^2 = 2c^2(n-1) + \big[c(n-1) - 1\big]^2
+    $$
+    对 $c$ 求导并令零：
+    $$
+    4c(n-1) + 2(n-1)\big[c(n-1) - 1\big] = 0 \implies c(n + 1) = 1 \implies c^* = \frac{1}{n + 1}
+    $$
+    代入三者的 MSE 对比（对任意 $n \ge 2$）：
+    $$
+    \text{MSE}\!\left(\frac{Q}{n+1}\right) = \frac{2}{n+1}\sigma^4 < \text{MSE}\!\left(\frac{Q}{n}\right) = \frac{2n - 1}{n^2}\sigma^4 < \text{MSE}\!\left(\frac{Q}{n-1}\right) = \frac{2}{n-1}\sigma^4
+    $$
+    这再次说明 UMVUE 仅在「无偏估计类」内方差最小，引入微小收缩偏差可以严格降低总 MSE（排除 B）。
+
+    **3. 样本标准差的 Jensen 偏差**
+    因为 $g(x) = \sqrt{x}$ 是严格凹函数，由 Jensen 不等式，只要 $\text{Var}(S^2) > 0$，必有 $\mathbb{E}[S] = \mathbb{E}[\sqrt{S^2}] < \sqrt{\mathbb{E}[S^2]} = \sigma$，因此 $S$ 对 $\sigma$ 反而略微低估（排除 D）。
+
+    综上，正确答案选 **A**。
+- id: statistics_011
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - method_of_moments
+  - mle
+  - asymptotic_efficiency
+  - beta_distribution
+  difficulty: 2
+  title: 矩估计（MoM）与极大似然估计（MLE）的推导及渐近效率对比
+  prompt: 设 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} f(x; \theta) = \theta x^{\theta - 1}$（$0 < x <
+    1,\; \theta > 0$，即 $\text{Beta}(\theta, 1)$ 分布）。分别用**矩估计（Method of Moments）**与**极大似然估计（MLE）**估计未知参数 $\theta$，并比较二者的大样本性质，下列哪项**正确**？
+  options:
+  - key: A
+    text: $\hat{\theta}_{\text{MoM}} = \frac{1 - \bar{X}}{\bar{X}}$，$\hat{\theta}_{\text{MLE}} = \frac{n}{\sum_{i=1}^n
+      \ln X_i}$，且两者在大样本下渐近方差相同
+  - key: B
+    text: $\hat{\theta}_{\text{MoM}} = \frac{\bar{X}}{1 - \bar{X}}$，$\hat{\theta}_{\text{MLE}} = -\frac{n}{\sum_{i=1}^n
+      \ln X_i}$，且矩估计因为只用了一阶样本均值所以方差严格小于 MLE
+  - key: C
+    text: 矩估计与 MLE 完全重合，均有 $\hat{\theta}_{\text{MoM}} = \hat{\theta}_{\text{MLE}} = \frac{\bar{X}}{1 - \bar{X}}$
+  - key: D
+    text: $\hat{\theta}_{\text{MoM}} = \frac{\bar{X}}{1 - \bar{X}}$，$\hat{\theta}_{\text{MLE}} = -\frac{n}{\sum_{i=1}^n
+      \ln X_i}$；两者皆为相合估计，但 MLE 利用了充分统计量 $-\sum_{i=1}^n \ln X_i$ 且渐近方差严格小于矩估计
+  answer:
+  - D
+  explanation: |-
+    **1. 推导矩估计（MoM）**
+    先算一阶总体矩：
+    $$
+    \mathbb{E}[X] = \int_0^1 x \cdot \theta x^{\theta - 1}\,dx = \frac{\theta}{\theta + 1}
+    $$
+    令 $\frac{\theta}{\theta + 1} = \bar{X}$，解得：
+    $$
+    \hat{\theta}_{\text{MoM}} = \frac{\bar{X}}{1 - \bar{X}}
+    $$
+
+    **2. 推导极大似然估计（MLE）**
+    写出对数似然（注意 $0 < X_i < 1 \implies \ln X_i < 0$）：
+    $$
+    \ell(\theta) = n\ln\theta + (\theta - 1)\sum_{i=1}^{n} \ln X_i
+    $$
+    对 $\theta$ 求导令零：
+    $$
+    \frac{n}{\theta} + \sum_{i=1}^{n} \ln X_i = 0 \implies \hat{\theta}_{\text{MLE}} = -\frac{n}{\sum_{i=1}^{n} \ln X_i} > 0
+    $$
+    （选项 A 漏掉了负号且 MoM 倒置，排除 A、C。）
+
+    **3. 渐近方差对比**
+    由大数定律与连续映射定理，两者均是一致（相合）估计。进一步计算单样本 Fisher 信息 $I_1(\theta) = -\mathbb{E}[\ell_1''(\theta)] = \frac{1}{\theta^2}$，故 MLE 渐近方差达到 Cramér-Rao 下界 $\frac{\theta^2}{n}$。
+    而对 $\hat{\theta}_{\text{MoM}} = g(\bar{X})$（$g(u) = \frac{u}{1-u},\; g'(\mu) = (\theta+1)^2$）应用 Delta 方法，结合 $\text{Var}(X) = \frac{\theta}{(\theta+1)^2(\theta+2)}$：
+    $$
+    \text{AsympVar}(\hat{\theta}_{\text{MoM}}) = \frac{1}{n}(\theta + 1)^4 \cdot \frac{\theta}{(\theta + 1)^2(\theta + 2)} = \frac{\theta(\theta + 1)^2}{n(\theta + 2)} = \frac{\theta^2}{n} + \frac{\theta}{n(\theta + 2)} > \frac{\theta^2}{n}
+    $$
+    原因在于 $\sum \ln X_i$ 才是 $\theta$ 的充分统计量，$\bar{X}$ 丢弃了样本分布形态的信息，因而 MoM 计算简单却牺牲了渐近效率（排除 B）。
+
+    综上，正确答案选 **D**。
+- id: statistics_012
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - sufficient_statistic
+  - rao_blackwell
+  - umvue
+  - poisson
+  difficulty: 3
+  title: 充分统计量与 Rao-Blackwell 定理构造泊松零事件概率的 UMVUE
+  prompt: |-
+    在高频订单流分析中，设连续 $n$ 个 1 秒窗口内的市价大单数 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} \text{Poisson}(\lambda)$（$n \ge 2$）。现需要无偏估计某 1 秒内**没有大单到达**的概率 $\psi(\lambda) = P(X_1 = 0) = e^{-\lambda}$。
+
+    若先构造粗糙的无偏估计 $\tilde{\psi} = \mathbf{1}_{\{X_1 = 0\}}$，再依据充分统计量 $T = \sum_{i=1}^{n} X_i$ 应用 **Rao-Blackwell 定理** 改进得到 $\hat{\psi}_{\text{RB}} = \mathbb{E}[\tilde{\psi} \mid T]$，则 $\hat{\psi}_{\text{RB}}$ 的表达式及性质为：
+  options:
+  - key: A
+    text: $\hat{\psi}_{\text{RB}} = e^{-T/n}$，由 MLE 不变性可知其严格无偏且方差小于 $\tilde{\psi}$，并随 $n$ 增大达到 CRLB
+  - key: B
+    text: $\hat{\psi}_{\text{RB}} = \left(1 - \frac{1}{n}\right)^T$，严格无偏且满足 $\text{Var}(\hat{\psi}_{\text{RB}})
+      < \text{Var}(\tilde{\psi})$
+  - key: C
+    text: $\hat{\psi}_{\text{RB}} = \frac{1}{n}\sum_{i=1}^n \mathbf{1}_{\{X_i = 0\}}$，该样本均值是降低 $\tilde{\psi}$
+      方差的 UMVUE 估计量
+  - key: D
+    text: $\hat{\psi}_{\text{RB}} = \left(1 - \frac{T}{n}\right)^n$（当 $T > n$ 时截断为 $0$），属于基于总计数 $T$ 的无偏方差缩减估计
+  answer:
+  - B
+  explanation: |-
+    **1. 充分统计量验证**
+    泊松样本联合分布为 $P(\mathbf{X} = \mathbf{x}) = e^{-n\lambda}\lambda^{\sum x_i} \cdot \frac{1}{\prod x_i!}$，由 Neyman 因子分解定理，$T = \sum_{i=1}^{n} X_i$ 是 $\lambda$ 的完备充分统计量。
+
+    **2. 计算 Rao-Blackwell 条件期望**
+    给定独立泊松之和 $T = \sum_{i=1}^n X_i = t$，第一段计数 $X_1$ 的条件分布为二项分布 $X_1 \mid (T = t) \sim \text{Binomial}\!\left(t,\; \frac{1}{n}\right)$。因此：
+    $$
+    \hat{\psi}_{\text{RB}} = \mathbb{E}\big[\mathbf{1}_{\{X_1 = 0\}} \mid T\big] = P(X_1 = 0 \mid T) = \left(1 - \frac{1}{n}\right)^T
+    $$
+    直接验算无偏性（利用 $T \sim \text{Poisson}(n\lambda)$ 的概率母函数）：
+    $$
+    \mathbb{E}\!\left[\left(1 - \frac{1}{n}\right)^T\right] = \sum_{t=0}^{\infty} \left(1 - \frac{1}{n}\right)^t e^{-n\lambda}\frac{(n\lambda)^t}{t!} = e^{-n\lambda}\exp\!\big((n - 1)\lambda\big) = e^{-\lambda}
+    $$
+
+    **3. 与其它选项对比**
+    - 选项 A 的 $e^{-T/n} = e^{-\bar{X}}$ 是 $e^{-\lambda}$ 的 **MLE**，但由严格凸函数 $e^{-x}$ 的 Jensen 不等式有 $\mathbb{E}[e^{-\bar{X}}] > e^{-\mathbb{E}[\bar{X}]} = e^{-\lambda}$，它是**有正偏**的；
+    - 选项 C 虽也是无偏估计且方差比 $\tilde{\psi}$ 小，但它仅利用了每期是否为 $0$ 的二值信息，丢弃了 $X_i = 2, 3, \dots$ 的幅值信息，不是充分统计量 $T$ 的函数，因此方差严格大于 $\hat{\psi}_{\text{RB}}$（Lehmann-Scheffé 定理保证 $\hat{\psi}_{\text{RB}}$ 是全局唯一 UMVUE）；
+    - 由全方差公式 $\text{Var}(\tilde{\psi}) = \mathbb{E}[\text{Var}(\tilde{\psi} \mid T)] + \text{Var}(\hat{\psi}_{\text{RB}})$，且 $\tilde{\psi}$ 非 $T$ 的确定性函数，故严格降方差。
+
+    综上，正确答案选 **B**。
+- id: statistics_013
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - fisher_information
+  - cramer_rao
+  - exponential_distribution
+  - mle
+  difficulty: 2
+  title: 指数分布的 Fisher 信息量、Cramér-Rao 下界与无偏估计可达性
+  prompt: 设某合约相邻两笔大单成交的时间间隔 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} \text{Exp}(\lambda)$（密度 $f(x; \lambda)
+    = \lambda e^{-\lambda x},\; x > 0$，速率 $\lambda > 0$，平均间隔 $\mu = \frac{1}{\lambda}$）。关于样本 Fisher 信息量 $I_n(\lambda)$
+    以及 $\lambda$ 与 $\mu$ 的 Cramér-Rao 下界（CRLB），下列哪项**正确**？
+  options:
+  - key: A
+    text: $I_n(\lambda) = \frac{n}{\lambda^2}$；任意 $\lambda$ 的无偏估计方差下界为 $\frac{\lambda^2}{n}$，任意 $\mu = \frac{1}{\lambda}$
+      的无偏估计方差下界为 $\frac{1}{n\lambda^2}$（且样本均值 $\bar{X}$ 精确达到该下界）
+  - key: B
+    text: $I_n(\lambda) = n\lambda^2$；$\lambda$ 的无偏估计方差下界为 $\frac{1}{n\lambda^2}$，且 $\hat{\lambda}_{\text{MLE}}
+      = \frac{1}{\bar{X}}$ 在有限样本下严格无偏并达到该下界
+  - key: C
+    text: $I_n(\lambda) = \frac{n}{\lambda^2}$；由于 $\hat{\lambda}_{\text{MLE}} = \frac{1}{\bar{X}}$ 渐近达到下界，因此对任意有限
+      $n \ge 3$ 均存在方差精确等于 $\frac{\lambda^2}{n}$ 的 $\lambda$ 的无偏估计
+  - key: D
+    text: 因为指数分布定义域为 $(0, \infty)$，属于有界支撑集族，不满足正则条件，故 Cramér-Rao 下界完全不适用
+  answer:
+  - A
+  explanation: |-
+    **1. 计算 Fisher 信息量**
+    指数分布支撑集 $(0, \infty)$ **不依赖参数 $\lambda$**，完全满足正则条件（排除 D）。单样本对数密度为 $\ln f(x; \lambda) = \ln\lambda - \lambda x$，求二阶导数：
+    $$
+    \frac{\partial \ln f}{\partial \lambda} = \frac{1}{\lambda} - x, \qquad \frac{\partial^2 \ln f}{\partial \lambda^2} = -\frac{1}{\lambda^2}
+    $$
+    因此单样本与 $n$ 样本 Fisher 信息分别为：
+    $$
+    I_1(\lambda) = -\mathbb{E}\!\left[\frac{\partial^2 \ln f}{\partial \lambda^2}\right] = \frac{1}{\lambda^2}, \qquad I_n(\lambda) = n I_1(\lambda) = \frac{n}{\lambda^2}
+    $$
+
+    **2. 计算 $\lambda$ 与 $\mu = g(\lambda) = \frac{1}{\lambda}$ 的 CRLB**
+    - 对 $\lambda$ 本身：$g'(\lambda) = 1 \implies \text{CRLB}(\lambda) = \frac{1}{I_n(\lambda)} = \frac{\lambda^2}{n}$；
+    - 对均值 $\mu = \frac{1}{\lambda}$：$g'(\lambda) = -\frac{1}{\lambda^2} \implies \text{CRLB}(\mu) = \frac{(1/\lambda^2)^2}{n/\lambda^2} = \frac{1}{n\lambda^2}$。
+    验算样本均值 $\bar{X}$：$\mathbb{E}[\bar{X}] = \frac{1}{\lambda} = \mu$，且 $\text{Var}(\bar{X}) = \frac{\text{Var}(X_1)}{n} = \frac{1}{n\lambda^2}$，**在任意有限 $n$ 下精确达到 CRLB**！
+
+    **3. 有限样本下 $\lambda$ 的 CRLB 不可达（经典细节）**
+    因为 $1/x$ 是严格凸函数，$\hat{\lambda}_{\text{MLE}} = 1/\bar{X}$ 满足 $\mathbb{E}[1/\bar{X}] = \frac{n}{n-1}\lambda > \lambda$（有正偏，排除 B）。无偏修正量 $\hat{\lambda}_U = \frac{n-1}{n\bar{X}}$（$n \ge 3$）是 $\lambda$ 的 UMVUE，但其精确方差为 $\frac{\lambda^2}{n - 2} > \frac{\lambda^2}{n}$，严格大于 CRLB——原因在于得分数 $\frac{n}{\lambda} - \sum X_i$ 只能写成 $\bar{X} - \frac{1}{\lambda}$（关于 $\mu$）的线性函数，无法写成关于 $\lambda$ 的线性函数（排除 C）。
+
+    综上，正确答案选 **A**。
+- id: statistics_014
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - mle_invariance
+  - exponential_distribution
+  - sharpe_ratio
+  - point_estimation
+  difficulty: 1
+  title: MLE 的函数不变性（Invariance）与非线性变换偏差
+  prompt: 某策略的极端回撤事件到达间隔服从 $\text{Exp}(\lambda)$ 分布，历史观测到 $n = 25$ 次独立间隔的样本均值为 $\bar{X} = 4$ 个月。现在风控团队希望估计「连续
+    $2$ 个月内不发生回撤事件」的生存概率 $p = P(X > 2) = e^{-2\lambda}$。关于 $p$ 的极大似然估计 $\hat{p}_{\text{MLE}}$，下列哪项**正确**？
+  options:
+  - key: A
+    text: 须先将似然函数重新参数化为关于 $p$ 的表达式再求极大值，所得 $\hat{p}_{\text{MLE}}$ 与直接代入 $\hat{\lambda}_{\text{MLE}}$ 的结果并不相同
+  - key: B
+    text: $\hat{p}_{\text{MLE}} = e^{-2/\bar{X}} = e^{-0.5}$，且因为 $\bar{X}$ 无偏，所以 $\hat{p}_{\text{MLE}}$ 也是
+      $p$ 的严格无偏估计量
+  - key: C
+    text: 由 MLE 函数不变性，代入 $\hat{\lambda}_{\text{MLE}} = \frac{1}{\bar{X}} = 0.25$ 即得 $\hat{p}_{\text{MLE}} =
+      e^{-0.5} \approx 0.6065$，但有限样本下通常有偏
+  - key: D
+    text: MLE 函数不变性仅适用于严格单调的线性变换 $g(\lambda) = a\lambda + b$，对非线性指数变换 $p = e^{-2\lambda}$ 不适用，需改用 Delta 方法校正
+  answer:
+  - C
+  explanation: |-
+    **1. MLE 的函数不变性（Invariance Property / Zehna 定理）**
+    若 $\hat{\theta}$ 是 $\theta$ 的极大似然估计，则对**任意**函数 $\tau = g(\theta)$（甚至不要求是一一映射，只要定义诱导似然 $L^*(\tau) = \sup_{\theta: g(\theta)=\tau} L(\theta)$），$g(\hat{\theta})$ 必为 $g(\theta)$ 的极大似然估计（排除 A、D）。
+
+    本题中，指数分布速率参数 $\lambda$ 的 MLE 为 $\hat{\lambda}_{\text{MLE}} = \frac{1}{\bar{X}} = \frac{1}{4} = 0.25$，因此生存概率 $p = e^{-2\lambda}$ 的 MLE 一步得出：
+    $$
+    \hat{p}_{\text{MLE}} = e^{-2 \hat{\lambda}_{\text{MLE}}} = e^{-2 \times 0.25} = e^{-0.5} \approx 0.6065
+    $$
+
+    **2. 非线性变换一般破坏无偏性**
+    即便某个估计量 $\hat{\theta}$ 严格无偏，经过非线性变换 $g(\hat{\theta})$ 后一般不再无偏（例如由 Jensen 不等式，若 $g$ 为严格凸/凹函数则期望必然偏移；本题中 $\hat{\lambda}_{\text{MLE}} = 1/\bar{X}$ 本身亦是有偏的），因此 $\hat{p}_{\text{MLE}}$ 仅保证大样本渐近无偏与一致，有限样本下有偏（排除 B）。
+
+    **量化延伸**：同理，在正态收益假设下，单期夏普比率 $\text{SR} = \frac{\mu}{\sigma}$ 的 MLE 就是 $\frac{\bar{r}}{\hat{\sigma}_{\text{MLE}}}$，但在有限样本下同样存在小样本偏差。
+
+    综上，正确答案选 **C**。
+- id: statistics_015
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - p_value
+  - hypothesis_testing
+  - prosecutor_fallacy
+  difficulty: 1
+  title: p 值的严格统计定义与“检察官谬误”辨析
+  prompt: 某研究团队对一个新开发的截面因子进行双侧 $t$ 检验，原假设 $H_0$ 为「该因子真实期望收益 $\mu = 0$」，算得样本检验统计量 $|t| = 2.18$，对应双侧 $p = 0.031$。在投委会汇报时，以下四位同事对
+    $p = 0.031$ 的口头解读，哪一位是**唯一严格正确**的？
+  options:
+  - key: A
+    text: 「根据样本观测结果，原假设 $H_0$ 成立（因子无真 Alpha）的后验概率为 3.1%，存在真 Alpha 的概率为 96.9%」
+  - key: B
+    text: '「假定原假设 $H_0: \mu = 0$ 成立，仅靠随机抽样波动观测到 $|t| \ge 2.18$ 这样极端结果的概率为 3.1%」'
+  - key: C
+    text: 「若在 100 组独立同分布的新样本上重复运行该策略实盘，预期约有 96.9% 的回测样本会取得正向超额收益」
+  - key: D
+    text: 「$p = 0.031 < 0.05$ 表明该因子的年化超额收益幅度达到统计门槛，扣除交易滑点后具备可观的经济显著性」
+  answer:
+  - B
+  explanation: |-
+    **$p$ 值的唯一严格定义**：
+    $$
+    p = P\big(\text{统计量至少与当前观测值一样极端} \;\big|\; H_0 \text{ 成立}\big)
+    $$
+    它刻画的是**给定 $H_0$ 成立时数据的极端程度**，即条件概率 $P(\text{极端数据} \mid H_0)$，绝不是给定数据下原假设成立的后验概率 $P(H_0 \mid \text{数据})$！
+
+    **逐项排错**：
+    - **A 错（最著名的检察官谬误 / Inverse Probability Fallacy）**：要算 $P(H_0 \mid \text{data})$ 必须引入贝叶斯先验 $P(H_0)$。在量化因子池里真 Alpha 的先验比例极低（如 1%），即便 $p = 0.031$，后验假阳性概率依然可能超过 70%！
+    - **C 错**：$p$ 值是在 $H_0$ 为真下的尾部概率，完全不能直接翻译为“未来实盘赚钱的概率”或“重复试验成功概率”。
+    - **D 错（混淆统计显著性与经济显著性）**：只要样本量 $n$ 足够庞大（例如高频上百万笔 Tick），哪怕一个年化收益仅 0.2%、完全覆盖不了交易滑点的微弱效应，也能轻松刷出 $p < 0.001$。
+
+    综上，正确答案选 **B**。
+- id: statistics_016
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - statistical_power
+  - type_i_ii_error
+  - sample_size
+  - sharpe_ratio
+  difficulty: 2
+  title: I/II 类错误、检验功效（Power）与验证夏普比率所需的实盘年限
+  prompt: |-
+    假设某量化策略的日超额收益率近似 i.i.d. 正态分布，你想做单侧显著性检验 $H_0: \text{SR}_{\text{ann}} = 0$ vs $H_1: \text{SR}_{\text{ann}} = \text{SR}_1 > 0$，设定第一类错误率 $\alpha = 5\%$（单侧正态临界值 $z_{0.95} \approx 1.645$），并要求当真实年化夏普达到 $\text{SR}_1$ 时检验**功效（Power $= 1 - \beta$）至少为 $80\%$**（$z_{0.80} \approx 0.842$）。
+
+    利用大样本近似 $\widehat{\text{SR}}_{\text{ann}}\sqrt{T} \sim \mathcal{N}(\text{SR}_1\sqrt{T},\, 1)$（$T$ 为交易年数），关于所需最短跟踪年限 $T$ 与功效性质，下列哪项**正确**？
+  options:
+  - key: A
+    text: 所需跟踪年限按 $T \propto \frac{1}{\text{SR}_1}$ 线性反比缩放；若真实年化夏普 $\text{SR}_1 = 0.5$，跟踪约 $5$ 年即可在 $\alpha
+      = 5\%$ 下达到 80% 功效
+  - key: B
+    text: 在固定样本年限 $T$ 时，将显著性水平 $\alpha$ 从 $5\%$ 收紧至 $1\%$ 可同时压低 I 类错误 $\alpha$ 与 II 类错误 $\beta$，从而在相同效应量下同步提升检验功效
+  - key: C
+    text: 检验功效 $1 - \beta$ 定义为条件概率 $P(H_1 \text{ 为真} \mid \text{拒绝 } H_0)$，仅由阈值 $\alpha$ 与样本量 $T$ 决定，与真实效应量
+      $\text{SR}_1$ 大小无关
+  - key: D
+    text: 所需年限 $T \ge \frac{(z_{1-\alpha} + z_{1-\beta})^2}{\text{SR}_1^2} \approx \frac{6.18}{\text{SR}_1^2}$；验证
+      $\text{SR}_1 = 0.5$ 需约 $25$ 年、$\text{SR}_1 = 1.0$ 需约 $6.2$ 年
+  answer:
+  - D
+  explanation: |-
+    **1. 功效公式与样本量推导**
+    检验拒绝域为 $\widehat{\text{SR}}_{\text{ann}}\sqrt{T} > z_{1-\alpha}$。在备择假设 $H_1: \text{SR} = \text{SR}_1$ 成立时，记标准正态变量 $Z = (\widehat{\text{SR}}_{\text{ann}} - \text{SR}_1)\sqrt{T} \sim \mathcal{N}(0, 1)$，则检验功效为：
+    $$
+    \text{Power} = P(\text{拒绝 } H_0 \mid H_1) = P\big(Z + \text{SR}_1\sqrt{T} > z_{1-\alpha}\big) = 1 - \Phi\big(z_{1-\alpha} - \text{SR}_1\sqrt{T}\big)
+    $$
+    要求 $\text{Power} \ge 1 - \beta$，即 $z_{1-\alpha} - \text{SR}_1\sqrt{T} \le -z_{1-\beta}$，移项平方立得：
+    $$
+    T \ge \frac{(z_{1-\alpha} + z_{1-\beta})^2}{\text{SR}_1^2} = \frac{(1.645 + 0.842)^2}{\text{SR}_1^2} \approx \frac{6.185}{\text{SR}_1^2}
+    $$
+    代入具体数字：
+    - 当 $\text{SR}_1 = 1.0$：$T \approx 6.2$ 年；
+    - 当 $\text{SR}_1 = 0.5$：$T \approx \frac{6.185}{0.25} \approx 24.7$ 年（夏普减半，所需时间膨胀为 **4 倍**，排除 A）！
+
+    **2. 排查概念陷阱**
+    - **B 错**：在固定样本量 $T$ 下，$\alpha$ 与 $\beta$ 是一对**此消彼长的跷跷板**——把 $\alpha$ 收紧到 $1\%$ 会抬高拒绝门槛，导致漏掉真信号的 II 类错误 $\beta$ 上升、功效 $1 - \beta$ 下降；要同时压低 $\alpha$ 和 $\beta$ 必须增加样本量（或提高信号信噪比）；
+    - **C 错**：功效定义为 $P(\text{拒绝 } H_0 \mid H_1 \text{ 为真})$，严格随效应量 $\text{SR}_1$ 增大而递增。
+
+    **量化启示**：靠 $1 \sim 2$ 年实盘业绩根本不可能高功效地把 $\text{SR} = 0.5$ 的稳健策略从噪音中区分开——这也是为什么顶尖买方极看重高频策略（更高年化夏普）与大截面广度，而不能光靠短周期净值选基。
+
+    综上，正确答案选 **D**。
+- id: statistics_017
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - neyman_pearson
+  - likelihood_ratio_test
+  - wilks_theorem
+  difficulty: 2
+  title: Neyman-Pearson 引理与广义似然比检验（LRT）
+  prompt: '在简单原假设 $H_0: \theta = \theta_0$ 对简单备择假设 $H_1: \theta = \theta_1$ 的检验问题中，设联合似然函数为 $L(\theta; \mathbf{x})$。关于
+    **Neyman-Pearson 引理** 及其向复合假设推广的**广义似然比检验（LRT）**，下列哪项**正确**？'
+  options:
+  - key: A
+    text: 按似然比 $\Lambda = \frac{L(\theta_1)}{L(\theta_0)} > k$ 构造的拒绝域最具功效；嵌套复合假设下满足 Wilks 定理 $-2\ln\lambda_{\text{LRT}}
+      \xrightarrow{d} \chi^2_r$（$r$ 为参数维数差）
+  - key: B
+    text: '由 Neyman-Pearson 引理可推出，广义似然比检验对任意复合双侧备择 $H_1: \theta \ne \theta_0$ 均存在一致最强势检验（UMP），且无须单调似然比族条件'
+  - key: C
+    text: 似然比统计量 $\Lambda(\mathbf{x}) = \frac{L(\theta_1; \mathbf{x})}{L(\theta_0; \mathbf{x})}$ 越大表明样本越支持原假设
+      $H_0$，故应在 $\Lambda(\mathbf{x}) < k$ 时拒绝 $H_0$
+  - key: D
+    text: 在嵌套复合假设的广义似然比检验中，Wilks 定理给出的统计量 $-2\ln\lambda_{\text{LRT}}$ 渐近服从自由度为总样本量 $n$（而非受约束参数维数差 $r$）的卡方分布
+  answer:
+  - A
+  explanation: |-
+    **1. Neyman-Pearson 引理核心逻辑**
+    把显著性水平 $\alpha = \int_R L(\theta_0; \mathbf{x})\,d\mathbf{x}$ 看作“预算”，把功效 $1 - \beta = \int_R L(\theta_1; \mathbf{x})\,d\mathbf{x}$ 看作“总收益”。这就像背包问题：每单位预算（$L(\theta_0)$）换来的性价比就是**似然比** $\Lambda(\mathbf{x}) = \frac{L(\theta_1; \mathbf{x})}{L(\theta_0; \mathbf{x})}$。因此，为了在固定误报预算 $\alpha$ 下最大化功效，必然优先把 $\Lambda(\mathbf{x}) > k$ 的样本点放进拒绝域 $R$（排除 C）。
+
+    **2. 为什么双侧检验一般不存在 UMP？**
+    对单调似然比族（如正态均值、泊松、指数族），单侧检验 $H_0: \theta = \theta_0$ vs $H_1: \theta > \theta_0$ 的最优拒绝域与具体 $\theta_1 > \theta_0$ 无关，因此存在一致最强势检验（UMP）；但对**双侧备择** $H_1: \theta \ne \theta_0$，$\theta_1 > \theta_0$ 的最强拒绝域在右尾，而 $\theta_1 < \theta_0$ 的最强拒绝域在左尾，二者互相打架，因此不存在 UMP 检验（排除 B）。
+
+    **3. 广义似然比检验（LRT）与 Wilks 定理**
+    定义广义似然比 $\lambda_{\text{LRT}} = \frac{\sup_{\theta \in \Theta_0} L(\theta; \mathbf{x})}{\sup_{\theta \in \Theta} L(\theta; \mathbf{x})} \in [0, 1]$（越小越反对 $H_0$）。在 $H_0$ 成立且正则条件下（真参数在参数空间内部、两模型嵌套），由二阶泰勒展开得 Wilks 定理：
+    $$
+    -2\ln\lambda_{\text{LRT}} \xrightarrow{d} \chi^2_r, \qquad r = \dim(\Theta) - \dim(\Theta_0)
+    $$
+    自由度 $r$ 是施加的约束个数（例如多因子回归里联合检验 $r$ 个因子系数同时为 $0$），与样本量 $n$ 无关（排除 D）。
+
+    综上，正确答案选 **A**。
+- id: statistics_018
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - t_test
+  - z_test
+  - degrees_of_freedom
+  - student_t
+  difficulty: 1
+  title: t 检验与 z 检验的分布根源、自由度与小样本厚尾效应
+  prompt: '设 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(\mu, \sigma^2)$，欲检验 $H_0: \mu = 0$。当总体方差
+    $\sigma^2$ **未知**而用无偏样本标准差 $S$ 构造统计量 $T = \frac{\bar{X}}{S/\sqrt{n}}$ 时，与方差已知的 $Z = \frac{\bar{X}}{\sigma/\sqrt{n}}$
+    相比，下列哪项**正确**？'
+  options:
+  - key: A
+    text: 由于样本方差 $S^2$ 是 $\sigma^2$ 的无偏估计，用 $S$ 替换 $\sigma$ 不改变枢轴量分布形态，故小样本下 $T$ 与 $Z$ 同分布，均服从标准正态 $\mathcal{N}(0,
+      1)$
+  - key: B
+    text: 因样本均值 $\bar{X}$ 不消耗自由度，$T$ 服从自由度为 $n$ 的 Student-$t$ 分布；其尾部较 $\mathcal{N}(0, 1)$ 更轻，故小样本下比 $z$ 检验更容易拒绝
+      $H_0$
+  - key: C
+    text: 正态抽样下 $\bar{X} \perp S^2$ 且 $\frac{(n-1)S^2}{\sigma^2} \sim \chi^2_{n-1}$，故 $T \sim t_{n-1}$；分母 $S$
+      使尾部更厚、临界值更大，随 $n \to \infty$ 趋近 $\mathcal{N}(0, 1)$
+  - key: D
+    text: Student-$t$ 分布严格依赖总体正态性假设；若真实数据呈偏态或非正态（即使 $\sigma^2 < \infty$），大样本极限下 $T$ 统计量仍收敛于非高斯分布而非 $\mathcal{N}(0,
+      1)$
+  answer:
+  - C
+  explanation: |-
+    **1. Student-$t$ 分布的精确构造**
+    将 $T$ 分子分母同除以 $\sigma/\sqrt{n}$：
+    $$
+    T = \frac{\bar{X} / (\sigma/\sqrt{n})}{\sqrt{\frac{(n-1)S^2/\sigma^2}{n - 1}}} = \frac{Z}{\sqrt{U / (n - 1)}}
+    $$
+    在正态总体下，由 Cochran 定理（或正交变换）：$Z \sim \mathcal{N}(0, 1)$，$U = \frac{(n-1)S^2}{\sigma^2} \sim \chi^2_{n-1}$，且 **$Z$ 与 $U$ 相互独立**！由此严格推出 $T \sim t_{n-1}$（自由度是 $n - 1$ 而非 $n$，排除 A、B）。
+
+    **2. 为什么 $t_{n-1}$ 比正态尾部更厚？**
+    在随机分母 $\sqrt{U/(n-1)}$ 偶尔抽到偏小值时，会剧烈拉大 $|T|$ 的取值，赋予尾部更高的概率质量（$t_\nu$ 的方差在 $\nu > 2$ 时为 $\frac{\nu}{\nu - 2} > 1$）。因此小样本（如仅有 $n = 12$ 个月度收益数据）若误用 $z$ 临界值 $1.96$ 而非 $t_{11, 0.975} \approx 2.201$，会人为抬高假阳性率！
+
+    **3. 大样本稳健性**
+    对非正态总体，只要总体方差有限（$\sigma^2 < \infty$），由中心极限定理 $\frac{\sqrt{n}(\bar{X}-\mu)}{\sigma} \xrightarrow{d} \mathcal{N}(0, 1)$、大数定律 $S \xrightarrow{p} \sigma$ 以及 Slutsky 定理，大样本下 $T \xrightarrow{d} \mathcal{N}(0, 1)$ 依然成立（排除 D）。
+
+    综上，正确答案选 **C**。
+- id: statistics_019
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - confidence_interval
+  - frequentist_interpretation
+  - duality
+  difficulty: 1
+  title: 置信区间的频率学派严格含义及与假设检验的对偶性
+  prompt: 某研究员基于过去 $3$ 年日度数据，算得某中性策略年化超额收益 $\mu$ 的 $95\%$ 置信区间为 $[2.1\%,\; 7.9\%]$（该区间不包含 $0$）。关于该置信区间的频率学派解释及其与双侧显著性检验的关系，下列哪项**正确**？
+  options:
+  - key: A
+    text: 在给定这组 3 年历史数据的条件下，该策略真实年化超额收益 $\mu$ 落在区间 $[2.1\%,\; 7.9\%]$ 内的后验概率恰好等于 $95\%$
+  - key: B
+    text: 该置信区间刻画了单期收益波动范围，表明该策略未来每年实现的实际年化超额收益有 $95\%$ 的概率落在 $[2.1\%,\; 7.9\%]$ 之间
+  - key: C
+    text: 若在总体方差不变的前提下将独立样本量扩大为原来的 $4$ 倍，由于标准误按样本量线性缩小，该 $95\%$ 置信区间宽度将缩窄为原来的 $\frac{1}{4}$
+  - key: D
+    text: '频率学派视 $\mu$ 为固定常数、区间为随机变量；反复独立抽样构造的区间长期有 $95\%$ 覆盖真值 $\mu$，因不含 $0$ 故在 $\alpha = 5\%$ 下拒绝 $H_0: \mu
+      = 0$'
+  answer:
+  - D
+  explanation: |-
+    **1. 频率学派置信区间的精准口径**
+    在频率学派框架里，真实参数 $\mu$ 是一个**固定的未知常数**，不是随机变量；一旦拿到具体数据算出 $[2.1\%, 7.9\%]$，真值 $\mu$ 要么在里面（概率 $1$）、要么不在里面（概率 $0$）！随机性在于抽样过程本身，即：
+    $$
+    P\big(\mu \in [L(\mathbf{X}),\; U(\mathbf{X})]\big) = 0.95
+    $$
+    因此 A 混淆了频率置信区间与贝叶斯可信区间（Credible Interval）；B 则把**均值参数 $\mu$ 的置信区间**混淆成了**单期未来收益的预测区间（Prediction Interval）**（后者宽得多，由 $\sigma$ 而非 $\sigma/\sqrt{n}$ 主导）。
+
+    **2. 区间宽度与样本量的关系**
+    均值置信区间半宽为 $t_{n-1, 1-\alpha/2}\cdot \frac{S}{\sqrt{n}} \propto \frac{1}{\sqrt{n}}$，样本量翻 $4$ 倍，宽度仅缩小为原来的 $\frac{1}{\sqrt{4}} = \frac{1}{2}$，而非 $\frac{1}{4}$（排除 C）。
+
+    **3. 置信区间与假设检验的精确对偶（Duality）**
+    利用同一枢轴量构造的 $1 - \alpha$ 双侧置信区间，恰好等于「所有在水平 $\alpha$ 下**无法被双侧检验拒绝**的原假设值 $\mu_0$ 的集合」。由于 $0 \notin [2.1\%, 7.9\%]$，等价于双侧检验在 $\alpha = 5\%$ 下必然拒绝 $H_0: \mu = 0$（即 $p < 0.05$）。
+
+    综上，正确答案选 **D**。
+- id: statistics_020
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - welch_t_test
+  - f_test
+  - ks_test
+  - robustness
+  difficulty: 2
+  title: 两样本 Welch t 检验、方差 F 检验与 KS 检验的适用边界
+  prompt: 量化研究团队需要比较策略 A（样本量 $n_1 = 20$，高波动）与策略 B（样本量 $n_2 = 120$，低波动）的收益均值差异，并检验策略残差是否服从正态分布。关于合并方差 $t$ 检验、Welch
+    $t$ 检验、方差比 $F$ 检验以及 Kolmogorov-Smirnov（KS）检验，下列哪项**正确**？
+  options:
+  - key: A
+    text: 合并方差（Pooled）$t$ 检验因汇集了全部样本自由度，在 $n_1 \ne n_2$ 且 $\sigma_1^2 \ne \sigma_2^2$ 时仍能维持标称 I 类错误率 $\alpha$，整体稳健性优于
+      Welch $t$ 检验
+  - key: B
+    text: 不等样本量与异方差时首选 Welch $t$ 检验；方差比 $F$ 检验对厚尾非正态高度敏感易放大假阳性；标准单样本 KS 检验代入样本估计的 $(\bar{X}, S)$ 后原临界值失效
+  - key: C
+    text: 经典方差比 $F$ 检验的渐近分布由中心极限定理主导，因此当每组样本量 $n_1, n_2 \ge 30$ 时，即使金融收益呈厚尾非正态分布，$F$ 检验仍可稳健控制假阳性率
+  - key: D
+    text: 单样本 KS 统计量 $D_n = \sup_x |F_n(x) - F_0(x)|$ 对分布左右极端尾部差异的灵敏度高于分布中部，且代入样本 $(\bar{X}, S)$ 后无需修正临界值
+  answer:
+  - B
+  explanation: |-
+    **逐一拆解三种金融实战极易用错的经典检验**：
+
+    1. **Welch $t$ 检验 vs 合并方差 $t$ 检验**：
+       当小样本组对应大方差（$n_1 = 20$ 高波，$n_2 = 120$ 低波）时，合并方差 $S_p^2$ 会被大样本的低方差拉低，导致分母严重低估真实标准误，I 类错误率可从 $5\%$ 暴涨到 $15\%+$！**Welch $t$ 检验**直接使用各自方差 $\sqrt{S_1^2/n_1 + S_2^2/n_2}$ 配合 Welch-Satterthwaite 近似自由度，在方差相等时几乎不损功效、方差不等时稳健得多（排除 A）。
+    2. **方差比 $F$ 检验的致命脆弱性**：
+       与均值 $t$ 检验不同，$F = S_1^2 / S_2^2$ 的渐近分布显式依赖四阶峰度（Kurtosis）！当金融收益存在高峰度（厚尾）时，即便 $n \to \infty$，样本方差的真实方差也远大于正态理论值，致使 $F$ 检验假阳性严重失控（实战应改用 Levene / Brown-Forsythe 检验，排除 C）。
+    3. **KS 检验的两大实务注意事项**：
+       - 若 $F_0$ 完全事先给定且连续，$D_n = \sup_x |F_n(x) - F_0(x)|$ 是无分布（Distribution-free）的；但如果拿样本自身的 $(\bar{X}, S)$ 去拟合 $F_0$，拟合出的曲线更贴近经验分布，会导致原 KS 检验过于保守，必须改用 **Lilliefors 修正**或 Shapiro-Wilk 检验；
+       - 因为 $F_n(x)$ 和 $F_0(x)$ 在左右极端尾部都趋近 $0$ 或 $1$，最大垂直差 $|F_n - F_0|$ 天然集中在**分布中部**，对尾部不敏感（检测尾部需加权如 Anderson-Darling 检验，排除 D）。
+
+    综上，正确答案选 **B**。
+- id: statistics_021
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - fwer
+  - fdr
+  - multiple_testing
+  difficulty: 2
+  title: 族错误率（FWER）与错误发现率（FDR）的精确定义与大小关系
+  prompt: 在同时检验 $M$ 个候选因子的多重检验问题中，记其中真实无效（原假设为真）的因子数为 $M_0$，检验最终拒绝（宣布有效）的总数为 $R$，其中误拒的假阳性个数为 $V$（规定当 $R = 0$
+    时 $V / R = 0$）。定义族错误率 $\text{FWER} = P(V \ge 1)$ 与错误发现率 $\text{FDR} = \mathbb{E}\!\left[\frac{V}{\max(R,
+    1)}\right]$。关于两者关系，下列哪项**正确**？
+  options:
+  - key: A
+    text: 在任意检验规则下均有 $\text{FDR} \ge \text{FWER}$，因此控制 FDR 比控制 FWER 更严格、筛选出的因子更少
+  - key: B
+    text: FDR 等价于期望比值 $\frac{\mathbb{E}[V]}{\mathbb{E}[R]}$；在包含真因子的情形（$M_0 < M$）下，两者退化为同一错误率指标，满足 $\text{FDR}
+      = \text{FWER}$
+  - key: C
+    text: 当全部 $M$ 个因子均为纯噪音（全局原假设 $M_0 = M$）时，有 $\text{FDR} = 0$ 而 $\text{FWER} > 0$
+  - key: D
+    text: 恒有 $\text{FDR} \le \text{FWER}$，且当全局原假设成立（$M_0 = M$）时两者严格相等；当存在大量真因子时控制 FDR 能在可控假阳性比例下提供远高于控制 FWER
+      的检出功效
+  answer:
+  - D
+  explanation: |-
+    **一行不等式彻底看透 FWER 与 FDR 的关系**：
+    定义指示变量 $\mathbf{1}_{\{V \ge 1\}}$ 与假发现比例 $Q = \frac{V}{\max(R, 1)}$。注意到：
+    - 当 $V = 0$ 时，$Q = 0 = \mathbf{1}_{\{V \ge 1\}}$；
+    - 当 $V \ge 1$ 时，必有 $R \ge V \ge 1$，故 $0 < \frac{V}{R} \le 1 = \mathbf{1}_{\{V \ge 1\}}$。
+
+    因此逐样本点恒成立 $Q \le \mathbf{1}_{\{V \ge 1\}}$，两边取期望立即得到：
+    $$
+    \text{FDR} = \mathbb{E}[Q] \le \mathbb{E}\big[\mathbf{1}_{\{V \ge 1\}}\big] = P(V \ge 1) = \text{FWER}
+    $$
+
+    **等号何时成立？**
+    当全局原假设成立（$M_0 = M$，即池子里全是纯噪音，没有任何真信号）时，任何一次拒绝必然是假阳性（$V = R$），从而只要 $V \ge 1$ 就有 $Q = \frac{V}{V} = 1 = \mathbf{1}_{\{V \ge 1\}}$，此时严格有 **$\text{FDR} = \text{FWER}$**！（排除 C）
+
+    **其余误区排查**：
+    - 因为 $\text{FDR} \le \text{FWER}$，控制 $\text{FDR} \le q$ 比控制 $\text{FWER} \le q$ 更宽松，在大规模因子初筛（如 $M = 1000$ 寻找几十个真因子）时能大幅保留检验功效（排除 A）；
+    - 注意期望的比值不等于比值的期望，一般 $\text{FDR} = \mathbb{E}[V/\max(R,1)] \ne \mathbb{E}[V]/\mathbb{E}[R]$（排除 B）。
+
+    综上，正确答案选 **D**。
+- id: statistics_022
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - benjamini_hochberg
+  - fdr
+  - step_up
+  - multiple_testing
+  difficulty: 2
+  title: Benjamini-Hochberg（BH）Step-Up 流程手算与截断陷阱
+  prompt: |-
+    研究员独立回测了 $M = 5$ 个候选 Alpha 因子，得到从小到大排序后的 $p$ 值如下：
+    $$
+    p_{(1)} = 0.015,\quad p_{(2)} = 0.045,\quad p_{(3)} = 0.058,\quad p_{(4)} = 0.090,\quad p_{(5)} = 0.320
+    $$
+    现采用 **Benjamini-Hochberg（BH）** 程序控制错误发现率 $\text{FDR} \le q = 0.10$。最终应当拒绝（判定显著）哪些原假设？
+  options:
+  - key: A
+    text: 仅拒绝 $H_{(1)}$（共 1 个），因为在 $k = 2$ 时 $p_{(2)} = 0.045 > \frac{2}{5} \times 0.10 = 0.040$，流程在此立即终止
+  - key: B
+    text: 拒绝 $H_{(1)}, H_{(2)}, H_{(3)}$（共 3 个），因为 BH 是 Step-Up 程序，寻找满足 $p_{(k)} \le \frac{k}{M}q$ 的最大下标 $k^*
+      = 3$ 并拒绝前 $k^*$ 个
+  - key: C
+    text: 拒绝 $H_{(1)}$ 和 $H_{(3)}$（共 2 个），即逐一检验 $p_{(k)} \le \frac{k}{M}q$ 并仅拒绝达标项，跳过未达标的 $H_{(2)}$
+  - key: D
+    text: 拒绝 $H_{(1)}, H_{(2)}, H_{(3)}, H_{(4)}$（共 4 个），因为控制 $\text{FDR} \le 0.10$ 时前 $4$ 个 $p$ 值均小于目标水平 $q
+      = 0.10$
+  answer:
+  - B
+  explanation: |-
+    **BH 是自上而下的 Step-Up 程序（极高频手算坑）**：
+    对 $M = 5,\; q = 0.10$，逐一列出 BH 临界线 $c_k = \frac{k}{M}q = 0.02k$ 并与 $p_{(k)}$ 比较：
+
+    | 排名 $k$ | $p_{(k)}$ | BH 临界值 $\frac{k}{5} \times 0.10$ | 是否满足 $p_{(k)} \le c_k$ |
+    | :---: | :---: | :---: | :---: |
+    | 1 | 0.015 | 0.020 | 是 |
+    | 2 | 0.045 | 0.040 | **否** |
+    | 3 | 0.058 | 0.060 | **是** |
+    | 4 | 0.090 | 0.080 | 否 |
+    | 5 | 0.320 | 0.100 | 否 |
+
+    **BH 严格规则**：从最大排名 $k = M$ 往下找，定位满足 $p_{(k)} \le \frac{k}{M}q$ 的**最大下标 $k^*$**，然后**一并拒绝所有 $H_{(1)}, \dots, H_{(k^*)}$**！
+    本题中最大满足下标为 $k^* = 3$（$0.058 \le 0.060$），因此必须同时拒绝 **$H_{(1)}, H_{(2)}, H_{(3)}$** 共 3 个原假设！
+
+    **常见失误**：
+    - 选项 A 把 BH 的 Step-Up 与 Holm 的 Step-Down 搞混，看到 $k = 2$ 超线就提前刹车，漏掉了 $k^* = 3$；
+    - 选项 C 违背了显著性单调性：$p_{(2)} = 0.045$ 比 $p_{(3)} = 0.058$ 的反对 $H_0$ 证据更强，绝不可能拒绝 $H_{(3)}$ 却保留 $H_{(2)}$；
+    - 选项 D 完全没有做多重检验校正。
+
+    综上，正确答案选 **B**。
+- id: statistics_023
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - harvey_liu_zhu
+  - factor_zoo
+  - multiple_testing
+  - t_statistic
+  difficulty: 2
+  title: Harvey-Liu-Zhu 因子动物园与 t > 3.0 显著性门槛逻辑
+  prompt: Harvey, Liu & Zhu (2016) 在著名论文 *...and the Cross-Section of Expected Returns* 中针对金融学术界与工业界涌现的数百个横截面因子（“Factor
+    Zoo”）提出，新发现因子不应再沿用传统的 $|t| > 1.96$，而应提高至 **$|t| > 3.0$** 甚至更高。以下关于该结论统计根源与实务含义的叙述，哪项**正确**？
+  options:
+  - key: A
+    text: 已发表因子叠加大量未发表的失败回测（抽屉效应）推高了隐性多重检验次数 $M$，故须对历史 $t$ 值实施显著性折价（Haircut），并结合经济学先验过滤伪因子
+  - key: B
+    text: 提出 $|t| > 3.0$ 是因为金融资产月度收益序列的有效自由度偏低（通常小于 $5$），致使单次 Student-$t$ 分布的 $5\%$ 双侧临界值天然高于 $3.0$
+  - key: C
+    text: 在多重检验框架下，若新因子在样本内通过了 $|t| > 3.0$ 的严格检验，即可确保其样本外表现不受策略拥挤与市场结构变化影响，无需再评估扣费后的净收益
+  - key: D
+    text: Harvey-Liu-Zhu 的实证表明，Bonferroni、Holm 与 BHY 等多重检验方法对应的 $t$ 值门槛高度一致，且该门槛为常数 $3.0$，不随历史累积因子数增长而变化
+  answer:
+  - A
+  explanation: |-
+    **1. 因子动物园的核心统计矛盾**
+    单次双侧检验 $\alpha = 5\%$ 对应 $|t| > 1.96$，但这建立在「研究员事前只构思并检验了这唯一 $1$ 个因子」的乌托邦假设之上。现实中，学界已发表 $300+$ 个因子，工业界与学界未发表的失败尝试（抽屉效应 / File Drawer Problem）更是数以千计。在如此庞大的隐性检验次数 $M$ 下，纯噪音中刷出 $|t| > 2.0$ 几乎是必然事件！
+
+    **2. 门槛如何随多重检验方法与时间演化**
+    Harvey-Liu-Zhu 分别对比了 Bonferroni（控 FWER，最严）、Holm 与 Benjamini-Hochberg-Yekutieli（BHY，控任意依赖下的 FDR，相对折中），发现随着时间推移累积测试过的因子总数 $M$ 增长，新因子所需的 $t$ 值门槛随时间攀升，在当前时代至少应超过 $3.0$（若采用更保守的 FWER 甚至高达 $3.5 \sim 4.0$，排除 D）。
+
+    **3. 经济学先验与样本外现实**
+    - 选项 B 显然错误：金融月频/日频样本量往往达数百上千，自由度极高，单次 $5\%$ 临界值约 $1.96$；
+    - 选项 C 错误：$|t| > 3.0$ 只是防范数据挖掘过拟合的统计门槛，并不能免除市场结构变化、交易成本与策略拥挤导致的样本外 Alpha 衰减。
+
+    综上，正确答案选 **A**。
+- id: statistics_024
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - deflated_sharpe_ratio
+  - sharpe_se
+  - skewness
+  - kurtosis
+  difficulty: 3
+  title: 非正态收益下的夏普比率标准误与 Deflated Sharpe Ratio（DSR）
+  prompt: |-
+    两个月频策略 A 与 B 在过去 $T = 101$ 个月（$T - 1 = 100$）均录得相同的未年化月度夏普比率 $\widehat{\text{SR}} = 0.5$（假设各月独立同分布）。
+    - **策略 A** 收益近似正态分布：偏度 $\gamma_3 = 0$，峰度 $\gamma_4 = 3$（超额峰度 $0$）；
+    - **策略 B** 为卖期权风格策略，呈现明显**负偏度与厚尾**：偏度 $\gamma_3 = -1.5$，峰度 $\gamma_4 = 9$（超额峰度 $6$）。
+
+    根据 Mertens / Bailey & López de Prado 用于构建 **Deflated Sharpe Ratio（DSR）** 的非正态夏普标准误公式
+    $$
+    \widehat{\text{SE}}(\widehat{\text{SR}}) = \sqrt{\frac{1 - \gamma_3\,\widehat{\text{SR}} + \frac{\gamma_4 - 1}{4}\widehat{\text{SR}}^2}{T - 1}}
+    $$
+    关于策略 B 与策略 A 的夏普标准误及 DSR 显著性对比，下列哪项**正确**？
+  options:
+  - key: A
+    text: 策略 B 的标准误 $\widehat{\text{SE}}_B = 0.100$，小于策略 A 的 $\widehat{\text{SE}}_A \approx 0.106$；负偏度压缩了上行波动，使策略
+      B 的 DSR 高于策略 A
+  - key: B
+    text: 策略 A 的标准误 $\widehat{\text{SE}}_A = \sqrt{1.125/100} \approx 0.106$，策略 B 为 $\widehat{\text{SE}}_B
+      = 0.150$（A 的 $\sqrt{2}$ 倍）；负偏厚尾放大不确定性，使策略 B 的 DSR 显著更低
+  - key: C
+    text: 由于两策略的样本期数 $T = 101$ 与月度夏普点估计 $\widehat{\text{SR}} = 0.5$ 相同，在回测尝试次数 $M$ 相等的条件下，两者的 DSR 数值保持一致
+  - key: D
+    text: 在正夏普（$\widehat{\text{SR}} > 0$）条件下，正偏度（$\gamma_3 > 0$）与高峰度（$\gamma_4 > 3$）都会放大夏普标准误，而负偏度（$\gamma_3
+      < 0$）会减小标准误
+  answer:
+  - B
+  explanation: |-
+    **1. 直接代入 Mertens 非正态标准误公式验算**
+    已知 $\widehat{\text{SR}} = 0.5 \implies \widehat{\text{SR}}^2 = 0.25$，$T - 1 = 100$：
+    - **策略 A（正态：$\gamma_3 = 0,\; \gamma_4 = 3$）**：
+      $$
+      \widehat{\text{SE}}_A = \sqrt{\frac{1 - 0 + \frac{3 - 1}{4} \times 0.25}{100}} = \sqrt{\frac{1 + 0.125}{100}} = \sqrt{0.01125} \approx 0.1061
+      $$
+    - **策略 B（负偏厚尾：$\gamma_3 = -1.5,\; \gamma_4 = 9$）**：
+      $$
+      \widehat{\text{SE}}_B = \sqrt{\frac{1 - (-1.5)(0.5) + \frac{9 - 1}{4} \times 0.25}{100}} = \sqrt{\frac{1 + 0.75 + 0.50}{100}} = \sqrt{\frac{2.25}{100}} = 0.1500
+      $$
+    两者比值恰好为 $\frac{\widehat{\text{SE}}_B}{\widehat{\text{SE}}_A} = \sqrt{\frac{2.25}{1.125}} = \sqrt{2} \approx 1.414$！
+
+    **2. 金融直觉与符号规律（必背！）**
+    看分子 $1 - \gamma_3\,\widehat{\text{SR}} + \frac{\gamma_4 - 1}{4}\widehat{\text{SR}}^2$（对 $\widehat{\text{SR}} > 0$）：
+    - **负偏度（$\gamma_3 < 0$）** 让 $-\gamma_3\,\widehat{\text{SR}} > 0$，**显著放大标准误**！直觉：卖期权类“平时小赚、偶尔暴雷”的策略，在有限样本里靠没撞上黑天鹅刷出高夏普，均值估计其实极不稳定；相反，正偏度（$\gamma_3 > 0$，如趋势跟踪 CTA）的 $-\gamma_3\widehat{\text{SR}} < 0$ 反而收紧标准误（排除 A、D）；
+    - **高峰度 / 厚尾（$\gamma_4 > 3$）** 让 $\frac{\gamma_4 - 1}{4}\widehat{\text{SR}}^2$ 增大，**同样放大标准误**。
+
+    **3. 对 DSR 的直接冲击**
+    Deflated Sharpe Ratio 定义为 $\text{DSR} = \Phi\!\left(\frac{\widehat{\text{SR}} - \widehat{\text{SR}}_0}{\widehat{\text{SE}}(\widehat{\text{SR}})}\right)$，其中 $\widehat{\text{SR}}_0$ 是由多重尝试次数 $M$ 与试验间夏普方差决定的纯噪音极值基准。策略 B 的分母 $\widehat{\text{SE}}_B$ 放大了 $41.4\%$，哪怕 $M$ 与 $\widehat{\text{SR}}$ 相同，其 DSR 也会大幅跳水（排除 C）。
+
+    综上，正确答案选 **B**。
+- id: statistics_025
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - whites_reality_check
+  - hansen_spa
+  - data_snooping
+  - bootstrap
+  difficulty: 3
+  title: White's Reality Check 与 Hansen SPA 检验的机理与功效差异
+  prompt: '为检验从 $M$ 个交易规则中挑出的最优策略是否真正跑赢基准（原假设 $H_0: \max_{k=1,\dots,M} \mathbb{E}[d_{k,t}] \le 0$，其中 $d_{k,t}$
+    为策略 $k$ 相对基准的同期超额表现），学界先后提出了 **White''s Reality Check（RC）** 与 **Hansen''s Superior Predictive Ability（SPA）检验**。下列关于两者的对比，哪项**正确**？'
+  options:
+  - key: A
+    text: White's RC 无需借助 Bootstrap 重采样，直接利用多维极值正态近似给出 $\max_k \bar{d}_k$ 的解析 $p$ 值，从而大幅节省回测算力
+  - key: B
+    text: 向候选策略池中加入大量明显亏损的劣质策略（$\mathbb{E}[d_{k,t}] \ll 0$），会拉低总体平均超额收益基准，从而提高 White's RC 检出真 Alpha 策略的功效
+  - key: C
+    text: White's RC 用平稳 Bootstrap 并在最不利原假设（全均值归零）下重中心化，加入大量亏损垃圾策略会撑大零分布、损害功效；Hansen SPA 通过学生化与样本依赖再中心化修复了该缺陷
+  - key: D
+    text: Hansen SPA 检验仅适用于策略收益截面独立且时间序列无自相关的理想情形，在存在跨期自相关或波动率聚集时须改用 White's RC
+  answer:
+  - C
+  explanation: |-
+    **1. White's Reality Check（2000）的思路与软肋**
+    White 针对复合原假设 $H_0: \max_k \mu_k \le 0$，采用 **Stationary Bootstrap**（保持策略间的截面相关性与时序相关性，排除 A、D）构造检验统计量 $T_{\text{RC}} = \max_k \sqrt{n}\bar{d}_k$ 的零分布。
+    为了在复合原假设下保证 I 类错误不超标，White 采取了**最不利配置（Least Favorable Configuration, LFC）**：把**每一个**策略的 Bootstrap 均值全部强行平移回 $0$（即假定 $\mu_1 = \dots = \mu_M = 0$）。
+
+    **致命副作用（Irrelevant Alternatives 功效崩塌）**：
+    假设池子里有 1 个真好策略和 500 个其实极度糟糕的垃圾策略（真实 $\mu_k = -5\%$，高波动）。在真实数据里，这 500 个垃圾策略根本不可能夺冠；但在 White's RC 的 LFC 下，这 500 个高波垃圾策略全被强行抬升到了 $\mu_k = 0$，它们在 Bootstrap 里疯狂刷出巨大的随机最大值，把检验临界值顶得奇高无比，直接把那 1 个真好策略给误杀掉了（排除 B）！
+
+    **2. Hansen's SPA 检验（2005）的两大外科手术改进**
+    1. **学生化（Studentization）**：改用 $\max_k \frac{\sqrt{n}\bar{d}_k}{\hat{\omega}_k}$（除以 HAC 长期标准差），防止高方差噪声策略垄断最大值；
+    2. **样本依赖再中心化（Sample-Dependent Recentering）**：仅对那些样本均值接近或高于零的候选策略中心化到 $0$，而对样本均值显著为负（明显差于基准）的垃圾策略**不再抬回 $0$**，从而剔除了无关劣质策略对功效的污染，同时严格保持渐近显著性水平！
+
+    综上，正确答案选 **C**。
+- id: statistics_026
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - bayesian_inference
+  - conjugate_prior
+  - beta_binomial
+  difficulty: 1
+  title: Beta-Binomial 共轭先验更新：策略胜率的后验分布、均值与 MAP
+  prompt: 某短线交易策略单笔胜率 $p \in (0, 1)$ 的先验分布取为 $\text{Beta}(\alpha = 4,\; \beta = 6)$（先验均值 $40\%$）。随后在实盘独立观测到
+    $n = 10$ 笔交易中有 $k = 8$ 笔盈利、$2$ 笔亏损。在该共轭模型下，关于胜率 $p$ 的后验分布、后验均值（贝叶斯点估计）与后验众数（MAP），下列哪项**正确**？
+  options:
+  - key: A
+    text: 后验分布为 $\text{Beta}(12,\, 8)$；后验均值为 $\frac{12}{20} = 0.60$，后验众数（MAP）为 $\frac{11}{18} \approx 0.611$
+  - key: B
+    text: 后验分布为 $\text{Beta}(12,\, 8)$；因共轭 Beta 后验呈对称单峰形态，后验均值与 MAP 重合，均为 $0.60$
+  - key: C
+    text: 后验分布为 $\text{Beta}(8,\, 2)$；由于观测样本量 $n = 10$ 已与先验等效样本量相当，似然主导后验使先验权重归零，后验均值为 $0.80$
+  - key: D
+    text: 后验分布为 $\text{Beta}(12,\, 12)$；因为盈利和亏损均需同时叠加先验参数总和 $\alpha + \beta = 10$
+  answer:
+  - A
+  explanation: |-
+    **1. 共轭更新公式**
+    先验密度 $p(p) \propto p^{\alpha - 1}(1 - p)^{\beta - 1}$，二项似然 $p(k \mid p) \propto p^k (1 - p)^{n - k}$，相乘立得后验核：
+    $$
+    p(p \mid k) \propto p^{(\alpha + k) - 1}(1 - p)^{(\beta + n - k) - 1} \implies p \mid k \sim \text{Beta}(\alpha + k,\; \beta + n - k)
+    $$
+    代入 $\alpha = 4,\; \beta = 6,\; k = 8,\; n - k = 2$，得后验分布为 **$\text{Beta}(12,\, 8)$**（排除 C、D）。
+
+    **2. 后验均值 vs 后验众数（MAP）**
+    对 $\text{Beta}(a, b)$（$a, b > 1$）：
+    - **后验均值**（平方损失下的最优贝叶斯估计）：
+      $$
+      \mathbb{E}[p \mid k] = \frac{a}{a + b} = \frac{12}{12 + 8} = 0.60
+      $$
+      直观上恰好是先验均值 $0.40$（权重 $\frac{10}{20}$）与样本胜率 $0.80$（权重 $\frac{10}{20}$）的加权平均！
+    - **后验众数（MAP）**（对 $(a-1)\ln p + (b-1)\ln(1-p)$ 求导令零）：
+      $$
+      \hat{p}_{\text{MAP}} = \frac{a - 1}{a + b - 2} = \frac{12 - 1}{20 - 2} = \frac{11}{18} \approx 0.6111 \ne 0.60
+      $$
+      由于 $\text{Beta}(12, 8)$ 非对称（略微左偏），众数大于均值（排除 B）。
+
+    综上，正确答案选 **A**。
+- id: statistics_027
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - normal_normal
+  - conjugate_prior
+  - precision_weighting
+  - shrinkage
+  difficulty: 2
+  title: Normal-Normal 共轭更新：精度相加与收益期望收缩
+  prompt: |-
+    在评估一只新股票的年化超额收益 $\mu$ 时，研究员采用保守的零均值高斯先验 $\mu \sim \mathcal{N}(\mu_0 = 0,\; \tau_0^2 = 4)$（单位：$(\%)^2$）。随后观测到 $n = 16$ 期相互独立的超额收益 $X_1, \dots, X_{16} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(\mu,\; \sigma^2 = 16)$（方差 $\sigma^2$ 已知），样本均值为 $\bar{X} = 3\%$。
+
+    则 $\mu$ 的后验分布 $\mathcal{N}(\mu_n, \tau_n^2)$ 等于：
+  options:
+  - key: A
+    text: $\mathcal{N}(1.5,\; 2.0)$
+  - key: B
+    text: $\mathcal{N}(2.4,\; 1.25)$
+  - key: C
+    text: $\mathcal{N}(3.0,\; 1.0)$
+  - key: D
+    text: $\mathcal{N}(2.4,\; 0.8)$
+  answer:
+  - D
+  explanation: |-
+    **Normal-Normal 共轭更新最稳妥的记法：「精度相加，均值按精度加权」**！
+    定义精度（Precision）为方差的倒数：
+    - **先验精度**：$\lambda_0 = \frac{1}{\tau_0^2} = \frac{1}{4} = 0.25$；
+    - **样本均值 $\bar{X} \sim \mathcal{N}(\mu, \sigma^2/n)$ 的数据精度**：$\lambda_{\text{data}} = \frac{n}{\sigma^2} = \frac{16}{16} = 1.0$。
+
+    直接一步写出后验精度与后验方差：
+    $$
+    \frac{1}{\tau_n^2} = \lambda_0 + \lambda_{\text{data}} = \frac{1}{4} + 1 = \frac{5}{4} = 1.25 \implies \tau_n^2 = \frac{4}{5} = 0.8
+    $$
+    （干扰项 B 把后验精度 $1.25$ 误当成了后验方差！）
+
+    再算后验均值（收缩估计）：
+    $$
+    \mu_n = \frac{\lambda_0 \mu_0 + \lambda_{\text{data}} \bar{X}}{\lambda_0 + \lambda_{\text{data}}} = \frac{0.25 \times 0 + 1.0 \times 3}{1.25} = \frac{3}{1.25} = 2.4
+    $$
+
+    **量化直觉**：先验方差 $4$ 与数据均值方差 $1$ 融合后，后验方差 $0.8$ 严格小于两者中的较小值；同时原始样本均值 $3\%$ 被收缩 $20\%$ 拉向先验 $0\%$ 得到 $2.4\%$。噪声 $\sigma^2$ 越大或样本量 $n$ 越小，收缩力度越猛——这正是 Black-Litterman 与实盘预期收益贝叶斯收缩的核心公式。
+
+    综上，正确答案选 **D**。
+- id: statistics_028
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - map_estimation
+  - ridge
+  - lasso
+  - bayesian_regularization
+  difficulty: 2
+  title: MAP 估计与 L2/L1 正则化的精确概率等价及正则系数推导
+  prompt: |-
+    考虑线性因子回归模型 $y = X\beta + \varepsilon$，其中观测噪声 $\varepsilon \sim \mathcal{N}(0, \sigma^2 I_n)$（$\sigma^2 > 0$ 已知）。现对回归系数向量 $\beta = (\beta_1, \dots, \beta_p)^T$ 分别施加两种独立的零均值先验，并求**最大后验估计（MAP）**：
+    1. 高斯先验 $\beta_j \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \tau^2)$；
+    2. 拉普拉斯（双指数）先验 $p(\beta_j) = \frac{1}{2b}\exp\!\left(-\frac{|\beta_j|}{b}\right)$。
+
+    关于这两种先验下的 MAP 目标函数与正则化惩罚系数，下列哪项**正确**？
+  options:
+  - key: A
+    text: 高斯先验的 MAP 对应 $\ell_1$ 正则化（Lasso 回归，惩罚系数 $\lambda_1 = \frac{\sigma^2}{\tau^2}$）；拉普拉斯先验的 MAP 对应 $\ell_2$
+      正则化（Ridge 回归，惩罚系数 $\lambda_2 = \frac{2\sigma^2}{b}$）
+  - key: B
+    text: 高斯先验的 MAP 等价于 Ridge 回归（$\ell_2$ 惩罚系数 $\lambda_2 = \frac{\sigma^2}{\tau^2}$）；拉普拉斯先验的 MAP 等价于 Lasso
+      回归（$\ell_1$ 惩罚系数 $\lambda_1 = \frac{2\sigma^2}{b}$）
+  - key: C
+    text: 高斯先验等价于 Ridge 回归，拉普拉斯先验等价于 Lasso 回归；但惩罚系数与先验尺度成正比（$\lambda_2 = \frac{\tau^2}{\sigma^2}$），即先验方差 $\tau^2$
+      越大正则惩罚越强
+  - key: D
+    text: 高斯先验等价于 Ridge、拉普拉斯先验等价于 Lasso；且在拉普拉斯先验下，MAP 估计与后验均值 $\mathbb{E}[\beta \mid y, X]$ 相等，故后验均值同样具备自动稀疏置零性质
+  answer:
+  - B
+  explanation: |-
+    **从对数后验直接推导正则项与精确系数**：
+    由贝叶斯定理 $\ln p(\beta \mid y, X) = \ln p(y \mid X, \beta) + \ln p(\beta) + C$，最大化对数后验等价于最小化负对数后验：
+    $$
+    -\ln p(y \mid X, \beta) = \frac{1}{2\sigma^2}\|y - X\beta\|_2^2 + C_1
+    $$
+
+    1. **高斯先验 $\beta_j \sim \mathcal{N}(0, \tau^2)$**：
+       $$
+       -\ln p(\beta) = \frac{1}{2\tau^2}\sum_{j=1}^{p} \beta_j^2 + C_2 = \frac{1}{2\tau^2}\|\beta\|_2^2 + C_2
+       $$
+       相加后同乘 $2\sigma^2$，即得 **Ridge 回归**：
+       $$
+       \hat{\beta}_{\text{MAP}} = \arg\min_{\beta} \left\{\|y - X\beta\|_2^2 + \frac{\sigma^2}{\tau^2}\|\beta\|_2^2\right\} \implies \lambda_2 = \frac{\sigma^2}{\tau^2}
+       $$
+       直觉检验：观测噪声 $\sigma^2$ 越大、或先验对 $\beta \approx 0$ 越有把握（$\tau^2$ 越小），惩罚系数 $\lambda_2 = \sigma^2/\tau^2$ 越大（排除 A、C）！
+
+    2. **拉普拉斯先验 $p(\beta_j) = \frac{1}{2b}e^{-|\beta_j|/b}$**：
+       $$
+       -\ln p(\beta) = \frac{1}{b}\|\beta\|_1 + C_3
+       $$
+       与 $\frac{1}{2\sigma^2}\|y - X\beta\|_2^2$ 相加后同乘 $2\sigma^2$，即得 **Lasso 回归**：
+       $$
+       \hat{\beta}_{\text{MAP}} = \arg\min_{\beta} \left\{\|y - X\beta\|_2^2 + \frac{2\sigma^2}{b}\|\beta\|_1\right\} \implies \lambda_1 = \frac{2\sigma^2}{b}
+       $$
+
+    **高频进阶陷阱（排除 D）**：在高斯先验下，后验本身是严格对称的多元正态分布，故 Ridge 的 MAP 与后验均值重合；但在**拉普拉斯先验下，后验分布不再对称且连续无点质量**，因此 Lasso 的稀疏置零是 **MAP（众数）** 落在坐标轴尖峰处的产物，而全贝叶斯的**后验均值 $\mathbb{E}[\beta \mid y, X]$ 几乎从不精确等于 $0$**！
+
+    综上，正确答案选 **B**。
+- id: statistics_029
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - credible_interval
+  - confidence_interval
+  - bayesian_vs_frequentist
+  difficulty: 2
+  title: 贝叶斯可信区间（Credible Interval）与频率置信区间（Confidence Interval）对比
+  prompt: 在向风控委员会汇报策略真实胜率 $p$ 的不确定性区间 $[0.51,\; 0.59]$ 时，关于 **95% 贝叶斯可信区间（Credible Interval）** 与 **95% 频率置信区间（Confidence
+    Interval）** 的根本差异，下列哪项**正确**？
+  options:
+  - key: A
+    text: 两者仅是频率与贝叶斯学派的术语差异，均由似然函数构造枢轴量，给定相同样本数据时算出的 95% 区间上下界在所有模型与样本量下均保持一致
+  - key: B
+    text: 95% 贝叶斯可信区间与频率置信区间具有相同的覆盖保证：对固定真值 $p$，反复独立抽样下长期覆盖该固定真值的频率精确等于 95%，且不受先验影响
+  - key: C
+    text: 95% 可信区间视 $p$ 为随机变量，满足 $P(p \in [0.51, 0.59] \mid \text{data}) = 95\%$ 且依赖先验；置信区间视 $p$ 为常数、区间随机，不依赖先验
+  - key: D
+    text: 频率置信区间须满足左右等尾对称以保证精确覆盖率，而贝叶斯可信区间只能通过最高后验密度（HPD）切分构造，不能采用左右等尾的 $2.5\%$ 分位点
+  answer:
+  - C
+  explanation: |-
+    **一张思维对照表分清两大学派的区间估计**：
+    - **频率置信区间（CI）**：参数 $\theta$ 固定，数据 $\mathbf{X}$ 随机。区间 $[L(\mathbf{X}), U(\mathbf{X})]$ 在反复抽样下以 $95\%$ 的长期频率覆盖任意固定真值 $\theta$；不引入先验，但算完具体数字后不能再说“$\theta$ 落在该区间里的概率是 95%”。
+    - **贝叶斯可信区间（Credible Interval）**：数据 $\mathbf{x}$ 固定，参数 $\theta$ 随机。直接从后验分布 $p(\theta \mid \mathbf{x})$ 切出概率质量为 $95\%$ 的区域，因此**可以严格合法地解读为** $P(\theta \in [0.51, 0.59] \mid \mathbf{x}) = 95\%$！常见切法有**等尾区间（Equal-Tailed，切去后验上下各 2.5%）**与**最高后验密度区间（HPD，给定 95% 概率下长度最短，对偏态分布优势显著）**（排除 D）。
+
+    **排错细节**：
+    - **A 错**：仅在特殊情形（如正态位置模型配平坦无信息先验，或 Bernstein-von Mises 定理保证的大样本极限下）两者数值趋同；小样本配强信息先验或参数贴近边界时差异很大；
+    - **B 错**：若先验严重偏离真实参数 $p$，贝叶斯可信区间的频率学派重复抽样覆盖率在有限样本下可能远低于 95%。
+
+    综上，正确答案选 **C**。
+- id: statistics_030
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - bootstrap
+  - oob
+  - resampling
+  difficulty: 1
+  title: 非参数 Bootstrap 的独特样本占比（63.2%）与袋外（OOB）概率
+  prompt: 给定包含 $n$ 个互不相同观测值的数据集 $\{X_1, \dots, X_n\}$，通过标准非参数 **Bootstrap**（每次独立、等概率、**有放回**地抽取 $n$ 个样本）构造一个重采样样本集
+    $\mathcal{B}$。当 $n$ 较大时，关于某个指定原始样本 $X_1$ 被抽中的概率，以及 $\mathcal{B}$ 中平均包含的**独特（不重复）原始样本比例**，下列哪项**正确**？
+  options:
+  - key: A
+    text: 每次独立有放回抽取 $n$ 个样本，由于重复抽取与遗漏大致抵消，大样本下重采样集平均覆盖约 $50.0\%$ 的独特原始样本，其余 $50.0\%$ 落入袋外（OOB）
+  - key: B
+    text: 因重采样总数与原始样本量同为 $n$，当 $n \to \infty$ 时单个样本未被抽中的概率按 $O(1/n)$ 衰减至 $0$，故独特原始样本覆盖比例趋近于 $100\%$
+  - key: C
+    text: 当 $n$ 较大时，指定样本 $X_1$ 恰好被抽中 $1$ 次的概率趋近于 $1 - e^{-1} \approx 63.2\%$，而被抽中多次与落入袋外的概率之和约占 $36.8\%$
+  - key: D
+    text: $X_1$ 落入袋外（OOB）的概率为 $\left(1 - \frac{1}{n}\right)^n \to e^{-1} \approx 36.8\%$，故被抽中概率及独特样本期望比例均趋近于
+      $1 - e^{-1} \approx 63.2\%$
+  answer:
+  - D
+  explanation: |-
+    **三行秒证 Bootstrap 的 $63.2\%$ 定律**：
+    在 $n$ 次独立有放回抽取中，单次抽中指定样本 $X_i$ 的概率为 $\frac{1}{n}$，未抽中的概率为 $1 - \frac{1}{n}$。于是：
+    1. **$X_i$ 落入袋外（一次都没抽到）的概率**：
+       $$
+       P(X_i \notin \mathcal{B}) = \left(1 - \frac{1}{n}\right)^n \xrightarrow{n \to \infty} e^{-1} \approx 0.3679 = 36.8\%
+       $$
+    2. **$X_i$ 至少被抽到 $1$ 次的概率**：
+       $$
+       P(X_i \in \mathcal{B}) = 1 - \left(1 - \frac{1}{n}\right)^n \xrightarrow{n \to \infty} 1 - e^{-1} \approx 0.6321 = 63.2\%
+       $$
+    3. **独特样本期望占比（用期望线性性，完全无需独立性！）**：
+       记 $I_i = \mathbf{1}_{\{X_i \in \mathcal{B}\}}$，则独特样本占比的期望为：
+       $$
+       \mathbb{E}\!\left[\frac{1}{n}\sum_{i=1}^{n} I_i\right] = \frac{1}{n}\sum_{i=1}^{n} P(X_i \in \mathcal{B}) = 1 - \left(1 - \frac{1}{n}\right)^n \approx 63.2\%
+       $$
+
+    顺手补充：$X_i$ 被抽中的次数近似服从 $\text{Poisson}(1)$，所以“恰好抽中 0 次”与“恰好抽中 1 次”的概率均趋近于 $e^{-1} \approx 36.8\%$（排除 C），“抽中 $\ge 2$ 次”的概率为 $1 - 2e^{-1} \approx 26.4\%$！
+
+    **实务联系**：这正是 Random Forest / Bagging 中每棵树天然留出约 $36.8\%$ 袋外样本做 **OOB（Out-of-Bag）无偏验证**的数学来源。
+
+    综上，正确答案选 **D**。
+- id: statistics_031
+  type: single_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - block_bootstrap
+  - stationary_bootstrap
+  - autocorrelation
+  - time_series
+  difficulty: 2
+  title: 自相关金融收益序列的 Block Bootstrap 与 Stationary Bootstrap
+  prompt: 某多因子策略的日收益率序列 $r_1, \dots, r_T$ 存在显著的正自相关（$\rho_1 > 0$）与波动率聚集（GARCH 效应）。研究员计划用 Bootstrap 估计该策略年化夏普比率的置信区间。若误用标准
+    i.i.d. Bootstrap 逐日打乱重抽，与改用 **Block Bootstrap（Moving / Stationary Block Bootstrap）** 相比，下列哪项**正确**？
+  options:
+  - key: A
+    text: 标准 i.i.d. Bootstrap 会破坏自相关与波动率聚集，在正自相关下低估夏普标准误；Block Bootstrap 按连续块重抽可保留块内相依，Stationary Bootstrap
+      用几何随机块长保持平稳性
+  - key: B
+    text: 标准 i.i.d. Bootstrap 虽逐日打乱时间顺序，但通过将重抽次数 $B$ 提升至 $10000$ 以上，仍可借助大样本渐近性质无偏恢复各阶自相关对夏普标准误的影响
+  - key: C
+    text: 在 Block Bootstrap 中，块长 $L$ 选得越大（例如令 $L$ 接近总长度 $T$），保留的跨期相依结构越完整，同时能同步压低夏普标准误的偏差与估计方差
+  - key: D
+    text: 与 Moving Block Bootstrap 不同，Stationary Bootstrap 通过固定所有区块长度相等并强制首尾循环对齐，消除拼接缝处的非平稳跳变从而保持弱平稳性
+  answer:
+  - A
+  explanation: |-
+    **1. 为什么标准 i.i.d. Bootstrap 在金融时序上会翻车？**
+    逐日独立有放回抽样生成的新序列 $\{r_t^*\}$ 在数学上是严格 i.i.d. 的，彻底抹掉了原序列的滞后自相关 $\rho_k$ 与条件异方差（波动率聚集）。当原序列存在正自相关（$\rho_1 > 0$）时，真实长周期收益方差远大于 i.i.d. 假设，因此 i.i.d. Bootstrap 给出的夏普标准误会**系统性偏小**、置信区间过于乐观（且加大模拟次数 $B$ 只降低蒙特卡洛误差，无法消除模型错误，排除 B）。
+
+    **2. Block Bootstrap 与块长 $L$ 的偏差-方差权衡**
+    - **Moving Block Bootstrap（MBB）**：从长度为 $L$ 的相邻重叠区块中独立有放回抽取 $T/L$ 个区块首尾拼接，保留了块内最长 $L-1$ 阶的相依性；但接缝处存在周期性的“固定位置断裂”，破坏了严格平稳性（排除 D）；
+    - **Stationary Bootstrap（Politis & Romano, 1994）**：令每个区块长度独立服从均值 $L$ 的**几何分布**（等价于每步以概率 $1 - 1/L$ 顺延到下一交易日、以概率 $1/L$ 随机跳回新起点），神奇地使重采样序列严格保持弱平稳！
+    - **块长 $L$ 不能选得太大**：$L$ 太小会截断长记忆自相关（偏差大）；$L$ 太大（极端如 $L = T$）则几乎每次都整条复制原序列，有效独立块数 $T/L$ 暴跌导致估计方差爆炸（排除 C）。经典最优增长阶通常为 $L \propto T^{1/3}$。
+
+    综上，正确答案选 **A**。
+- id: statistics_032
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - mse_decomposition
+  - james_stein
+  - shrinkage
+  - bias_variance
+  difficulty: 3
+  title: MSE 偏差-方差分解与 James-Stein 高维收缩直觉
+  prompt: 设观测向量 $\mathbf{X} \sim \mathcal{N}(\boldsymbol{\mu}, \sigma^2 I_d)$（$\sigma^2$ 已知），衡量估计量 $\hat{\boldsymbol{\mu}}$
+    优劣的总均方误差定义为 $\text{MSE}(\hat{\boldsymbol{\mu}}) = \mathbb{E}\big[\|\hat{\boldsymbol{\mu}} - \boldsymbol{\mu}\|_2^2\big]$。关于偏差-方差分解与
+    **James-Stein 收缩估计**，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对任意具有二阶矩的估计量，恒有 $\text{MSE}(\hat{\theta}) = [\text{Bias}(\hat{\theta})]^2 + \text{Var}(\hat{\theta})$，因此无偏估计未必具有最小
+      MSE
+  - key: B
+    text: 当维数 $d \ge 3$ 时，样本均值（即 MLE）$\hat{\boldsymbol{\mu}}_{\text{MLE}} = \mathbf{X}$ 在平方损失下是不可容许（Inadmissible）的——James-Stein
+      估计 $\hat{\boldsymbol{\mu}}_{\text{JS}} = \left(1 - \frac{(d-2)\sigma^2}{\|\mathbf{X}\|_2^2}\right)\mathbf{X}$
+      对任意真均值 $\boldsymbol{\mu} \in \mathbb{R}^d$ 均拥有严格更小的总 MSE
+  - key: C
+    text: 哪怕 $d$ 个分量彼此统计独立、来源毫无关联，James-Stein 收缩之所以仍能全局降低总 MSE，本质是因为高维球面上随机噪声使 $\|\mathbf{X}\|_2^2$ 相对 $\|\boldsymbol{\mu}\|_2^2$
+      系统性膨胀（$\mathbb{E}[\|\mathbf{X}\|_2^2] = \|\boldsymbol{\mu}\|_2^2 + d\sigma^2$），适度向目标点回缩可用微小偏差换取更大的方差下降
+  - key: D
+    text: James-Stein 现象对 $d = 1$ 和 $d = 2$ 同样成立，即哪怕只估计单个资产的均值也存在一致支配样本均值的线性收缩估计
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：展开 $\mathbb{E}[(\hat{\theta} - \theta)^2] = \mathbb{E}[(\hat{\theta} - \mathbb{E}[\hat{\theta}] + \mathbb{E}[\hat{\theta}] - \theta)^2] = \text{Var}(\hat{\theta}) + \text{Bias}^2(\hat{\theta})$（交叉项严格为零）。只要引入一点偏差能换来更大幅度的方差削减，总 MSE 就会下降（如正态方差的 $\frac{Q}{n+1}$ 与 Ridge 回归）。
+    - **B 正确**：这正是 1956–1961 年震惊统计学界的 **Stein 悖论 / James-Stein 定理**。在 $d \ge 3$ 时，$\hat{\boldsymbol{\mu}}_{\text{JS}}$ 甚至是一致（对所有 $\boldsymbol{\mu} \in \mathbb{R}^d$ 同时）严格优于 MLE 的；实务中更常用正部截断版 $\left(1 - \frac{(d-2)\sigma^2}{\|\mathbf{X}\|_2^2}\right)_+ \mathbf{X}$ 或向截面均值 $\bar{X}\mathbf{1}$ 收缩（对应量化组合优化里的 Jorion Bayes-Stein 期望收益估计）。
+    - **C 正确**：极简几何直觉！因为噪声与信号正交的期望关系给出 $\mathbb{E}[\|\mathbf{X}\|_2^2] = \|\boldsymbol{\mu}\|_2^2 + d\sigma^2$，高维下观测向量的长度必然被噪声系统性拉长，最优收缩比例近似为 $\frac{\|\boldsymbol{\mu}\|_2^2}{\|\boldsymbol{\mu}\|_2^2 + d\sigma^2} < 1$，而 $\frac{d-2}{\|\mathbf{X}\|_2^2}$ 恰好给出了 $\frac{d}{\|\boldsymbol{\mu}\|_2^2 + d\sigma^2}$ 的经验贝叶斯无偏近似（Stein 引理）。
+    - **D 错误**：当 $d = 1$ 或 $d = 2$ 时，样本均值 $\mathbf{X}$ 是严格**容许（Admissible）**的，不存在任何估计量在全部 $\boldsymbol{\mu}$ 上一致击败它（这与一维/二维布朗运动常返、三维及以上暂留的几何维度阈值深刻呼应）。
+
+    综上，正确选项为 **A、B、C**。
+- id: statistics_033
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_estimation
+  tags:
+  - sufficient_statistic
+  - fisher_information
+  - cramer_rao
+  - mle_asymptotics
+  difficulty: 3
+  title: 充分统计量、Fisher 信息、CRLB 正则边界与 MLE 渐近理论
+  prompt: 在经典参数统计推断框架（Casella & Berger）下，关于充分统计量、Fisher 信息、Cramér-Rao 下界（CRLB）以及极大似然估计（MLE）的大样本性质，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 由 Neyman 因子分解定理，$T(\mathbf{X})$ 为充分统计量当且仅当联合密度可分解为 $f(\mathbf{x}; \theta) = g(T(\mathbf{x}); \theta)
+      h(\mathbf{x})$；且给定任意充分统计量后，MLE（若唯一）必然是该充分统计量的函数
+  - key: B
+    text: 在分布支撑集依赖未知参数 $\theta$（如 $\text{Uniform}[0, \theta]$ 或平移指数分布 $f(x; \theta) = e^{-(x-\theta)}\mathbf{1}_{\{x
+      \ge \theta\}}$）时，常规 CRLB 的积分-求导可交换正则条件失效，无偏估计方差可能以 $O(n^{-2})$ 速率收敛，远快于常规 $O(n^{-1})$
+  - key: C
+    text: 对满足正则条件的单参数分布族，MLE 在有限样本量 $n$ 下即同时具备无偏性与有效性，其方差精确达到 Cramér-Rao 下界
+  - key: D
+    text: 在正则条件下，MLE 满足渐近正态性 $\sqrt{n}(\hat{\theta}_{\text{MLE}} - \theta_0) \xrightarrow{d} \mathcal{N}\!\left(0,\;
+      I_1(\theta_0)^{-1}\right)$，据此可直接用观测 Fisher 信息（负二阶导数矩阵的逆）构造大样本 Wald 置信区间与标准误
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：既然 $L(\theta; \mathbf{x}) = g(T(\mathbf{x}); \theta) h(\mathbf{x})$ 且 $h(\mathbf{x}) > 0$ 与 $\theta$ 无关，最大化 $L(\theta; \mathbf{x})$ 等价于最大化 $g(T(\mathbf{x}); \theta)$，因此只要 MLE 唯一，它必然仅通过充分统计量 $T(\mathbf{X})$ 依赖数据。
+    - **B 正确**：CRLB 的推导核心是把 $\frac{\partial}{\partial \theta}\int f(x;\theta)\,dx = 0$ 与 $\frac{\partial}{\partial \theta}\int \hat{\theta} f(x;\theta)\,dx = 1$ 的求导移入积分号内。一旦积分上下限（支撑集）依赖 $\theta$，莱布尼茨积分求导法则会出现非零边界项，CRLB 彻底失效！此时边界次序统计量可给出超有效（Super-efficient）的 $O(n^{-2})$ 方差收敛。
+    - **C 错误**：MLE 的无偏性与 CRLB 可达性只是**渐近（大样本）性质**！有限样本下 MLE 常常有偏（例如正态方差 $\frac{Q}{n}$、指数速率 $\frac{1}{\bar{X}}$、均匀分布最大值 $X_{(n)}$），即使在正则模型中有限样本也可能不存在任何达到 CRLB 的无偏估计。
+    - **D 正确**：这正是 MLE 在计量经济学与量化因子回归里极其好用的原因——只需在 $\hat{\theta}_{\text{MLE}}$ 处算负 Hessian（观测 Fisher 信息 $J(\hat{\theta}) = -\nabla^2 \ell(\hat{\theta})$）求逆，即可直接拿到渐近协方差阵用于假设检验和区间估计。
+
+    综上，正确选项为 **A、B、D**。
+- id: statistics_034
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_testing_ci
+  tags:
+  - hypothesis_testing
+  - welch_t_test
+  - f_test
+  - ks_test
+  - non_parametric
+  difficulty: 2
+  title: 金融实务中参数与非参数假设检验（t / Welch / F / KS）的选型辨析
+  prompt: 在面对金融市场普遍存在的**非正态厚尾、样本量不均与方差时变**数据时，关于各类经典假设检验方法的适用性与注意事项，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 比较两组样本量与波动率均不同的策略平均收益时，Welch $t$ 检验不假设两组总体方差相等，因此几乎在所有实务场景下都优于等方差合并 $t$ 检验
+  - key: B
+    text: 双样本方差比 $F$ 检验对正态性高度敏感，在厚尾（超额峰度 $> 0$）收益数据下会产生严重的假阳性膨胀，实务中可用基于中位数绝对离差的 Brown-Forsythe 检验或 Bootstrap
+      替代
+  - key: C
+    text: 两样本 KS 检验 $D_{n,m} = \sup_x |F_n(x) - G_m(x)|$ 属于非参数检验，可同时检测两个连续分布之间的位置（均值）、尺度（方差）或形态差异，而不仅限于均值差异
+  - key: D
+    text: 当总体方差未知且样本量较小（如 $n = 15$）时，用样本标准差 $S$ 替换 $\sigma$ 后的单样本 $t$ 检验与 $z$ 检验给出近似一致的 $p$ 值，前者主要优势在于适用于总体方差不存在的柯西分布
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：现代统计实战共识（如 Zimmerman 2004、Delacre et al. 2017）：不要先跑一个脆弱的 $F$ 检验再决定用不用 Pooled $t$ 检验（两步检验本身会扭曲整体 I 类错误），而是直接默认使用 **Welch $t$ 检验**。
+    - **B 正确**：$S_1^2/S_2^2 \sim F_{n_1-1, n_2-1}$ 严重依赖四阶矩等于 $3\sigma^4$（正态峰度），金融数据常见峰度 $6 \sim 20$，直接套 $F$ 检验几乎必定误报方差变化；Brown-Forsythe 检验（对 $|X_{ij} - \text{median}_i|$ 做方差分析）或块状 Bootstrap 稳健得多。
+    - **C 正确**：KS 检验衡量的是两个经验分布函数的最大一致距离，属于全分布 Omnibus 检验，对均值平移、方差变化、偏度改变均有检出力（不过对极端尾部差异不如 Anderson-Darling 敏感）。
+    - **D 错误**：第一，$n = 15$ 时 $t_{14}$ 尾部明显厚于标准正态，$t$ 检验的 $p$ 值严格大于误用 $z$ 检验算出的 $p$ 值；第二，柯西分布连一阶均值都不存在，$t$ 检验对其彻底失效。
+
+    综上，正确选项为 **A、B、C**。
+- id: statistics_035
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_multiple_testing
+  tags:
+  - multiple_testing
+  - fdr
+  - dsr
+  - out_of_sample
+  - correlation
+  difficulty: 3
+  title: 量化多重检验实战：相关性折算、BH vs BY 与样本外“二次污染”
+  prompt: 在大型多因子研究团队中，研究员经常会围绕同一经济学逻辑微调参数（如移动平均窗口 $5, 6, 7, \dots, 30$ 日），生成 $M = 200$ 个高度正相关的候选变体，并保留一段“样本外（OOS）”数据反复验证。以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 当 $M = 200$ 个策略变体彼此高度正相关时，其有效独立试验次数 $M_{\text{eff}}$ 远小于 $200$；机械套用 Bonferroni $\alpha/200$ 或以 $M
+      = 200$ 估算极值夏普基准 $\sqrt{2\ln M}$ 会过度保守、误杀真因子
+  - key: B
+    text: Benjamini-Hochberg（BH）程序在各检验独立或满足正回归相依（PRDS）条件下严格控制 $\text{FDR} \le q$；若检验间存在任意复杂的负相关或未知依赖结构，需将分母乘以调和数
+      $H_M = \sum_{i=1}^M \frac{1}{i} \approx \ln M + \gamma$ 升级为 Benjamini-Yekutieli（BY） 程序
+  - key: C
+    text: 如果研究员在所谓“样本外（OOS）”数据集上先后测试了 50 个调整后的模型版本，并挑选 OOS 表现最好的版本上线，那么该 OOS 集实际上已被污染为新的样本内（IS）训练集，同样面临多重检验过拟合
+  - key: D
+    text: 在计算 Deflated Sharpe Ratio（DSR）时，即便仅输入最终入选汇报的那 $1$ 个最优策略收益率序列而略去其余 $199$ 次失败试错，DSR 仍能仅凭该序列的偏度与峰度自动扣减多重检验偏差
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：相关试验的极值小于独立试验的极值！举极端例子：若 200 个策略完全相同（$\rho = 1$），本质上只做了 $M_{\text{eff}} = 1$ 次试验。在 DSR 实务中，通常借助策略收益相关矩阵的特征值或聚类（如 López de Prado 的 ONC 聚类）先估算有效独立试验簇数 $M_{\text{eff}}$，再用 $M_{\text{eff}}$ 计算期望最大夏普基准 $\widehat{\text{SR}}_0$。
+    - **B 正确**：BH 保证对独立及 PRDS 正相关情形控制 $\text{FDR} \le \frac{M_0}{M}q \le q$；面对任意未知相关（尤其含强负相关），Benjamini & Yekutieli (2001) 证明将阈值收紧为 $\frac{k}{M \cdot H_M} q$ 可无条件控制 $\text{FDR} \le q$（代价是更保守）。
+    - **C 正确**：这是机器学习与量化界反复强调的**“Adaptive Overfitting / Holdout Set Reuse 灾难”**：样本外数据只有**一次性（Single-use）**的统计检验效力；一旦根据 OOS 反馈回头改模型再测 OOS，信息已经泄漏进选模过程，必须重新计入多重检验成本。
+    - **D 错误**：DSR 的核心输入参数就是**真实总尝试次数 $M$（含所有失败尝试）**以及这些试验的截面夏普方差 $V[\widehat{\text{SR}}_k]$。如果研究员瞒报失败回测（只报 $M = 1$），DSR 会退化回普通单次检验（Probabilistic Sharpe Ratio, PSR），完全失去防数据挖掘能力——这也是顶尖量化机构建立“全量回测日志强制审计”制度的原因。
+
+    综上，正确选项为 **A、B、C**。
+- id: statistics_036
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - bayesian_inference
+  - map_estimation
+  - loss_function
+  - empirical_bayes
+  difficulty: 3
+  title: 贝叶斯点估计、损失函数对应关系、MAP 重参数化与经验贝叶斯
+  prompt: 在贝叶斯统计决策与量化参数估计中，关于后验均值、后验中位数、MAP 估计以及 MLE 的深层对比，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在贝叶斯决策论下，平方误差损失 $(\hat{\theta} - \theta)^2$ 的最优估计是后验均值，绝对误差损失 $|\hat{\theta} - \theta|$ 的最优估计是后验中位数，而
+      MAP 对应 0-1 损失的极限情形
+  - key: B
+    text: 与 MLE 拥有非线性重参数化不变性不同，MAP 估计不具备非线性变换不变性——若令 $\phi = g(\theta)$，由于密度变换引入雅可比因子 $\left|\frac{d\theta}{d\phi}\right|$，新参数下的
+      MAP 一般不等于 $g(\hat{\theta}_{\text{MAP}})$
+  - key: C
+    text: 当样本量 $n \to \infty$ 且先验在真参数 $\theta_0$ 附近严格为正光滑时（Bernstein-von Mises 定理），先验的影响逐渐被似然淹没，后验分布趋近于以 $\hat{\theta}_{\text{MLE}}$
+      为中心、方差为 $I_n(\theta_0)^{-1}$ 的正态分布
+  - key: D
+    text: 贝叶斯后验预测分布 $p(x_{\text{new}} \mid \mathbf{x}) = \int p(x_{\text{new}} \mid \theta)\,p(\theta \mid
+      \mathbf{x})\,d\theta$ 因为把参数 $\theta$ 积分掉了，其预测方差通常小于直接代入点估计 $\hat{\theta}_{\text{MLE}}$ 得到的插件预测方差
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：分别对后验期望损失求导即可验证：$\frac{d}{da}\mathbb{E}[(\theta - a)^2 \mid \mathbf{x}] = 0 \implies a = \mathbb{E}[\theta \mid \mathbf{x}]$；$\frac{d}{da}\mathbb{E}[|\theta - a| \mid \mathbf{x}] = 0 \implies P(\theta \le a \mid \mathbf{x}) = \frac{1}{2}$（后验中位数）；在无限窄邻域的 0-1 损失下，最大化后验概率质量等价于取后验密度最高点 MAP。
+    - **B 正确（高频深水考点！）**：MLE 最大化的是似然函数 $L(\theta)$（不是关于 $\theta$ 的密度，无雅可比因子），因此严格保持非线性不变性；而 MAP 最大化的是后验**概率密度** $p(\theta \mid \mathbf{x})$。例如方差 $\sigma^2$ 与标准差 $\sigma$ 之间有 $p_\sigma(\sigma \mid \mathbf{x}) = p_{\sigma^2}(\sigma^2 \mid \mathbf{x}) \cdot |2\sigma|$，多出的 $2\sigma$ 因子会把众数往右推，导致 $\hat{\sigma}_{\text{MAP}} \ne \sqrt{\widehat{\sigma^2}_{\text{MAP}}}$！
+    - **C 正确**：这正是 **Bernstein-von Mises 定理**，它在正则大样本下统一了频率学派（MLE + 置信区间）与贝叶斯学派（后验 + 可信区间），前提是先验没有把真参数 $\theta_0$ 的概率密度彻底压成 $0$（所谓 Cromwell's Rule：别给可能为真的假设赋零先验）。
+    - **D 错误（方向完全反了！）**：由全方差公式：
+      $$
+      \text{Var}(x_{\text{new}} \mid \mathbf{x}) = \mathbb{E}\big[\text{Var}(x_{\text{new}} \mid \theta) \mid \mathbf{x}\big] + \text{Var}\big(\mathbb{E}[x_{\text{new}} \mid \theta] \mid \mathbf{x}\big)
+      $$
+      全贝叶斯预测分布额外纳入了**参数估计本身的不确定性**（第二项 $> 0$），因此预测分布尾部更厚、预测方差**大于**把 $\hat{\theta}$ 当成绝对真值硬插进去的插件法（例如正态未知均值方差时，后验预测分布是厚尾 Student-$t$ 而非正态）——这在金融尾部风控里尤为宝贵！
+
+    综上，正确选项为 **A、B、C**。
+- id: statistics_037
+  type: multi_choice
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - bootstrap
+  - jackknife
+  - resampling_failure
+  - order_statistics
+  difficulty: 3
+  title: Bootstrap 与 Jackknife 的异同及重采样方法的经典失效边界
+  prompt: 在缺乏解析方差公式时，研究员常借助 **Jackknife（刀切法）** 或 **Bootstrap（自助法）** 估计统计量的偏差与标准误。关于两者的优劣及各自著名的**失效反例**，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: Jackknife 每次留去 $1$ 个样本重新计算统计量（共计算 $n$ 次），结果完全确定无蒙特卡洛抽样噪音，本质上是 Bootstrap 的一阶线性泰勒近似
+  - key: B
+    text: Jackknife 对光滑统计量（如样本均值、方差、相关系数）表现良好，但对非光滑统计量（如样本中位数）会彻底失效（方差估计不一致）；而标准 Bootstrap 对样本中位数依然一致有效
+  - key: C
+    text: 标准非参数 Bootstrap 对支撑集边界极值（例如 $X_1, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} U[0, \theta]$ 时的最大值 $X_{(n)}$）同样会失效：重采样最大值
+      $X_{(n)}^*$ 永远不可能超过原样本最大值，且以约 $63.2\%$ 的离散点概率直接等于 $X_{(n)}$，无法逼近真实连续分布
+  - key: D
+    text: 面对柯西分布等无限方差重尾总体或边界极值统计量时，通过将标准 $n$-out-of-$n$ 非参数 Bootstrap 的重抽次数 $B$ 提高至 $10^6$ 级别，即可克服小样本偏差并恢复一致收敛
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：Jackknife 构造 $n$ 个留一估计 $\hat{\theta}_{(-i)}$，其偏差与方差公式只需确定性遍历 $n$ 遍，计算轻量且可复现；从影响函数（Influence Function）视角看，它正好是 Bootstrap 泛函在经验分布处的线性展开近似。
+    - **B 正确（超经典统计考点！）**：取偶数样本 $2m$ 的中位数，每次删掉 $1$ 个样本时，中位数只会在中间相邻两个次序统计量之间来回跳变，根本无法平滑反映局部密度 $f(m)$，导致 Jackknife 方差估计量并不收敛到真实渐近方差 $\frac{1}{4nf(m)^2}$（而是收敛到一个随机分布）！相比之下，Bootstrap 每次重采样会改变所有次序统计量的权重组合，对样本中位数保持一致。
+    - **C 正确（必背反例！）**：对 $U[0, \theta]$ 的 MLE $\hat{\theta} = X_{(n)}$，真实缩放极限 $n(\theta - X_{(n)})/\theta \xrightarrow{d} \text{Exp}(1)$ 是连续分布；但在标准 Bootstrap 下，每次抽中原样本最大值至少一次的概率为 $1 - (1 - 1/n)^n \to 1 - e^{-1} \approx 63.2\%$，因此 $P^*(X_{(n)}^* = X_{(n)}) \to 63.2\% > 0$，出现巨大的零点离散质量，与连续指数分布彻底脱节！（修复办法是使用 $m$-out-of-$n$ 子采样且 $m/n \to 0$，或参数化 Bootstrap。）
+    - **D 错误**：增大模拟次数 $B$ 只能消除给定样本下的蒙特卡洛计算误差，绝对修复不了标准 Bootstrap 在边界极值或无限方差重尾分布上的理论不一致问题。
+
+    综上，正确选项为 **A、B、C**。
+- id: statistics_038
+  type: short_answer
+  module: statistics
+  tracks:
+  - math
+  chapter: stat_bayes_resample
+  tags:
+  - normal_normal
+  - map_ridge_lasso
+  - block_bootstrap
+  - bayesian_shrinkage
+  difficulty: 3
+  title: 贝叶斯收益收缩、MAP 与正则化等价及自相关收益的 Block Bootstrap 设计
+  prompt: |-
+    在低信噪比股票 Alpha 建模中，研究员需要同时应对「期望收益估计噪音极大」与「日度收益存在自相关及波动率聚集」两大难题。请完成以下三部分推导与方案设计：
+    1. **Normal-Normal 贝叶斯收缩**：设策略真实日均超额收益具有先验 $\mu \sim \mathcal{N}(\mu_0, \tau_0^2)$，观测到 $n$ 天独立同分布收益 $X_1, \dots, X_n \sim \mathcal{N}(\mu, \sigma^2)$（$\sigma^2$ 已知）。请严格推导后验均值 $\mu_n$ 与后验方差 $\tau_n^2$，并解释为何样本噪声 $\sigma^2$ 越大或样本量 $n$ 越小时，后验均值越强力向 $\mu_0$ 收缩；
+    2. **MAP 与 Ridge / Lasso 精确对应**：在线性回归 $y = X\beta + \varepsilon$（$\varepsilon \sim \mathcal{N}(0, \sigma^2 I_n)$）下，分别对 $\beta_j$ 施加独立高斯先验 $\mathcal{N}(0, \tau^2)$ 与拉普拉斯先验 $\frac{1}{2b}e^{-|\beta_j|/b}$，推导 MAP 目标函数及精确的 $\ell_2 / \ell_1$ 正则化系数；
+    3. **重采样方案设计**：证明标准 i.i.d. Bootstrap 每次重抽约遗漏 $36.8\%$ 原始样本，说明为何它不适用于正自相关日收益序列的夏普置信区间估计，并给出一套可落地的 **Block / Stationary Bootstrap** 流程与块长选择原则。
+  rubric_points:
+  - id: p1
+    text: 通过对数后验配方法准确推导 Normal-Normal 后验精度 1/τ_n² = 1/τ_0² + n/σ² 与精度加权后验均值 μ_n = (μ_0/τ_0² + nX̄/σ²)/(1/τ_0²
+      + n/σ²)
+    weight: 25
+  - id: p2
+    text: 结合收缩权重 w = (n/σ²)/(1/τ_0² + n/σ²) 说明高噪声 σ² 或小样本 n 会压低数据权重、自动把 noisy 回测收益拉向保守先验 μ_0（如 0）
+    weight: 15
+  - id: p3
+    text: 严密推导高斯先验下 MAP 等价于 Ridge（惩罚系数 λ2 = σ²/τ²）、拉普拉斯先验下 MAP 等价于 Lasso（惩罚系数 λ1 = 2σ²/b）
+    weight: 25
+  - id: p4
+    text: 正确证明单一样本未抽中概率 (1 - 1/n)^n → e^(-1) ≈ 36.8%（独特样本占比约 63.2%），并指出 i.i.d. Bootstrap 摧毁自相关与波动率聚集导致正自相关下低估夏普标准误
+    weight: 15
+  - id: p5
+    text: 完整设计 Moving Block 或 Stationary Bootstrap（几何分布随机块长保平稳）构造夏普置信区间的步骤，并讲清块长 L 的偏差-方差权衡（如经验阶 T^(1/3) 或参考自相关衰减长度）
+    weight: 20
+  model_answer: |-
+    ### 1. Normal-Normal 共轭推导与收益收缩机理
+
+    写出 $\mu$ 的后验对数密度（忽略与 $\mu$ 无关的常数项）：
+    $$
+    \ln p(\mu \mid \mathbf{x}) = -\frac{(\mu - \mu_0)^2}{2\tau_0^2} - \frac{1}{2\sigma^2}\sum_{i=1}^{n}(x_i - \mu)^2 + C
+    $$
+    利用 $\sum_{i=1}^n (x_i - \mu)^2 = \sum_{i=1}^n (x_i - \bar{x})^2 + n(\bar{x} - \mu)^2$，整理关于 $\mu$ 的二次项与一次项：
+    $$
+    \ln p(\mu \mid \mathbf{x}) = -\frac{1}{2}\left[\left(\frac{1}{\tau_0^2} + \frac{n}{\sigma^2}\right)\mu^2 - 2\left(\frac{\mu_0}{\tau_0^2} + \frac{n\bar{x}}{\sigma^2}\right)\mu\right] + C'
+    $$
+    配方立得后验仍为正态分布 $\mathcal{N}(\mu_n, \tau_n^2)$，其**后验精度与均值**分别为：
+    $$
+    \frac{1}{\tau_n^2} = \frac{1}{\tau_0^2} + \frac{n}{\sigma^2}, \qquad \mu_n = (1 - w)\mu_0 + w\bar{x}, \quad w = \frac{n/\sigma^2}{1/\tau_0^2 + n/\sigma^2} = \frac{n}{n + \sigma^2/\tau_0^2}
+    $$
+    **收缩直觉**：数据权重 $w$ 由信噪比 $\frac{n\tau_0^2}{\sigma^2}$ 控制。金融日频收益噪音 $\sigma^2$ 极大（或新策略样本量 $n$ 较小）时，$w$ 远小于 $1$，贝叶斯更新会自动将虚高或剧烈波动的样本均值 $\bar{x}$ 强力收缩回保守先验 $\mu_0$（例如 $0$），防止组合优化器把噪音当真 Alpha 放大。
+
+    ---
+
+    ### 2. MAP 与 Ridge / Lasso 的精确概率等价
+
+    线性高斯模型负对数似然为 $-\ln p(y \mid X, \beta) = \frac{1}{2\sigma^2}\|y - X\beta\|_2^2 + C_1$：
+    - **高斯先验 $\beta_j \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \tau^2)$**：负对数先验为 $\frac{1}{2\tau^2}\|\beta\|_2^2 + C_2$。合并后同乘 $2\sigma^2$，MAP 等价于 **Ridge（$\ell_2$）**：
+      $$
+      \hat{\beta}_{\text{Ridge}} = \arg\min_{\beta}\left\{\|y - X\beta\|_2^2 + \lambda_2 \|\beta\|_2^2\right\}, \qquad \lambda_2 = \frac{\sigma^2}{\tau^2}
+      $$
+    - **拉普拉斯先验 $p(\beta_j) = \frac{1}{2b}e^{-|\beta_j|/b}$**：负对数先验为 $\frac{1}{b}\|\beta\|_1 + C_3$。合并后同乘 $2\sigma^2$，MAP 等价于 **Lasso（$\ell_1$）**：
+      $$
+      \hat{\beta}_{\text{Lasso}} = \arg\min_{\beta}\left\{\|y - X\beta\|_2^2 + \lambda_1 \|\beta\|_1\right\}, \qquad \lambda_1 = \frac{2\sigma^2}{b}
+      $$
+    可见，正则化强度直接由“数据噪声方差 $\sigma^2$ 与先验离散度之比”决定；且拉普拉斯先验在 $0$ 点处的尖峰导致 MAP 容易精确落到 $0$（自动特征选择）。
+
+    ---
+
+    ### 3. Bootstrap 覆盖率证明与时序 Block Bootstrap 流程设计
+
+    **（1）$36.8\%$ 遗漏率证明与 i.i.d. Bootstrap 失效原因**
+    每次独立有放回抽取 $n$ 个样本，任一指定样本 $X_i$ 全部 $n$ 次都未被抽中的概率为：
+    $$
+    P(X_i \notin \mathcal{B}) = \left(1 - \frac{1}{n}\right)^n \xrightarrow{n \to \infty} e^{-1} \approx 36.8\%
+    $$
+    由期望线性性，独特样本期望占比趋近于 $1 - e^{-1} \approx 63.2\%$。
+    然而，若对存在**正自相关与 GARCH 波动率聚集**的收益序列使用逐日 i.i.d. Bootstrap，时间顺序被彻底打散，重采样序列人为变成零自相关，从而**系统性低估**多日累计收益的真实波动与年化夏普比率标准误，产出过窄的虚假置信区间。
+
+    **（2）可落地的 Stationary Block Bootstrap 流程**
+    1. **选定平均块长 $L$**：依据样本自相关函数（ACF）衰减截断期或经典最优收敛阶 $L \propto T^{1/3}$（Politis-White 数据驱动准则）设定平均块长 $L$，兼顾偏差与方差权衡（$L$ 过小切断长滞后相关性产生偏差，$L$ 过大减少独立块数导致方差飙升）；
+    2. **生成平稳块状重采样序列**（重复 $B = 2000 \sim 5000$ 次）：每次循环先等概率随机抽取一个起始交易日 $t_0 \in \{1, \dots, T\}$，随后每一步以概率 $1 - \frac{1}{L}$ 顺延取下一日（到末尾循环回第 $1$ 日），以概率 $\frac{1}{L}$ 重新随机跳选新起点，直到拼满长度 $T$ 的新收益序列 $r^{(b)}$（块长服从均值 $L$ 的几何分布，保证重采样序列弱平稳）；
+    3. **计算统计量与置信区间**：在每条重采样序列 $r^{(b)}$ 上计算夏普比率 $\widehat{\text{SR}}^{(b)}$（注意采用一致口径），通过 $B$ 次模拟分布的 $2.5\%$ 与 $97.5\%$ 分位数（或学生化 Bootstrap-$t$ 枢轴区间）即得稳健的 $95\%$ 置信区间。
+  explanation: 本题把贝叶斯推断与非参数重采样两大高频实务板块无缝打通：前两部分揭示了机器学习正则化与贝叶斯收缩背后的同一套概率哲学，第三部分则是实盘策略回测统计检验中最常被问到的工程落地方案。

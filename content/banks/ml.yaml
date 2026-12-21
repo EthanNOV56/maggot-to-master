@@ -1,0 +1,1426 @@
+module: ml
+version: 1
+questions:
+- id: ml_001
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - academy
+  - oos
+  difficulty: 2
+  title: 带惩罚的外推
+  prompt: 无截距模型最小化平方误差之和加 2β²。训练 (x,y) 为 (2,3)、(−1,1)。新 x=−2，预测是多少？
+  options:
+  - key: A
+    text: −2
+  - key: B
+    text: 10/7
+  - key: C
+    text: −10/9
+  - key: D
+    text: −10/7
+  answer:
+  - D
+  explanation: Σxy=5，Σx²=5，斜率为 5/7。惩罚对应损失之和。
+- id: ml_002
+  type: short_answer
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - academy
+  - oos
+  difficulty: 3
+  title: 给失败模型写结论
+  prompt: 内层两日真实值 (2,−2)，模型甲预测 (1,−1)，乙预测 (2,0)。按 MSE 选一个。外层真实 (1,1)，甲预测 (−1,1)，乙预测 (1,1)。相对零预测须严格改善才通过。给出决定和后续方案。
+  rubric_points:
+  - id: p1
+    text: 内层 MSE 甲 1、乙 2，锁定甲
+    weight: 30
+  - id: p2
+    text: 外层甲 2、零基线 1，判定失败
+    weight: 40
+  - id: p3
+    text: 说明乙的选择偏差并提出新留出方案
+    weight: 30
+  model_answer: 甲内层 (1+1)/2=1，乙 (0+4)/2=2，选甲。外层甲 (4+0)/2=2，零基线 1，拒绝升级。乙的零误差只作探索记录。若改选乙，先冻结方案，在此后未查看的时间段重新检验。
+  explanation: 先定模型再读外层。事后挑赢家会破坏比较的独立性。
+- id: ml_003
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - gbdt
+  - lightgbm
+  - xgboost
+  - overfitting
+  difficulty: 2
+  title: GBDT / LightGBM 在量化选股中的工程实践与防过拟合控制
+  prompt: 将 **GBDT / XGBoost / LightGBM** 应用于低信噪比的股票截面收益预测时，以下工程认知与防过拟合措施中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: LightGBM 默认采用 Leaf-wise（按叶子最大增益）生长策略，在同等叶子数下收敛更快但比 XGBoost 的 Level-wise 更容易在金融噪声上过拟合，因此实战中应显式限制 `max_depth`
+      与较大的 `min_data_in_leaf`
+  - key: B
+    text: 将未经处理的高基数类别特征（如全市场 3000+ 个股股票代码 ID，或全样本均值 Target Encoding）直接输入 GBDT，极易让树死记硬背历史大牛股编号，导致严重的样本内过拟合与信息泄漏
+  - key: C
+    text: 与岭回归和神经网络一样，单棵决策树与 GBDT 在训练前必须对所有连续特征做严格的全局 Z-Score 标准化，否则基于分裂增益的树搜索算法会无法收敛
+  - key: D
+    text: 在金融低信噪比任务中，通过降低学习率 `learning_rate`、限制树深（如 3–6 层）、提高 $\ell_2$ 叶子正则 `lambda` 并启用特征列抽样 `colsample_bytree`
+      与按时序验证集的早停（Early Stopping），能有效压制方差过拟合
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析量化 GBDT 实战要点：
+    - **A 正确**：Leaf-wise 会不断挑增益最高的局部叶子一路向下深挖，容易在金融噪声里长出极深细枝，必须同时设好 `max_depth`、`num_leaves`（远小于 $2^{\text{max\_depth}}$）以及足够大的 `min_data_in_leaf`（量化日频面板常设几百到上千）。
+    - **B 正确**：树模型在高基数离散 ID 上有极强记忆力，直接喂 `stock_id` 或全样本 Target Encoding 等于把历史赢家名单背下来，样本外彻底失效。
+    - **C 错误**：决策树分裂只看特征的**相对大小排序**（寻找切分点 $x_j \le s$），对任何严格单调递增变换（如全局线性缩放/Z-Score、取对数）天然不变，不存在梯度下降尺度失衡导致的“无法收敛”问题！（注：量化中常做**逐日截面 Rank / Z-Score** 是为了消除不同交易日市场整体水平漂移带来的跨期非平稳性，而非因为单特征尺度导致树算法无法收敛。）
+    - **D 正确**：浅树 + 小学习率 + 强叶子正则 + 列抽样 + 时序防泄漏早停，是量化 GBDT 控 Variance 的核心组合拳。
+
+    综上，正确选项为 **A、B、D**。
+- id: ml_004
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - lasso
+  - ridge
+  - multicollinearity
+  - factor_combination
+  difficulty: 2
+  title: Lasso 与 Ridge 在高度共线性多因子合成中的行为差异
+  prompt: 在多因子线性合成模型中，假设已标准化的两个反转因子 $f_1$（5 日反转）与 $f_2$（6 日反转）高度共线（相关性 $\rho = 0.99$），且两者合起来对未来收益的有效总权重约为 $1$。若分别使用
+    **Ridge（L2）** 与 **Lasso（L1）** 回归估计权重 $(w_1, w_2)$，二者最典型的行为差异是：
+  options:
+  - key: A
+    text: Ridge 倾向于把权重近似均分给 $f_1, f_2$（如 $(0.5, 0.5)$，跨期稳定）；Lasso 倾向于任意保留其一而将另一压成 $0$（滚动训练易跳变）
+  - key: B
+    text: Lasso 倾向于把权重近似均分给 $f_1, f_2$ 以降低 $\ell_1$ 惩罚；Ridge 倾向于把其中一个因子权重精确压缩为 $0$
+  - key: C
+    text: 由于 $f_1, f_2$ 高度共线，Lasso 和 Ridge 的目标函数都不再是凸优化问题，两者的解都会发散到无穷大
+  - key: D
+    text: 当正则化强度 $\lambda$ 调大至足够高水平时，Ridge 与 Lasso 在两个高度共线性因子上的最优相对权重比例趋于一致
+  answer:
+  - A
+  explanation: |-
+    用最直观的惩罚函数数值比较即可一眼看穿：假设维持相同预测效果需要 $w_1 + w_2 = 1$（$w_1, w_2 \ge 0$）。
+
+    - **Ridge（$\ell_2$ 惩罚 $w_1^2 + w_2^2$）**：
+      - 均分 $(0.5, 0.5)$：惩罚 $= 0.5^2 + 0.5^2 = 0.5$；
+      - 单押 $(1, 0)$：惩罚 $= 1^2 + 0^2 = 1.0$。
+      由均值不等式，均分权重严格最小化 $\ell_2$ 惩罚，这就是著名的 **Grouping Effect（分组效应）**——高度相关因子获得相近权重，跨期稳定、抗单因子偶发异常。
+    - **Lasso（$\ell_1$ 惩罚 $|w_1| + |w_2|$）**：
+      - 均分 $(0.5, 0.5)$ 与单押 $(1, 0)$ 的惩罚**完全相等（均为 $1$）**！在存在样本微小噪声或相关性 $<1$ 时，由于 $\ell_1$ 菱形约束的尖角几何特性，Lasso 倾向于任意选中样本内偶然略占优的一个因子，而把另一个彻底置零。随着滚动窗口推进，权重会在 $(1, 0)$ 与 $(0, 1)$ 之间反复横跳。
+    - **排除 C**：Ridge 与 Lasso 的目标函数均为凸函数（Ridge 甚至严格凸），不会因为共线性而变为非凸或发散。
+
+    工业界若既要剔除噪声因子又要保留共线族稳定性，通常采用结合 $\ell_1$ 与 $\ell_2$ 的 **ElasticNet**。故选 **A**。
+- id: ml_005
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - cross_validation
+  - data_leakage
+  - walk_forward
+  - purged_cv
+  difficulty: 2
+  title: 为什么金融多日收益面板数据严禁使用随机 K-Fold 交叉验证
+  prompt: |-
+    某团队构建全市场选股 GBDT 模型，输入为每日截面技术与基本面特征，预测目标为未来 5 个交易日超额收益 $y_{i,t} = r_{i,\,t \to t+5}$。工程师直接把过去 3 年的全部 `(stock_id, date)` 样本打乱后做了随机 5 折交叉验证（Random K-Fold），验证集 RankIC 高达 $0.18$，但上线实盘后 RankIC 暴跌至 $0.01$。
+
+    造成验证集分数严重虚高、样本外崩盘的**最核心原因**是：
+  options:
+  - key: A
+    text: 随机打乱导致同日截面宏观冲击泄漏、多日重叠标签区间共享未来行情，以及相邻日期高度自相关滚动特征被拆入训练/验证集产生“信息克隆泄漏”
+  - key: B
+    text: 5 折切分使单折训练占比偏低导致树模型拟合不足，应改用随机 10 折或留一法（LOOCV）以增大训练覆盖率并抑制样本外衰减
+  - key: C
+    text: GBDT 属于串行残差拟合模型，交叉验证各折残差尺度不一致，应改用单次随机 80%/20% 留出划分评估样本外表现
+  - key: D
+    text: 随机打乱破坏了每日截面内的股票排序结构，导致 MSE 回归损失与截面 Spearman RankIC 之间失去单调对应关系
+  answer:
+  - A
+  explanation: |-
+    随机 K-Fold 隐含的前提是样本之间**独立同分布（i.i.d.）**，而金融多日收益面板数据在**横截面**与**时间轴**两个维度都严重违背 i.i.d. 假设：
+
+    1. **横截面同日泄漏**：同一交易日 $t$ 的 3000 只股票受共同市场/行业冲击影响。随机切分让 $t$ 日的 2400 只股票在训练集、600 只在验证集，模型直接从训练集“偷看”到了当日市场风格胜负；
+    2. **时间轴重叠标签泄漏**：验证样本 $(i, t)$ 的标签区间是 $[t, t+5]$，与训练集样本 $(i, t-2)$ 的 $[t-2, t+3]$ 及 $(i, t+2)$ 的 $[t+2, t+7]$ 大面积重叠，直接泄漏未来价格路径；
+    3. **自相关特征克隆**：过去 20 日动量/波动率在 $t-1, t, t+1$ 日几乎相同，随机切分让模型靠记忆相邻样本轻松拿到虚假高分。
+
+    **排除干扰项**：改为随机 10 折或 LOOCV（**B**）只会把泄漏进一步恶化（验证样本周围几乎全是紧邻训练样本），并非欠拟合问题；单次随机划分（**C**）同样存在完全相同的跨截面与重叠标签泄漏，且 GBDT 完全适用时序 CV；随机打乱并未改变单个样本标签或截面 RankIC 的定义，真正把验证集 RankIC 推高到 $0.18$ 的是信息泄漏（排除 **D**）。正确做法是按日期分组并采用 **Purged & Embargoed Walk-Forward CV**。故选 **A**。
+- id: ml_006
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - gbdt
+  - random_forest
+  - bias_variance
+  - ensemble
+  difficulty: 1
+  title: Random Forest 与 GBDT 在偏差–方差权衡中的核心分工
+  prompt: 从偏差–方差分解（Bias–Variance Tradeoff）的视角比较 **Random Forest（Bagging）** 与 **GBDT（Boosting）**，下列说法**最准确**的是：
+  options:
+  - key: A
+    text: Random Forest 通过串行拟合前序负梯度主要降低 Bias，其单棵基树通常较浅；GBDT 通过并行平均多棵深树并配合行采样主要降低 Variance
+  - key: B
+    text: Random Forest 并行平均多棵低偏差深树，借助行与特征抽样压低树间相关性以降低 Variance；GBDT 串行累加浅树拟合负梯度以逐步降低 Bias
+  - key: C
+    text: 在低信噪比金融面板上，增加 GBDT 的树数量与深度相当于扩大集成规模，会平滑单棵树噪声并使样本外 Variance 持续下降
+  - key: D
+    text: Random Forest 在增大树数量 $B$ 的过程中，由于各基树基于独立 Bootstrap 样本构建，集成方差按 $1/B$ 衰减并趋近于 $0$
+  answer:
+  - B
+  explanation: |-
+    清晰掌握两大树集成范式的数学机制：
+
+    - **Random Forest（Bagging）**：每棵基学习器通常是未剪枝的**深树（低 Bias、高 Variance）**，彼此并行独立训练后取平均。若单棵树方差为 $\sigma^2$、树间两两相关系数为 $\rho$，平均 $B$ 棵树后的方差为：
+      $$
+      \text{Var}(\bar{f}) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2
+      $$
+      增加 $B$ 只能压低第二项，方差下限受限于 $\rho \sigma^2$（排除 **D**），因此 RF 引入了**特征随机子采样**来主动压低 $\rho$。平均操作不改变期望，所以 RF 几乎不降低单棵树的 Bias，核心价值在于降 **Variance**。
+    - **GBDT（Boosting）**：每棵基学习器是**浅树（高 Bias、低 Variance）**，通过串行拟合当前累加模型损失函数的负梯度（伪残差）一步步逼近真实函数，核心价值在于降 **Bias**；但树数过多或树过深时会开始拟合金融噪声，导致 Variance 急剧上升、样本外过拟合（排除 **A**、**C**）。
+
+    综上选 **B**。
+- id: ml_007
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - xgboost
+  - gbdt
+  - regularization
+  - second_order
+  difficulty: 3
+  title: XGBoost 二阶泰勒近似下的叶子最优权重与正则化机制
+  prompt: |-
+    在 XGBoost 第 $t$ 轮加树目标函数中，对每个样本计算一阶梯度 $g_i = \partial_{\hat{y}} l(y_i, \hat{y}_i^{(t-1)})$ 与二阶海森 $h_i = \partial_{\hat{y}}^2 l(y_i, \hat{y}_i^{(t-1)}) > 0$，树结构惩罚为 $\Omega(f_t) = \gamma T + \frac{1}{2}\lambda \sum_{j=1}^T w_j^2$。记落入第 $j$ 个叶节点的梯度和为 $G_j = \sum_{i \in I_j} g_i$、二阶导和为 $H_j = \sum_{i \in I_j} h_i$。
+
+    则该叶节点的最优权重 $w_j^*$ 及正则参数 $\lambda, \gamma$ 的作用分别是：
+  options:
+  - key: A
+    text: $w_j^* = -\frac{G_j}{H_j}$，$\lambda$ 仅影响分裂前的特征采样率，$\gamma$ 控制每个叶子的最大样本数
+  - key: B
+    text: $w_j^* = -\frac{H_j}{G_j + \lambda}$，增大 $\lambda$ 会放大叶子权重，增大 $\gamma$ 会鼓励树切分出更多叶子
+  - key: C
+    text: $w_j^* = -\frac{G_j}{H_j + \lambda}$；$\lambda$ 在分母上对叶子预测值做 $\ell_2$ 收缩（小样本叶子收缩更强），$\gamma$ 作为每次节点分裂必须跨越的最小增益门槛抑制过拟合
+  - key: D
+    text: $w_j^* = -\frac{G_j + \gamma}{H_j + \lambda}$；由于使用了二阶泰勒展开，XGBoost 不需要调整学习率 `learning_rate` 即可避免过拟合
+  answer:
+  - C
+  explanation: |-
+    写出第 $j$ 个叶节点对应的二阶泰勒目标项（关于 $w_j$ 的一元二次凸函数）：
+
+    $$
+    \mathcal{L}_j(w_j) = G_j w_j + \frac{1}{2}(H_j + \lambda) w_j^2 + \gamma
+    $$
+
+    对 $w_j$ 求一阶导并置零：
+
+    $$
+    G_j + (H_j + \lambda) w_j = 0 \implies w_j^* = -\frac{G_j}{H_j + \lambda}
+    $$
+
+    代回目标函数得到最优结构分 $\mathcal{L}^* = -\frac{1}{2}\sum_{j=1}^T \frac{G_j^2}{H_j + \lambda} + \gamma T$，从而分裂增益为：
+
+    $$
+    \text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}\right] - \gamma
+    $$
+
+    两个正则项的直觉在量化低信噪比建模中非常关键：
+    - **`lambda`（$\ell_2$ 正则）**：直接加在分母 $H_j + \lambda$ 上。当叶子样本很少（$H_j$ 很小，易受单只异常股左右）时，$\lambda$ 会把 $w_j^*$ 强力拉回 $0$；
+    - **`gamma`（叶子数惩罚）**：每次分裂新增 $1$ 个叶子，必须使目标函数下降超过 $\gamma$ 才允许切分（$\text{Gain} > 0$），有效阻断纯噪声切分；
+    - 实战中仍需较小 `learning_rate`（Shrinkage）配合早停来压低 Variance，排除 **A、B、D**。
+
+    综上选 **C**。
+- id: ml_008
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - bias_variance
+  - mse
+  - irreducible_error
+  difficulty: 2
+  title: 精确偏差–方差分解与不可约噪声下界计算
+  prompt: |-
+    设真实数据生成过程为 $y = f(x_0) + \varepsilon$，其中噪声满足 $\mathbb{E}[\varepsilon] = 0$、$\text{Var}(\varepsilon) = \sigma_\varepsilon^2$，且 $\varepsilon$ 与训练集 $\mathcal{D}$ 独立。用训练集拟合预测器 $\hat{f}(x_0)$，记 $\text{Bias} = \mathbb{E}_{\mathcal{D}}[\hat{f}(x_0)] - f(x_0)$、$\text{Var} = \text{Var}_{\mathcal{D}}(\hat{f}(x_0))$。
+
+    若真实日收益噪声标准差 $\sigma_\varepsilon = 0.02$，现有模型 M1（$\text{Bias} = 0.006$，预测标准差 $\sqrt{\text{Var}} = 0.008$）与模型 M2（$\text{Bias} = 0.001$，预测标准差 $\sqrt{\text{Var}} = 0.015$）。关于期望预测均方误差 $\mathbb{E}[(y - \hat{f}(x_0))^2]$，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 模型 M2 几乎无偏，且在期望平方误差分解中预测方差项会与测试噪声项发生负协方差抵消，因此 M2 的总 MSE 更低（约为 $2.26 \times 10^{-4}$）
+  - key: B
+    text: 提高模型复杂度使训练残差降为零（样本内精确插值）后，测试误差中的方差与偏差项同步趋零，总预测 MSE 可降至低于噪声方差 $\sigma_\varepsilon^2 = 4.0 \times 10^{-4}$
+  - key: C
+    text: $\text{MSE} = \text{Bias}^2 + \text{Var} + \sigma_\varepsilon^2$；M1 为 $5.0 \times 10^{-4}$，低于 M2
+      的 $6.26 \times 10^{-4}$，下界 $4.0 \times 10^{-4}$
+  - key: D
+    text: 期望预测误差按一阶幅值线性叠加（$|\text{Bias}| + \sqrt{\text{Var}} + \sigma_\varepsilon$），因此 M1（$0.034$）与 M2（$0.036$）总体预测精度差异可以忽略
+  answer:
+  - C
+  explanation: |-
+    在测试点 $x_0$ 处，利用 $\varepsilon$ 与 $\hat{f}(x_0)$ 独立且 $\mathbb{E}[\varepsilon] = 0$，展开期望平方误差：
+
+    $$
+    \mathbb{E}\big[(y - \hat{f}(x_0))^2\big] = \mathbb{E}\big[(f(x_0) - \hat{f}(x_0) + \varepsilon)^2\big] = \mathbb{E}\big[(\hat{f}(x_0) - f(x_0))^2\big] + \sigma_\varepsilon^2
+    $$
+
+    再在平方内插入 $\bar{f} = \mathbb{E}[\hat{f}(x_0)]$，交叉项 $2(\bar{f} - f(x_0))\mathbb{E}[\hat{f}(x_0) - \bar{f}] = 0$ 消去，得到精确分解：
+
+    $$
+    \mathbb{E}\big[(y - \hat{f}(x_0))^2\big] = \text{Bias}^2 + \text{Var} + \sigma_\varepsilon^2
+    $$
+
+    代入数值计算（$\sigma_\varepsilon^2 = 0.02^2 = 4.0 \times 10^{-4}$）：
+    - **模型 M1**：$0.006^2 + 0.008^2 + 0.02^2 = (0.36 + 0.64 + 4.00) \times 10^{-4} = 5.00 \times 10^{-4}$；
+    - **模型 M2**：$0.001^2 + 0.015^2 + 0.02^2 = (0.01 + 2.25 + 4.00) \times 10^{-4} = 6.26 \times 10^{-4}$。
+
+    可见在低信噪比金融数据中，M1 虽然引入了略大的偏差，却以大幅压低方差换得了更优的总体 MSE；且 $\sigma_\varepsilon^2$ 为不可约误差下界，任何无未来泄漏的模型都无法低于 $4.0 \times 10^{-4}$（排除 **A、B、D**）。故选 **C**。
+- id: ml_009
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - curse_of_dimensionality
+  - knn
+  - nonparametric
+  difficulty: 2
+  title: 维度灾难（Curse of Dimensionality）与高维 kNN 失效机理
+  prompt: |-
+    假设 $N$ 个特征向量均匀分布在 $d$ 维单位超立方体 $[0, 1]^d$ 中，你想使用局部非参数方法（如 $k$-近邻 kNN 或 Nadaraya–Watson 核回归）预测某目标点，并希望局部超立方体邻域覆盖总样本空间的 $r = 10\%$ 体积。
+
+    当特征维度从 $d = 2$ 增至 $d = 100$ 时，该邻域在每个特征维度上所需的边长 $e_d = r^{1/d}$ 及模型后果是：
+  options:
+  - key: A
+    text: $e_{100} = 0.1^{1/100} \approx 0.977$，意味着为了收集 $10\%$ 样本，每个特征几乎都要跨越整个取值区间，局部性彻底丧失、偏差与距离集中现象急剧恶化
+  - key: B
+    text: $e_{100} = 0.1 / 100 = 0.001$，邻域变得极其紧凑，因此高维下 kNN 的估计偏差会随维度升高而趋近于 $0$
+  - key: C
+    text: 由于高维空间中任意两点欧氏距离的极差比 $(\max d - \min d)/\min d$ 趋近无穷大，kNN 反而更容易精准区分最近邻与最远邻
+  - key: D
+    text: 将距离度量由欧氏距离（$\ell_2$）替换为曼哈顿距离（$\ell_1$ 范数）后，邻域边长不再随维数呈指数膨胀，可有效克服高维空间样本稀疏问题
+  answer:
+  - A
+  explanation: |-
+    在 $d$ 维超立方体中，体积占比为 $r$ 的子超立方体边长满足 $e_d^d = r \implies e_d = r^{1/d}$：
+    - 当 $d = 2$ 时，$e_2 = 0.1^{1/2} \approx 0.316$，仍具备一定局部性；
+    - 当 $d = 100$ 时，$e_{100} = 0.1^{0.01} = e^{-0.01\ln 10} \approx 0.9772$！也就是说，哪怕只取 $10\%$ 的样本做“近邻平均”，在**每一个特征维度**上都必须覆盖超过 $97.7\%$ 的全范围，“局部平滑”名存实亡（排除 **B**）。
+
+    同时在高维空间中还出现**距离集中现象（Distance Concentration）**：任意查询点到最近邻与最远邻的相对距离差 $(\max d - \min d)/\min d \to 0$（排除 **C**），且绝大多数样本都挤压在边界壳层附近导致严重外推。虽然 $\ell_1$ 距离比 $\ell_2$ 略抗高维退化，但根本性的指数级样本稀疏无法靠换范数消除（排除 **D**），高维多因子建模必须依赖低维结构假设（正则化线性模型、特征选择、树分裂或低秩表示）。故选 **A**。
+- id: ml_010
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - double_descent
+  - overparameterization
+  - ridge
+  - variance
+  difficulty: 3
+  title: 过参数化模型的双下降（Double Descent）现象与正则化消除峰值
+  prompt: 近年来统计学习理论发现，当无显式正则化的线性最小二乘（最小范数解）或深度神经网络的参数量 $p$ 持续增大并跨过样本量 $n$ 时，测试误差往往不再呈传统教科书的单一 U 型，而是出现**双下降（Double
+    Descent）**曲线。关于该现象及其在低信噪比量化建模中的含义，以下表述**最准确**的是：
+  options:
+  - key: A
+    text: 测试误差在插值阈值 $p \approx n$ 处达到全局极小值，因为此时模型恰好能零残差拟合全部训练数据且尚未引入过参数化冗余噪声
+  - key: B
+    text: 将模型参数量推进至过参数化区（$p \gg n$）后，隐式最小范数正则化效应在低信噪比金融收益预测上优于经交叉验证调优的显式 Ridge 回归
+  - key: C
+    text: 双下降曲线表明在过参数化区间（$p > n$）经典偏差–方差分解 $\text{MSE} = \text{Bias}^2 + \text{Var} + \sigma_\varepsilon^2$
+      已失效，需引入新的范数项修正
+  - key: D
+    text: $p \approx n$ 处因最小非零奇异值趋零引发方差尖峰；$p > n$ 后最小 $\ell_2$ 范数解使测试误差回落，但低信噪比下显式最优 Ridge（$\lambda^* > 0$）可抹平尖峰并常更优
+  answer:
+  - D
+  explanation: |-
+    清晰理解双下降背后的线性代数与偏差–方差机理（仍是 $\text{Bias}^2 + \text{Var} + \sigma_\varepsilon^2$，经典分解始终严格成立，排除 **C**）：
+    1. **为何在 $p \approx n$ 出现尖峰（Interpolation Peak）**：由 Marchenko–Pastur 随机矩阵定理，当特征数 $p$ 逼近样本量 $n$ 时，样本设计矩阵 $X$ 的最小非零奇异值 $s_{\min}(X) \to 0$。无正则 OLS 为强行零误差拟合训练噪声 $\varepsilon$，解向量 $\hat{w} = X^+ y$ 沿最小奇异方向被 $1/s_{\min}^2$ 剧烈放大，导致估计方差飙升至峰值（排除 **A**）；
+    2. **为何 $p > n$ 后出现第二次下降**：在欠定区域（$p > n$），存在无穷多插值解，梯度下降 / 伪逆自动选出**最小 $\ell_2$ 范数插值解**，随着 $p$ 增大，矩阵重新远离方阵奇异边界，最小非零奇异值回升，范数与方差回落；
+    3. **量化低信噪比实战启示**：Nakkiran 等人证明，**最优显式 $\ell_2$ 正则化（Ridge, $\lambda^* > 0$）**会直接把 $p \approx n$ 的灾难性尖峰抹平为单调下降曲线；在噪声 $\sigma_\varepsilon^2$ 巨大的金融收益预测中，最优正则化模型几乎总是严格优于零正则插值解（排除 **B**）。
+
+    综上选 **D**。
+- id: ml_011
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - elastic_net
+  - lasso
+  - ridge
+  - grouping_effect
+  difficulty: 2
+  title: ElasticNet 的严格凸性、高维筛选上限突破与分组界定
+  prompt: |-
+    面对 $n = 200$ 个月度宏观截面样本、$p = 800$ 个存在大量共线族的候选因子时，研究员采用 **ElasticNet** 目标函数：
+
+    $$
+    \min_{w \in \mathbb{R}^p}\; \frac{1}{2n}\|y - Xw\|_2^2 + \lambda_1 \|w\|_1 + \frac{\lambda_2}{2}\|w\|_2^2 \qquad (\lambda_1 > 0,\; \lambda_2 > 0)
+    $$
+
+    关于 ElasticNet 相比纯 Lasso（$\lambda_2 = 0$）的数学性质，下列说法**最准确**的是：
+  options:
+  - key: A
+    text: 由于目标函数同时混合了不可微的 $\ell_1$ 菱形项与二次 $\ell_2$ 球面项，ElasticNet 整体失去凸性，梯度类求解器容易陷入局部极小值
+  - key: B
+    text: $\lambda_2 > 0$ 赋予严格凸性与唯一解，突破纯 Lasso 最多选 $n$ 个因子的上限，且对共线族具分组效应（$|w_i^* - w_j^*|$ 受 $\sqrt{1 - \rho_{ij}}$
+      约束）
+  - key: C
+    text: 因目标函数中引入了光滑二次惩罚项 $\frac{\lambda_2}{2}\|w\|_2^2$，ElasticNet 与纯 Ridge 一样仅做平滑收缩而无法生成精确为零的系数，失去稀疏筛选功能
+  - key: D
+    text: ElasticNet 在最优解结构上等价于两步法：先以 $\lambda_1$ 运行 Lasso 完成特征筛选，再对保留因子执行无正则 OLS，无需联合优化
+  answer:
+  - B
+  explanation: |-
+    Zou & Hastie (2005) 提出 ElasticNet 正是为了补齐纯 Lasso 的两大理论硬伤：
+    1. **严格凸性与唯一解**：$\|w\|_1$ 是凸函数，$\frac{\lambda_2}{2}\|w\|_2^2$（$\lambda_2 > 0$）是严格凸函数，二者与凸平方损失之和必为**严格凸函数**，保证全局最优解唯一（排除 **A**）；
+    2. **突破 $p > n$ 选特征上限**：纯 Lasso 的对偶几何决定了它最多只能选出不超过 $n$ 个非零特征（在本题 $n=200$ 处被硬卡死）。而 ElasticNet 等价于在增广数据集 $X^* = \begin{bmatrix} X \\ \sqrt{n\lambda_2}I_p \end{bmatrix} \in \mathbb{R}^{(n+p)\times p}$ 上做 Lasso，增广后秩为 $p$，因此可以选出超过 $n$ 个有效特征；
+    3. **精确分组效应（Grouping Effect）**：对于标准化特征，可严格证明最优解满足
+       $$
+       |w_i^* - w_j^*| \le \frac{\|y\|_2}{\sqrt{n}\,\lambda_2}\sqrt{2(1 - \rho_{ij})}
+       $$
+       当两个因子相关性 $\rho_{ij} \to 1$ 时，权重差趋近 $0$，保证共线有效因子族同进同退，同时 $\lambda_1 \|w\|_1$ 顶点仍保留将纯噪声因子精确压为 $0$ 的稀疏能力（排除 **C、D**）。
+
+    综上选 **B**。
+- id: ml_012
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - feature_scaling
+  - standardization
+  - decision_tree
+  - ridge
+  difficulty: 1
+  title: 特征尺度缩放（Feature Scaling）在各类机器学习模型中的敏感性对比
+  prompt: |-
+    在多因子建模中，假设你把其中一个连续特征“总成交额”的计量单位从“元”改为“亿元”（数值整体缩小 $10^8$ 倍），而其余特征保持不变，并且不对特征做标准化就直接训练模型。
+
+    下列哪一组模型的**预测输出 $\hat{y}$** 在此单特征线性缩放下会保持**严格不变**（不考虑浮点舍入误差）？
+  options:
+  - key: A
+    text: Ridge 回归、Lasso 回归与 RBF 核 SVM
+  - key: B
+    text: 无正则化普通最小二乘（OLS）与单棵 CART 决策树
+  - key: C
+    text: 主成分分析（PCA）与基于欧氏距离的 $k$-近邻（kNN）
+  - key: D
+    text: 带 $\ell_2$ 权重衰减（Weight Decay）的神经网络与 ElasticNet
+  answer:
+  - B
+  explanation: |-
+    区分“尺度不变”与“尺度敏感”是特征工程最基本也最常考的直觉：
+    - **严格不变的模型（选 B）**：
+      1. **无正则 OLS**：若 $x_j' = c\,x_j$（$c \neq 0$），最优系数仅按 $\hat{\beta}_j' = \hat{\beta}_j / c$ 同步缩放，线性预测值 $\hat{y} = X\hat{\beta}$ 与 $R^2$ 严格不变；
+      2. **决策树（及常规 RF / GBDT）**：树分裂只依赖单特征的相对排序 $x_j \le s$，对任意严格单调递增变换（乘正常数、取对数、平移）天然保持分裂结构与预测完全不变。
+    - **高度敏感、训练前必须标准化的模型（排除 A、C、D）**：
+      1. **Ridge / Lasso / ElasticNet / 带 Weight Decay 的 NN**：正则项对所有系数施加统一惩罚 $\lambda \|w\|$，把特征缩小数倍会迫使对应系数放大数倍，从而遭受极其严厉的额外惩罚，彻底扭曲最优解；
+      2. **kNN / RBF-SVM / K-Means**：依赖特征空间的欧氏距离 $\|x - x'\|_2$，量纲大的特征会完全主导距离计算；
+      3. **PCA**：寻找方差最大方向，未标准化时量纲最大的特征将独占第一主成分；
+      4. **梯度下降训练的神经网络**：特征尺度悬殊会使损失地形呈极窄峡谷（Hessian 条件数暴增），导致梯度下降剧烈震荡、极难收敛。
+
+    综上选 **B**。
+- id: ml_013
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - logistic_regression
+  - svm
+  - ridge
+  - intercept
+  difficulty: 2
+  title: 正则化线性模型、逻辑回归与 SVM 的关键数学性质辨析
+  prompt: 关于正则化线性回归、逻辑回归与支持向量机（SVM）的数学性质，以下判断中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在带截距项 $\beta_0$ 的 Ridge / Lasso 回归中，工程实现通常不对截距项 $\beta_0$ 施加正则化惩罚，否则将响应变量 $y$ 整体平移常数会非平凡地改变模型的斜率估计
+  - key: B
+    text: 在逻辑回归中加入 $\ell_2$ 正则项 $\frac{\lambda}{2}\|w\|_2^2$（$\lambda > 0$）后，目标函数变为严格凸函数，即使样本完全线性可分也存在唯一有限最优解
+  - key: C
+    text: 在线性回归 OLS（含截距、无正则化）中，将某个特征整体乘以 $100$ 后重新拟合，样本内拟合优度 $R^2$ 与预测值 $\hat{y}$ 都会随之显著改变
+  - key: D
+    text: 在软间隔 SVM 的对偶解中，决策超平面的权重 $w^* = \sum_{i} \alpha_i^* y_i \phi(x_i)$ 仅由满足 $\alpha_i^* > 0$ 的支持向量决定，远离间隔且正确分类的样本不直接影响最终边界
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：若把 $\beta_0^2$ 也放进惩罚项，当 $y$ 整体加上均值偏移 $c$ 时，惩罚项会试图把 $\beta_0$ 拉回 $0$ 并强迫斜率 $\beta_j$ 去代偿偏移，破坏平移等变性。因此 sklearn/glmnet 均只惩罚斜率系数，不惩罚截距（或先对 $X, y$ 中心化）。
+    - **B 正确**：无正则逻辑回归 Hessian 为 $X^T W X \succeq 0$，在线性可分时权重会发散至无穷大；加入 $\frac{\lambda}{2}\|w\|_2^2$ 后 Hessian 变为 $X^T W X + \lambda I \succ 0$，全局唯一有限解。
+    - **C 错误**：无正则 OLS 对特征的非零线性缩放严格预测不变——$\hat{\beta}_j$ 自动缩小 $100$ 倍，$\hat{y}$ 与 $R^2$ 纹丝不动。
+    - **D 正确**：这是 SVM 相比逻辑回归的标志性稀疏对偶性质（互补松弛条件保证严格处于正确一侧且 $y_i f(x_i) > 1$ 的样本满足 $\alpha_i^* = 0$）。
+
+    综上，正确选项为 **A、B、D**。
+- id: ml_014
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_bias_reg
+  tags:
+  - ml
+  - bias_variance
+  - double_descent
+  - curse_of_dimensionality
+  - feature_scaling
+  difficulty: 3
+  title: 偏差–方差分解、高维学习退化与双下降机制综合辨析
+  prompt: 结合统计学习理论与低信噪比量化建模实践，以下关于偏差–方差权衡、高维学习与正则化的表述中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在固定模型族（假设空间）前提下，增加独立同分布训练样本量 $n$ 主要降低估计方差（Variance），而无法改变由模型近似能力决定的偏差下限与不可约噪声 $\sigma_\varepsilon^2$
+  - key: B
+    text: 当观测到模型的训练集误差明显低于验证集误差时，说明模型尚未充分拟合数据规律（高偏差欠拟合），应继续增加网络深度或减弱正则化
+  - key: C
+    text: 在无显式正则化的最小范数线性插值中，当特征维数 $p$ 接近样本量 $n$ 时测试误差出现剧烈尖峰（双下降峰值），根源在于设计矩阵最小非零奇异值趋近 $0$ 引发的方差爆炸
+  - key: D
+    text: 在高维因子空间中，kNN 等基于欧氏距离的局部非参数方法会遭遇维度灾难：局部邻域被迫覆盖几乎全区间且样本间相对距离差异趋近于 $0$
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    逐项辨析：
+    - **A 正确**：大样本让经验风险更逼近期望风险，从而压低估计器跨训练集的波动（Variance），但无法让线性模型去无偏拟合二次函数（近似偏差不变），也无法消除客观噪声 $\sigma_\varepsilon^2$。
+    - **B 错误**：训练集误差远低于验证集误差（泛化缺口大）正是典型的**高方差过拟合**症状！此时应**增强**正则化、降低模型复杂度或扩充数据，而不是继续加深模型。
+    - **C 正确**：$p \approx n$ 是过参数化双下降曲线的危险“悬崖”，随机矩阵奇异值贴近 $0$ 使伪逆对观测噪声 $\varepsilon$ 产生极端放大；通过合理 $\ell_2$ 正则化即可平滑消除该尖峰。
+    - **D 正确**：$d$ 维局部 $10\%$ 体积超立方体边长为 $0.1^{1/d} \to 1$，同时高维欧氏距离高度集中，导致局部近邻彻底失灵。
+
+    综上，正确选项为 **A、C、D**。
+- id: ml_015
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - decision_tree
+  - gini
+  - entropy
+  - cart
+  difficulty: 1
+  title: 决策树分类分裂准则：Gini 不纯度与信息熵计算与对比
+  prompt: 某分类决策树节点中包含 $100$ 个股票涨跌样本，其中正类（跑赢基准）有 $20$ 个、负类有 $80$ 个。关于该节点的 **Gini 不纯度** $G = 1 - \sum_k p_k^2$
+    与 **香农信息熵（Entropy）** $H = -\sum_k p_k \log_2 p_k$，以下计算与性质对比**正确**的是：
+  options:
+  - key: A
+    text: 该节点的 Gini 不纯度为 $0.68$（由 $p_1^2 + p_2^2$ 算得），在二分类两类各占 $50\%$ 时不纯度取最小值 $0$，全为同类时取最大值
+  - key: B
+    text: Gini 不纯度在每个候选分裂点都需执行对数运算，计算开销大于香农信息熵，因此经典 CART 分类树默认采用信息熵作为分裂准则
+  - key: C
+    text: 该节点 Gini 为 $0.32$；两者均在纯节点取 $0$、二分类 $p = 0.5$ 取最大（Gini 为 $0.5$、熵为 $1$），且 Gini 免去对数运算更快，是 CART 默认准则
+  - key: D
+    text: 信息熵与 Gini 不纯度在二分类概率区间上满足精确二倍关系（$H(p) = 2G(p)$），因此两种准则在任意数据集上选出的分裂阈值与树结构一致
+  answer:
+  - C
+  explanation: |-
+    直接计算该节点的类别分布 $p_1 = 0.2,\; p_2 = 0.8$：
+    - **Gini 不纯度**：
+      $$
+      G = 1 - (0.2^2 + 0.8^2) = 1 - (0.04 + 0.64) = 0.32
+      $$
+      （也可直接用二分类简式 $2p(1-p) = 2 \times 0.2 \times 0.8 = 0.32$，排除 **A**）。
+    - **信息熵**：
+      $$
+      H = -(0.2 \log_2 0.2 + 0.8 \log_2 0.8) \approx 0.722\text{ bits}
+      $$
+    - **核心对比**：
+      1. 两者都是关于类别概率分布的严格凹函数：纯节点取最小值 $0$，均匀分布 $p = 0.5$ 取最大值（二分类下 $G_{\max} = 0.5,\; H_{\max} = 1$）；
+      2. $H(p)$ 与 $2G(p)$ 在曲线形状上非常接近但**并非恒等**（例如本题 $2G = 0.64 \neq 0.722$，排除 **D**）；信息熵对极小概率略微更敏感（更偏向平衡切分），Gini 在多分类时稍偏向把占比最大的类先单独切出；
+      3. Gini 只需平方与加法、免去昂贵的 $\log$ 计算，因此是 CART（sklearn `DecisionTreeClassifier`）的默认分裂准则（排除 **B**）。
+
+    综上选 **C**。
+- id: ml_016
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - random_forest
+  - bagging
+  - max_features
+  - variance
+  difficulty: 2
+  title: 随机森林特征子采样（max_features）对集成方差的定量影响
+  prompt: |-
+    在随机森林中，假设单棵未剪枝深树的预测方差均为 $\sigma^2 = 1.0$，任意两棵不同树之间的成对相关系数为 $\rho$，共集成 $B$ 棵树取平均。
+
+    对比方案一（纯 Bagging，每次分裂考虑全部特征，导致 $\rho_1 = 0.60$，$B = 1000$）与方案二（Random Forest 启用特征子采样 `max_features`，将树间相关性降至 $\rho_2 = 0.20$，$B = 100$）。关于二者集成方差与 `max_features` 权衡，以下结论**最准确**的是：
+  options:
+  - key: A
+    text: 按大数定律 $\sigma^2 / B$ 估算，方案一树数量多出 $10$ 倍，集成方差约 $0.001$，远低于方案二的 $0.01$，说明增大树数 $B$ 才是压缩方差的主导手段
+  - key: B
+    text: 由 $\rho\sigma^2 + \frac{1-\rho}{B}\sigma^2$，方案一方差约 $0.6004$，方案二仅约 $0.208$；减小 `max_features` 可压低 $\rho$，但过小会推高单树偏差
+  - key: C
+    text: 由于随机森林在每个节点均引入独立特征子采样，随着基树数量 $B \to \infty$，各树预测误差相互抵消，集成方差按 $O(1/B)$ 收敛至下限 $0$
+  - key: D
+    text: 将特征子采样参数 `max_features` 设为最小值 $1$ 可令树间相关性 $\rho$ 降至最低且不增加单棵树偏差，因此在高维特征表上能实现最低测试集 MSE
+  answer:
+  - B
+  explanation: |-
+    套用 $B$ 个同方差、等相关随机变量平均值的精确方差公式：
+
+    $$
+    \text{Var}\!\left(\frac{1}{B}\sum_{b=1}^B f_b\right) = \frac{1}{B^2}\left(B\sigma^2 + B(B-1)\rho\sigma^2\right) = \rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2
+    $$
+
+    代入两组数字对比，震撼直观：
+    - **方案一（纯 Bagging，$B = 1000, \rho_1 = 0.60$）**：$\text{Var} = 0.60 + \frac{0.40}{1000} = 0.6004$；哪怕把树加到一百万棵，方差也死死卡在 $0.60$ 下不来！
+    - **方案二（Random Forest，$B = 100, \rho_2 = 0.20$）**：$\text{Var} = 0.20 + \frac{0.80}{100} = 0.2080$，用 $1/10$ 的树量就把方差砍掉了近三分之二！（排除 **A、C**）
+    - **为何 `max_features` 不能无限小（排除 D）**：在量化宽表中往往 $100$ 个特征里只有少数几个真 Alpha 信号，其余多为弱噪声。若把 `max_features` 设成 $1$，绝大多数节点分裂都抽不到真信号特征，导致单棵树本身极度弱化（偏差 Bias 暴增、单树预测失效）。因此 `max_features`（回归常取 $p/3$，分类常取 $\sqrt{p}$）本质是**压低树间相关性 $\rho$** 与**维持单棵树精度**之间的权衡。
+
+    综上选 **B**。
+- id: ml_017
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - gbdt
+  - loss_function
+  - pseudo_residual
+  - l1_loss
+  difficulty: 2
+  title: GBDT 负梯度伪残差：L2 损失与 L1（MAE）损失下的拟合目标及叶值更新
+  prompt: |-
+    在梯度提升决策树（GBDT）第 $m$ 轮迭代中，算法基于当前累加模型 $F_{m-1}(x)$ 计算每个样本的负梯度（伪残差）$r_{im} = -\left[\frac{\partial L(y_i, F)}{\partial F}\right]_{F=F_{m-1}(x_i)}$ 来拟合第 $m$ 棵回归树，并在划分出的各叶节点 $R_{jm}$ 上求解最优常数输出 $\gamma_{jm} = \arg\min_\gamma \sum_{x_i \in R_{jm}} L(y_i, F_{m-1}(x_i) + \gamma)$。
+
+    若将损失函数从平方损失 $L_2 = \frac{1}{2}(y - F)^2$ 切换为抗肥尾极值的绝对损失 $L_1 = |y - F|$，则第 $m$ 轮的伪残差 $r_{im}$ 与叶节点最优输出 $\gamma_{jm}$ 分别为：
+  options:
+  - key: A
+    text: 伪残差为符号 $r_{im} = \text{sign}(y_i - F_{m-1}(x_i))$；叶节点最优输出 $\gamma_{jm}$ 为落入该叶子内样本残差的中位数（Median）
+  - key: B
+    text: 伪残差仍取原始残差 $r_{im} = y_i - F_{m-1}(x_i)$；叶节点最优输出 $\gamma_{jm}$ 为落入该叶子内样本残差的算术均值（Mean）
+  - key: C
+    text: 伪残差取残差幅值 $r_{im} = |y_i - F_{m-1}(x_i)|$；叶节点最优输出 $\gamma_{jm}$ 为该叶子内样本残差的几何平均数，以削弱尾部极值
+  - key: D
+    text: 由于 $|y - F|$ 在残差零点处不可微导致无法求导，GBDT 不能直接优化 $L_1$ 损失，须先对收益标签做指数变换再改用 MSE 拟合
+  answer:
+  - A
+  explanation: |-
+    对比 GBDT 在两种经典损失函数下的精确微积分推导：
+    1. **平方损失 $L_2(y, F) = \frac{1}{2}(y - F)^2$**：
+       - 负梯度：$r_{im} = -\frac{\partial}{\partial F}\left[\frac{1}{2}(y_i - F)^2\right] = y_i - F_{m-1}(x_i)$（即普通残差）；
+       - 叶节点最优值：最小化 $\sum_{i \in R_{jm}} (y_i - F_{m-1}(x_i) - \gamma)^2 \implies \gamma_{jm} = \text{mean}_{i \in R_{jm}}\big(y_i - F_{m-1}(x_i)\big)$。
+    2. **绝对损失 $L_1(y, F) = |y - F|$**：
+       - 负梯度（次梯度）：$r_{im} = -\frac{\partial |y_i - F|}{\partial F} = \text{sign}(y_i - F_{m-1}(x_i)) \in \{-1, 0, +1\}$。注意这里只保留残差**方向**、抹平极端幅值，防止单只涨跌停或暴雷股票把整棵树拉歪！
+       - 叶节点最优值：最小化 $\sum_{i \in R_{jm}} \big|(y_i - F_{m-1}(x_i)) - \gamma\big|$，由一维 $\ell_1$ 中心性质，其最优解严格为该叶子内残差的**中位数** $\gamma_{jm} = \text{median}_{i \in R_{jm}}\big(y_i - F_{m-1}(x_i)\big)$！
+
+    这一机理正是量化收益预测中常用 **L1 / Huber 损失**对抗肥尾极端收益的理论依据（排除 **B、C、D**）。故选 **A**。
+- id: ml_018
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - lightgbm
+  - xgboost
+  - goss
+  - efb
+  - histogram
+  difficulty: 2
+  title: LightGBM 核心提速算法：直方图做差、GOSS 无偏重加权与 EFB
+  prompt: 相比经典 XGBoost 的预排序精确贪心分裂（Exact Pre-sorted），**LightGBM** 在超大规模面板金融数据上实现了数量级加速。以下关于 LightGBM 三大核心机制（直方图算法、GOSS、EFB）的技术描述中，**完全准确**的是：
+  options:
+  - key: A
+    text: GOSS（单边梯度采样）通过保留大梯度样本并直接丢弃全部小梯度样本加速分裂搜索，因小梯度样本信息量低，无需对抽样权重做任何修正
+  - key: B
+    text: EFB（互斥特征捆绑）通过将高度正相关的连续动量因子相加融合为单一复合特征来降维，同时在分裂阶段提升树模型的非线性拟合精度
+  - key: C
+    text: 直方图算法把连续特征分桶离散化以加速阈值遍历，但父子节点直方图不可加减复用，每次分裂后仍需分别遍历左右全部样本重建直方图
+  - key: D
+    text: 直方图支持“父减小子” $O(k)$ 算大子直方图；GOSS 留大梯度、抽小梯度并乘 $\frac{1-a}{b}$ 保持无偏；EFB 将稀疏互斥特征捆绑降维
+  answer:
+  - D
+  explanation: |-
+    逐一核实 LightGBM 论文（Ke et al., NeurIPS 2017）的三大底层工程创新：
+    1. **直方图算法与直方图做差（Histogram Subtraction）**：将连续特征分桶为 $k$ 个（默认 255）离散 bin，寻找分裂点的遍历代价从 $O(\text{data})$ 降至 $O(k)$；而且只需扫描样本数较少的子节点构造直方图，另一个大子节点直接用 `Parent_Hist - SmallChild_Hist` 在 $O(k)$ 内得到，速度再翻倍（排除 **C**）；
+    2. **GOSS（Gradient-based One-Side Sampling）**：按一阶梯度绝对值 $|g_i|$ 排序，保留头部比例 $a$ 的大梯度样本（拟合欠佳、信息量大），在剩余 $1-a$ 的小梯度样本中随机抽取总体比例 $b$ 的样本，并把这批小梯度样本的梯度乘以常数 **$\frac{1 - a}{b}$**！这一重加权保证期望信息增益与全样本分布一致（无偏，排除 **A**）；
+    3. **EFB（Exclusive Feature Bundling）**：针对高维稀疏特征（如 One-Hot 行业/事件哑变量，几乎不同时取非零值），通过图着色近似算法将互斥特征加上不同值域偏移量打包进同一个特征桶，大幅减少特征维度（不是把高度相关的连续因子相加，排除 **B**）。
+
+    综上选 **D**。
+- id: ml_019
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - catboost
+  - target_encoding
+  - oblivious_tree
+  - target_leakage
+  difficulty: 3
+  title: CatBoost 的 Ordered Target Statistics 与对称遗忘树防泄漏机理
+  prompt: 在处理包含类别特征（如细分行业、券商评级机构、概念板块）的金融表格数据时，**CatBoost** 提出了 **Ordered Target Statistics（排序目标统计）** 与 **Oblivious
+    Trees（对称遗忘树）** 两大核心设计。以下关于其数学动机的解释，**最准确**的是：
+  options:
+  - key: A
+    text: Ordered Target Statistics 使用全训练集（含当前样本标签 $y_i$）的类别均值替换离散特征，并辅以方差缩放来最大化训练集上的特征预测相关性
+  - key: B
+    text: 普通目标编码混入自身 $y_i$ 导致泄漏与预测偏移；CatBoost 按随机排列仅聚合排在当前样本前的历史标签（加先验平滑）阻断泄漏，并用同层共分裂的对称树强正则与提速
+  - key: C
+    text: Oblivious Trees 允许同一深度的不同分支节点分别挑选最优特征与切分阈值，相比 LightGBM 的 Leaf-wise 结构拥有更高的单棵树表达自由度
+  - key: D
+    text: 由于 CatBoost 的排序提升机制已从算法底层排除了全部时序依赖与重叠泄漏，在金融面板上无需 Purged Walk-Forward 即可直接做随机 K-Fold 验证
+  answer:
+  - B
+  explanation: |-
+    精准把握 CatBoost（Prokhorenkova et al., NeurIPS 2018）解决的两大痛点：
+    1. **Ordered Target Statistics（防目标泄漏）**：如果直接用整个训练集的类别平均标签 $\frac{\sum_{j: x_j=x_i} y_j}{N_c}$ 替换类别 $x_i$，当某类别仅出现 1 次时编码值直接等于 $y_i$ 本身——模型只需按这个特征一刀切就能在训练集拿 100% 满分，测试集彻底崩盘！CatBoost 引入随机排列 $\sigma$（以及时间序可选），编码第 $i$ 个样本时只聚合排列中严格排在 $i$ 之前的同类样本，并用全局先验 $p$ 平滑：
+       $$
+       \hat{x}_i = \frac{\sum_{j:\,\sigma(j) < \sigma(i)} \mathbb{I}(x_j = x_i)\,y_j + a \cdot p}{\sum_{j:\,\sigma(j) < \sigma(i)} \mathbb{I}(x_j = x_i) + a}
+       $$
+       配合 Ordered Boosting 有效缓解梯度估计的 Prediction Shift（排除 **A**）。
+    2. **Symmetric / Oblivious Trees（对称遗忘树）**：同一层（深度 $d$）的全部 $2^d$ 个节点强制共用同一个分裂特征和同一个阈值。一方面极大限制了树的局部过拟合自由度（在低信噪比金融表格上是非常强的隐式正则化，排除 **C**），另一方面推理时只需做 $d$ 次比较拼成 $d$-bit 整数索引直接查表，极快！
+    3. **排除 D**：CatBoost 的内部排序防的是同类目标编码与梯度残差自身的同一样本泄漏，绝不能替代金融面板跨日/重叠标签所需的 Purged Walk-Forward CV。
+
+    综上选 **B**。
+- id: ml_020
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - decision_tree
+  - gbdt
+  - extrapolation
+  - non_stationarity
+  difficulty: 2
+  title: 树模型的外推失效（Extrapolation Failure）与非平稳特征陷阱
+  prompt: |-
+    某研究员用 2019–2023 年 A 股数据训练了一个 LightGBM 模型预测某类风险指标，并将未经处理的**原始股价**与**绝对成交金额**直接作为特征输入（2019–2023 年训练集最大单日市场波动率为 $3\%$）。2024 年 10 月行情突变，成交额与波动率跃升至历史训练最大值的 $3$ 倍，但真实关系仍呈近似单调线性增长。
+
+    此时 LightGBM 在训练集值域之外的预测行为是：
+  options:
+  - key: A
+    text: 由于 GBDT 串行累加了数百棵回归树，残差拟合会自动延续训练边界处的局部趋势斜率，从而对 $3$ 倍波动率样本实现近似线性外推
+  - key: B
+    text: 当新样本的特征取值超过训练集直方图最大分桶边界时，LightGBM 推理引擎会判定为分布越界并抛出 NaN 溢出异常而终止预测
+  - key: C
+    text: 轴平行树集成（CART / RF / GBDT）本质是分段常数函数，超出训练最大阈值的输入均落入最外侧叶节点并输出恒定常数，无法向训练域外线性外推
+  - key: D
+    text: 提高单棵树的 `max_depth` 与 `num_leaves` 可以细化特征边界处的叶子划分，使决策树在训练值域外部恢复近似线性外推能力
+  answer:
+  - C
+  explanation: |-
+    树模型的数学表达是有限个超矩形区域上的分段常数加权和：
+
+    $$
+    \hat{f}(x) = \sum_{m=1}^{M}\sum_{j=1}^{T_m} w_{mj}\,\mathbb{I}(x \in R_{mj})
+    $$
+
+    对于任意大于训练集最大切分阈值 $s_{\max}$ 的测试点 $x_{\text{new}} > s_{\max}$，无论 $x_{\text{new}}$ 是训练最大值的 $1.1$ 倍还是 $10$ 倍，它通过每一棵树时都会走完全相同的右分支、落入最右侧叶子，输出**完全相同的平坦常数**，其预测值永远被锁死在训练集标签的凸包/叶值累加范围之内！增加树深或叶子数只会把训练集内部切得更碎，丝毫不能赋予域外线性外推能力（排除 **A、B、D**）。
+
+    **量化工程关键启示**：
+    - 严禁把存在长期趋势漂移的非平稳原始特征（原始股价、未归一化绝对市值、通胀增长的绝对成交额）直接喂给树模型；
+    - 必须转换为**平稳相对量**（收益率、换手率、对数比值）或**每日截面分位数 / 截面 Z-Score**，确保测试期分布始终落在训练域支持集内！故选 **C**。
+- id: ml_021
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - gbdt
+  - monotonic_constraints
+  - regularization
+  - finance
+  difficulty: 2
+  title: GBDT 单调约束（Monotonic Constraints）在量化特征融合中的原理与价值
+  prompt: 在基于 XGBoost / LightGBM 构建信用违约预警或股票多因子合成模型时，领域先验明确要求：在其余特征不变的前提下，某高质量基本面因子（如现金流覆盖倍数）越高，模型输出得分不得下降；或者冲击成本估计值越高，模型预期净收益不得上升。为此可在
+    GBDT 中配置 `monotone_constraints`（如 `+1` 或 `-1`）。关于该机制的作用，下列说法**最准确**的是：
+  options:
+  - key: A
+    text: 分裂搜索时强制左右子叶满足 $w_L \le w_R$（或反向）并将边界约束传递至子树，从而抑制噪声导致的尾部反常抖动并提升样本外稳健性
+  - key: B
+    text: 开启单调约束后，模型强制特征与输出之间满足固定斜率关系，使 GBDT 退化为广义线性模型并失去捕捉非线性饱和与特征交互的能力
+  - key: C
+    text: 单调约束仅在整棵森林推理完成后对预测输出执行保序回归（Isotonic）后处理，并不会介入训练阶段树节点的分裂点候选筛选
+  - key: D
+    text: 对全部输入因子统一施加正单调约束有助于统一压制模型方差并提升验证集 IC，即使估值或波动率等因子与收益真实呈非单调倒 U 型关系
+  answer:
+  - A
+  explanation: |-
+    理解树模型单调约束的底层算法与量化适用边界：
+    1. **训练期分裂级约束（排除 C）**：当对特征 $x_k$ 指定单调递增（`+1`）时，XGBoost / LightGBM 在尝试以 $x_k$ 分裂时，会直接丢弃所有违反 $w_L \le w_R$ 的候选切分，并将上下界（如左子树叶值上界、右子树叶值下界均为中点或相应界限）向下递归传递，保证整棵树乃至整个 GBDT 累加函数关于 $x_k$ 处处单调不减；
+    2. **仍保留强大非线性与交互能力（排除 B）**：单调函数可以是阶梯、对数饱和、S 型曲线，且仍可与其他特征产生任意交互作用（例如“大市值下斜率缓、小市值下斜率陡”），只是禁止拟合无经济学逻辑的局部来回震荡噪声；
+    3. **防止误用（排除 D）**：单调约束是强先验正则化，**只能**施加在具有明确单调因果/经济直觉的特征上；若强加给真实呈倒 U 型或反转-动量切换的因子，反而会引入严重模型设定偏差（Bias）。
+
+    综上选 **A**。
+- id: ml_022
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - xgboost
+  - lightgbm
+  - catboost
+  - tree_growth
+  difficulty: 2
+  title: XGBoost、LightGBM 与 CatBoost 核心工程机制对比
+  prompt: 在对比工业界三大主流 GBDT 框架（XGBoost、LightGBM、CatBoost）的算法设计与防过拟合细节时，以下说法中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: LightGBM 利用直方图做差（父节点直方图减去较小子节点直方图）直接得到较大子节点的直方图，可将每轮分裂直方图构建计算量近似减半
+  - key: B
+    text: 在 LightGBM 的 Leaf-wise 生长策略下，为避免低信噪比金融数据过拟合，通常应将 `num_leaves` 设置得明显小于 $2^{\text{max\_depth}}$（例如
+      `max_depth=6` 时设 `num_leaves` 为 $15 \sim 31$）
+  - key: C
+    text: CatBoost 的对称遗忘树（Oblivious Trees）强制同一深度的所有节点使用相同的分裂特征与阈值，这种结构约束天然起到强正则化作用并能实现极低延迟的位运算查表推理
+  - key: D
+    text: 相比单棵决策树，将数百棵回归树串联成的 GBDT 可以在训练集特征值域之外实现精确的无界线性外推
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项核验三大框架的关键技术点：
+    - **A 正确**：直方图加减满足可加性，只扫描样本数更小的分支再做一次 $O(k)$ 向量减法即可获得另一分支直方图，是 LightGBM 极快的重要原因。
+    - **B 正确**：满二叉树深度为 $d$ 时有 $2^d$ 个叶子；Leaf-wise 允许单侧深挖，若 `num_leaves` 过大且不限 `max_depth`，极易长出过深过拟合细枝，因此 `num_leaves < 2^max_depth` 是经典调参铁律。
+    - **C 正确**：对称树把每一层压缩成 1 个全局布尔判断，深度 $d$ 的树只有 $d$ 个切分规则（而非 $2^d - 1$ 个），显著抑制噪声过拟合并支持 SIMD/位运算极速打分。
+    - **D 错误**：有限个分段常数函数的线性组合仍然是**有界分段常数函数**，任何树集成（RF / GBDT）在训练域外均呈水平常数、无法线性外推。
+
+    综上，正确选项为 **A、B、C**。
+- id: ml_023
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_trees_gbdt
+  tags:
+  - ml
+  - decision_tree
+  - random_forest
+  - gbdt
+  - monotonic_constraints
+  difficulty: 3
+  title: 决策树分裂、随机森林相关性与 GBDT 损失/约束进阶辨析
+  prompt: 关于决策树、随机森林与 GBDT 的数学细节与量化建模实战，以下陈述中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 当 GBDT 采用绝对误差（L1 / MAE）损失时，每轮拟合树结构用的是残差符号 $\text{sign}(y_i - F_{m-1}(x_i))$，而叶节点最优更新值为该叶子内残差的中位数，对股票收益肥尾极端值远比
+      L2 损失稳健
+  - key: B
+    text: 在随机森林中，将特征子采样参数 `max_features` 不断调小直至 `max_features = 1` 可使树间相关性 $\rho$ 降至最低且不增加单棵树偏差，从而令集成测试误差单调下降
+  - key: C
+    text: 在 GBDT 中对具有明确经济学方向的特征施加单调约束（`monotone_constraints`），可以在保留非线性饱和与特征交互能力的同时，防止树模型在稀疏尾部拟合出反逻辑的噪声反转
+  - key: D
+    text: 与分类 CART 树最小化加权 Gini 不纯度不同，标准回归 CART 树在寻找分裂点时最小化的是左右子节点的加权组内平方误差和（SSE / 方差缩减）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    逐项核查：
+    - **A 正确**：L1 损失负梯度为 $\text{sign}(y_i - F_{m-1})$，最优常数叶值为残差中位数，阻断极端离群收益主导梯度与叶值估计。
+    - **B 错误**：减小 `max_features` 确实能压低树间相关性 $\rho$，但当存在大量弱噪声特征时，过小的 `max_features` 会导致每次节点分裂大概率抽不到有效信号特征，从而大幅推高单棵树偏差与单树预测误差，最终恶化整体泛化。
+    - **C 正确**：单调约束是一种领域知识引导的结构化正则化，兼顾非线性表达力与尾部逻辑一致性。
+    - **D 正确**：标准回归树以最小化 $\sum_{i \in L}(y_i - \bar{y}_L)^2 + \sum_{i \in R}(y_i - \bar{y}_R)^2$ 作为切分增益准则。
+
+    综上，正确选项为 **A、C、D**。
+- id: ml_024
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - cpcv
+  - purged_cv
+  - backtest
+  - afml
+  difficulty: 3
+  title: 组合清洗交叉验证（CPCV）的核心优势与完整样本外路径数计算
+  prompt: |-
+    传统的单路径 Walk-Forward 验证只能生成**一条**历史样本外净值曲线，导致策略夏普比率的评估方差很大、极易偶然迎合单一市场阶段。Marcos López de Prado 提出的 **组合清洗交叉验证（Combinatorial Purged Cross-Validation, CPCV）** 将时间序列按顺序均分为 $N$ 组，每次任选 $k$ 组作为测试集、其余 $N - k$ 组经 Purge 与 Embargo 清洗后作为训练集，遍历全部 $\binom{N}{k}$ 种组合并拼接出完整样本外路径，路径总数为 $\phi(N, k) = \frac{k}{N}\binom{N}{k}$。
+
+    当设定 $N = 6,\; k = 2$ 时，CPCV 的总切分次数与可组装出的完整样本外回测路径数分别为：
+  options:
+  - key: A
+    text: 切分 $6$ 次，组装出 $1$ 条完整样本外路径
+  - key: B
+    text: 切分 $15$ 次，组装出 $5$ 条完整样本外路径，从而能够估计样本外夏普比率的经验分布并计算过拟合概率
+  - key: C
+    text: 切分 $30$ 次，组装出 $10$ 条完整样本外路径，且因组合对称性不再需要 Purging 与 Embargo
+  - key: D
+    text: 切分 $15$ 次，组装出 $15$ 条完整样本外路径，且每条路径仅覆盖 $1/3$ 的历史时间段
+  answer:
+  - B
+  explanation: |-
+    按 CPCV($N, k$) 精确组合计数公式计算：
+    1. **总切分（训练/测试组合）数**：
+       $$
+       \binom{N}{k} = \binom{6}{2} = \frac{6 \times 5}{2} = 15
+       $$
+    2. **每组作为测试集出现的次数（即完整覆盖全部 $N$ 个时间段的 OOS 路径数 $\phi(N, k)$）**：
+       总共有 $k \binom{N}{k} = 2 \times 15 = 30$ 个测试块预测片段，均匀分布在 $N = 6$ 个时间段上，因此每个时间段恰好被独立样本外预测了：
+       $$
+       \phi(N, k) = \frac{k}{N}\binom{N}{k} = \binom{N - 1}{k - 1} = \binom{5}{1} = 5
+       $$
+       将这 30 个测试块按时间段 $1 \to 6$ 拼接，恰好形成 **$5$ 条**跨越完整历史周期的样本外回测路径（排除 **A、D**）。
+    3. **防泄漏前提不可省略**：只要某测试块前后紧邻训练块，仍必须在每个训练/测试边界严格执行 **Purging（剔除重叠标签尾段）**与 **Embargo（测试块后设置禁运缓冲）**（排除 **C**）。获得多条 OOS 路径后，就能评估 OOS 夏普的均值、分位数及崩溃风险，而不再赌运气于单条历史路径。
+
+    综上选 **B**。
+- id: ml_025
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - pbo
+  - cscv
+  - overfitting
+  - backtest
+  difficulty: 3
+  title: 回测过拟合概率（PBO）的 CSCV 数学定义与实盘准入判读
+  prompt: |-
+    某研究团队在 $M = 200$ 组模型超参数/特征组合上采用组合对称交叉验证（CSCV）计算**回测过拟合概率（Probability of Backtest Overfitting, PBO）**：在每一次等长训练/测试切分 $c$ 中，选出训练集表现最优的配置 $n^*$，计算 $n^*$ 在对应测试集全部 $M$ 个配置中的相对分位排名 $\bar{\omega}_c \in (0, 1)$ 及 Logit 分数 $\lambda_c = \ln\frac{\bar{\omega}_c}{1 - \bar{\omega}_c}$。
+
+    若测得 $\text{PBO} = \mathbb{P}(\lambda_c < 0) = 0.68$，以下解读**完全正确**的是：
+  options:
+  - key: A
+    text: $\lambda_c < 0 \iff \bar{\omega}_c < 0.5$，说明有 $68\%$ 的概率样本内“最优配置”在样本外跑输候选集中位数，反映严重数据窥探过拟合，应拒绝上线
+  - key: B
+    text: $\text{PBO} = 0.68$ 表示样本内挑出的最优策略在样本外有 $68\%$ 的概率跑赢所有候选配置的中位数，说明选优流程泛化稳健、适合实盘上线
+  - key: C
+    text: PBO 衡量单策略样本外收益率序列拒绝零假设的统计 $p$ 值，当 $\text{PBO} > 0.05$ 时表明策略在 $95\%$ 置信水平下无明显过拟合风险
+  - key: D
+    text: 将候选配置池规模 $M$ 从 $200$ 扩充至 $2000$ 可以更充分覆盖真实策略空间，从而在 CSCV 下使样本外中位排名提升并将 PBO 压低至接近 $0$
+  answer:
+  - A
+  explanation: |-
+    清晰记住 Bailey, Borwein, López de Prado & Zhu (2015) 关于 **PBO** 的精确定义与符号方向：
+    - **Logit 排名与阈值**：$\bar{\omega}_c \in (0, 1)$ 是样本内冠军 $n^*$ 在样本外测试集里的百分位排名（越大越好）：
+      $$
+      \lambda_c = \ln\!\left(\frac{\bar{\omega}_c}{1 - \bar{\omega}_c}\right) < 0 \iff \bar{\omega}_c < 0.5
+      $$
+      即“样本内第一名在样本外还不如随便蒙一个候选配置的中位数”！
+    - **判读 $\text{PBO} = 0.68$**：意味着高达 $68\%$ 的概率选优流程在样本外**反指**（连 $50\%$ 随机瞎选都不如），属于重度回测过拟合（排除 **B、C**）；工业界准入通常要求 PBO 远低于 $0.5$（例如 $< 0.15 \sim 0.25$）。
+    - **排除 D**：在相同信息量下盲目扩大尝试次数 $M$（$200 \to 2000$），数据窥探效应会更剧烈，PBO 通常不降反**升**！
+
+    综上选 **A**。
+- id: ml_026
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - data_leakage
+  - preprocessing
+  - target_encoding
+  - pipeline
+  difficulty: 2
+  title: 预处理阶段隐蔽泄漏鉴别：逐日截面变换 vs 跨时间全局拟合
+  prompt: |-
+    一名量化工程师在划分 2019–2023 年训练集与 2024–2025 年验证集**之前**，对整张 2019–2025 年全量股票面板表执行了以下四项预处理操作中的某一项。
+
+    其中哪一项操作在**严格不依赖未来交易日信息**的意义下**不会**引入跨期前视泄漏（Look-ahead Leakage）？
+  options:
+  - key: A
+    text: 按股票代码分组，利用 2019–2025 年全时间段均价与波动率做跨时间 Z-Score 标准化
+  - key: B
+    text: 在 2019–2025 年全量面板上计算各细分行业历史平均未来 5 日超额收益作为 Target Encoding 特征
+  - key: C
+    text: 严格按每个交易日 $t$ 独立分组，仅使用当日 $t$ 截面全部在市股票计算截面中位数 MAD 去极值与截面 Rank 归一化
+  - key: D
+    text: 在 2019–2025 年全量特征矩阵上先做一次全局 PCA 提取前 20 个主成分，再按时间切分训练与验证集
+  answer:
+  - C
+  explanation: |-
+    这是区分“真懂金融管道工程”与“死背教条”的核心辨析题：
+    - **为何 C 零跨期泄漏**：在交易日 $t$ 盘后，当日全市场在市股票的截面特征值是**当期已完全观测到的同步已知信息**。按 `groupby('date')` 逐日独立做截面去极值、截面 Rank 或截面 Z-Score，第 $t$ 天的变换参数只依赖第 $t$ 天自身，与 $t+1, t+2, \dots$ 及未来 2024–2025 年毫无瓜葛，因此即使放在时序切分之前执行也**零未来泄漏**！
+    - **为何 A、B、D 均构成严重跨期泄漏**：
+      - **A**：用 2019–2025 全时间段均值方差归一化，把 2024–2025 年的波动率体制与均值漂移直接注入了 2019–2023 年的特征值中；
+      - **B**：全量 Target Encoding 直接把 2024–2025 年的真实未来收益标签混进了特征，泄漏最致命；
+      - **D**：全局 PCA 的协方差矩阵与载荷向量 $V$ 偷看了 2024–2025 年的新风格共性结构。
+
+    **工程铁律**：任何**跨时间维度聚合估计参数**的转换器（时序缩放、全局 PCA/SVD、目标编码、特征筛选、缺失值跨期统计）必须封装进 Fold 内 `Pipeline`，严格 `fit(train)` 后再 `transform(val)`。故选 **C**。
+- id: ml_027
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - nested_cv
+  - hyperparameter_tuning
+  - validation_overfitting
+  - holdout
+  difficulty: 2
+  title: 超参数调优引发的验证集过拟合与嵌套交叉验证（Nested CV）
+  prompt: |-
+    某团队搭建了一套完全无数据泄漏的 5 折 Purged & Embargoed CV 框架。随后研究员在该 5 折验证集上用 Optuna 连续搜索了 $800$ 组超参数、损失函数与特征子集组合，把 5 折平均验证集 RankIC 从最初的 $0.032$ 一路“刷”到了 $0.068$，并将 $0.068$ 作为模型预期样本外表现提交投委会审批。
+
+    上述流程存在的致命统计缺陷以及最规范的修正方案是：
+  options:
+  - key: A
+    text: 由于 5 折 Purged & Embargoed CV 已在切分边界清除了全部重叠标签与跨期自相关泄漏，通过 Optuna 选出的验证集均分 $0.068$ 是实盘表现的无偏估计
+  - key: B
+    text: 核心问题是 $800$ 组贝叶斯搜索采样仍不够充分，应改用覆盖更密的 $5000$ 组网格搜索以定位超参数空间中的全局最优泛化区域
+  - key: C
+    text: 核心缺陷在于 Optuna 采样路径带有随机性，可固定全局随机种子并增加验证折数重跑，从而使 $0.068$ 的验证集得分在实盘稳定复现
+  - key: D
+    text: 反复读取同一验证集选型会产生严重的验证集过拟合（选择偏差）；应改用嵌套交叉验证（Nested CV）隔离调参与评估，并留出独立未触碰 Hold-out 测试集验收
+  answer:
+  - D
+  explanation: |-
+    区分**直接信息泄漏（Data Leakage）**与**适应性选择过拟合（Validation Set Overfitting / Selection Bias）**：
+    - 即使 Purging 和 Embargo 做到 100% 干净，单次模型评估确实无偏；但是当你对同一个验证集查询 $800$ 次并取 $\max_{m=1\dots 800} \widehat{\text{IC}}_{\text{val}}^{(m)}$ 时，取最大值的期望严格大于真实期望（极值膨胀效应）：验证集上的随机噪声峰被你精准挑了出来，**验证集已经通过超参反馈循环被“训练”过了**（排除 **A、B、C**）。
+    - **标准工业级防线**：
+      1. **嵌套交叉验证（Nested Purged CV）**：每个外层 Fold 划分出 `(外层训练, 外层测试)`；只在**外层训练**内部再做内层 Purged CV 完成特征筛选、超参搜索与早停；外层测试集仅用于对“整套调参流水线”给出无偏泛化估计；
+      2. **不可触碰的最终 Hold-out Test Set**：锁定最近 $1 \sim 1.5$ 年时间段作为“封印测试集”，整个研发调参周期严禁查看，仅在最终定型上线前开启校验一次。
+
+    综上选 **D**。
+- id: ml_028
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - sample_uniqueness
+  - overlapping_labels
+  - triple_barrier
+  - afml
+  difficulty: 3
+  title: 重叠多日 / 三重障碍标签的样本唯一性（Sample Uniqueness）加权计算
+  prompt: |-
+    在采用三重障碍法（Triple-Barrier Labeling）或未来多日收益标签训练 GBDT / 随机森林时，相邻样本的标签时间区间高度重叠，违背样本独立性假设。记交易日 $t$ 上同时处于活跃状态（标签区间覆盖日 $t$）的样本总数为并发度 $c_t$，单个样本 $i$ 跨越 $L_i$ 个交易日，其**平均唯一性（Average Uniqueness）**定义为：
+
+    $$
+    \bar{u}_i = \frac{1}{L_i} \sum_{t \in [t_{i,0},\, t_{i,1}]} \frac{1}{c_t}
+    $$
+
+    若某样本 $i$ 的标签跨越 $3$ 个交易日，这 $3$ 天对应的并发度分别为 $c_1 = 2,\; c_2 = 4,\; c_3 = 4$，则其平均唯一性 $\bar{u}_i$ 及唯一性加权的核心作用是：
+  options:
+  - key: A
+    text: $\bar{u}_i = \frac{1}{3}$；按 $\bar{u}_i$ 对训练样本加权（或用 Sequential Bootstrap）可削弱重叠样本重复计数，防止拥挤区间主导分裂并缓解
+      OOB 乐观偏差
+  - key: B
+    text: $\bar{u}_i = \frac{10}{3}$；并发度越高的样本处于市场热点密集区，包含更充分的截面共振信息，因此在训练中应赋予更高的损失函数权重
+  - key: C
+    text: $\bar{u}_i = \frac{1}{10}$；样本唯一性加权依托事件触发的离散类别统计，仅适用于三重障碍二分类任务，不能推广到连续多日收益率回归
+  - key: D
+    text: $\bar{u}_i = \frac{1}{2}$；在完成 Purged CV 切分隔离后，训练集内部的重叠标签已满足独立同分布假设，训练阶段无需再做并发度加权
+  answer:
+  - A
+  explanation: |-
+    直接按定义代值计算（López de Prado *Advances in Financial Machine Learning*, Ch. 4）：
+
+    $$
+    \bar{u}_i = \frac{1}{3}\left(\frac{1}{2} + \frac{1}{4} + \frac{1}{4}\right) = \frac{1}{3} \times 1 = \frac{1}{3}
+    $$
+
+    （排除 **B、C、D**）。深入理解其统计动机：
+    1. **为什么重叠样本需要降权**：若某段横盘震荡期恰好有 $10$ 个连续触发的长期三重障碍标签共享同一段行情（$c_t = 10$），这 $10$ 条样本其实只承载了约 $1$ 份独立信息。若全部等权喂给树模型，模型相当于把同一段历史复制粘贴了 $10$ 遍反复拟合，导致有效样本量虚高、分裂显著性失真；
+    2. **为什么标准 Bagging / RF 会失效**：标准 i.i.d. 有放回抽样极大概率把高度重叠的样本同时抽进袋内（In-Bag）和袋外（OOB），导致 RF 的 OOB 分数严重虚高、树间相关性 $\rho$ 居高不下。通过以 $\bar{u}_i$（常结合绝对收益幅度归一化）作为 `sample_weight` 或改用 **Sequential Bootstrap** 动态更新抽样概率以最大化抽样平均唯一性，才能真正恢复稳健的集成方差缩减。
+
+    综上选 **A**。
+- id: ml_029
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - walk_forward
+  - nested_cv
+  - data_leakage
+  - preprocessing
+  difficulty: 2
+  title: 金融时序交叉验证、窗口策略与预处理零泄漏规范
+  prompt: 在量化多因子机器学习模型的验证与超参调优工程中，以下做法与认知中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 仅使用当日 $t$ 横截面在市股票计算的逐日截面 Rank 或 Z-Score 不会泄漏未来交易日信息，而在切分前跨整个 5 年面板计算的全局时序 Z-Score 会引入严重前视泄漏
+  - key: B
+    text: 当市场发生显著制度或风格结构切换时，Rolling Window 比 Expanding Window 能更快遗忘陈旧体制以降低偏差，但会因有效训练样本变少而面临更高的估计方差
+  - key: C
+    text: 当 5 折交叉验证严格实现了 Purging 与 Embargo 隔离后，在同一个 5 折验证集上执行 1000 轮特征筛选与超参调优所得到的最高验证集 IC，依然构成样本外实盘收益的无偏估计
+  - key: D
+    text: 采用嵌套交叉验证（Nested CV）将超参选择与泛化评估隔离开，并保留一段从未参与研发调参的独立时间轴 Hold-out 测试集，是防范验证集过拟合的黄金实践
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项核查金融 CV 工程纪律：
+    - **A 正确**：分清“同日横截面聚合”（只用当日已知信息，无跨期泄漏）与“跨时间聚合”（偷看未来均值、方差或目标标签，必须限制在 Fold 内 `fit`）是量化数据工程的基本功。
+    - **B 正确**：Rolling vs Expanding 是典型的“体制适应速度（低 Bias）”与“样本充裕度（低 Variance）”权衡。
+    - **C 错误**：Purging/Embargo 阻断的是训练集到验证集的**直接数据泄漏**，却无法阻断你对同一验证集试错 1000 次带来的**多重检验选择偏差（验证集过拟合）**！
+    - **D 正确**：Nested CV 评估“整个建模+调参流程”的真实泛化能力，而未触碰 Hold-out OOS 作为最后一道上线防火墙。
+
+    综上，正确选项为 **A、B、D**。
+- id: ml_030
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_financial_cv
+  tags:
+  - ml
+  - cpcv
+  - pbo
+  - sample_uniqueness
+  - embargo
+  difficulty: 3
+  title: CPCV、回测过拟合概率（PBO）与重叠样本唯一性进阶机制
+  prompt: 围绕《Advances in Financial Machine Learning》中的高级防过拟合工具集（CPCV、PBO、Sample Uniqueness），以下陈述中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 相比只给出单一历史净值路径的 Walk-Forward，CPCV 通过组合切分构建多条完整样本外路径，可以评估样本外夏普比率的离散分布并大幅降低单一历史时期运气成分
+  - key: B
+    text: 测得回测过拟合概率 $\text{PBO} = 0.80$ 意味着样本内挑出的最优策略在样本外有 $80\%$ 的概率保持在前 $20\%$ 分位，属于极低过拟合风险
+  - key: C
+    text: 在多日重叠标签或三重障碍标签下，按平均唯一性 $\bar{u}_i = \frac{1}{L_i}\sum \frac{1}{c_t}$ 进行样本加权或采用 Sequential Bootstrap，能够抑制高度重叠区间的重复计数与
+      Bagging 树间冗余
+  - key: D
+    text: 在 CPCV 的任意一次切分中，位于测试块之前的相邻训练块尾部需执行 Purging 剔除标签重叠样本，而紧跟测试块之后的相邻训练块首部需额外设置 Embargo 禁运缓冲期阻断强自相关特征泄漏
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    逐项剖析 AFML 核心验证工具：
+    - **A 正确**：Walk-Forward 只有 1 条 OOS 路径（样本量 $= 1$，极易偶然过关），CPCV($N, k$) 生成 $\frac{k}{N}\binom{N}{k}$ 条完整 OOS 路径，使夏普分布与风险评估具备统计稳定性。
+    - **B 错误（符号完全说反！）**：PBO 定义为 $\mathbb{P}(\bar{\omega}_c < 0.5)$，即样本内最优策略在样本外**跑输中位数**的概率。$\text{PBO} = 0.80$ 代表高达 $80\%$ 的概率样本外沦为后半段垃圾策略，是极其严重的过拟合红牌！
+    - **C 正确**：并发度 $c_t$ 越高，单位样本提供的独立信息越少，按 $\bar{u}_i$ 赋权或采用 Sequential Bootstrap 是处理重叠标签非 i.i.d. 结构的标准方法。
+    - **D 正确**：清晰区分两侧边界作用：前训后测边界用 **Purging** 清掉跨入测试区的重叠标签；前测后训边界除清除重叠外，还要用 **Embargo** 阻断序列强自相关特征（如 20 日动量/60 日波动率）从测试块尾向后续训练块首的反向渗透。
+
+    综上，正确选项为 **A、C、D**。
+- id: ml_031
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - loss_function
+  - huber_loss
+  - ic_loss
+  - fat_tails
+  difficulty: 2
+  title: 肥尾股票收益回归的损失函数选型：MSE、MAE、Huber 与 IC/Cosine Loss
+  prompt: |-
+    在用深度神经网络对 A 股每日截面股票超额收益 $y_{i,t}$ 进行回归建模时，股票收益率存在严重的肥尾离群点（涨跌停、突发利空暴跌），且策略最终组合优化关心的是每日截面预测值 $\hat{y}_{\cdot,t}$ 与真实收益 $y_{\cdot,t}$ 之间的**横截面排序与相关性**，而非每日市场平均收益的绝对偏置。
+
+    对比 **MSE、MAE、Huber Loss** 与 **截面 Pearson IC / Cosine Loss**，下列说法**最准确**的是：
+  options:
+  - key: A
+    text: MSE 损失的一阶梯度幅值天然有界于 $[-1, +1]$ 区间，在极端涨跌停肥尾样本上比 MAE 和 Huber Loss 对离群点的抗干扰能力更强
+  - key: B
+    text: Huber 在 $|e| \le \delta$ 二次光滑、$|e| > \delta$ 线性有界梯度以抗肥尾；截面 Pearson IC Loss 直接对齐截面排序且对当日均值平移与缩放不变
+  - key: C
+    text: 由于相关系数分母包含标准差范数且涉及跨样本均值中心化，Cosine / Pearson IC Loss 在参数空间不可微，难以直接用于反向传播优化
+  - key: D
+    text: MAE 损失在残差 $e = 0$ 处具有二阶连续导数且梯度幅值随残差趋零而平滑衰减，因此搭配较大固定学习率时比 MSE 与 Huber 更易稳定收敛
+  answer:
+  - B
+  explanation: |-
+    从梯度行为与量化业务目标对齐度逐一对比四种损失函数：
+    1. **MSE** $\frac{1}{2}e^2$：梯度为 $e = \hat{y} - y$，随离群残差无界线性放大，极易被少数暴雷/连板股绑架参数更新（排除 **A**）；
+    2. **MAE** $|e|$：梯度恒为 $\text{sign}(e) \in \{-1, +1\}$，抗极端值强，但在 $e = 0$ 处不可微、接近最优点时梯度幅值不衰减，固定学习率下易在极小值附近来回震荡（排除 **D**）；
+    3. **Huber Loss**：
+       $$
+       L_\delta(e) = \begin{cases} \frac{1}{2}e^2, & |e| \le \delta \\ \delta\left(|e| - \frac{1}{2}\delta\right), & |e| > \delta \end{cases}
+       $$
+       在 $|e| \le \delta$ 兼具 MSE 的光滑收敛性，在 $|e| > \delta$ 兼具 MAE 的有界梯度（$|\nabla| = \delta$），是量化回归最常用的稳健逐点损失；
+    4. **截面 Pearson IC / Cosine Loss**：按每个交易日 $t$ 组成一个 Batch，直接最小化 $-\text{Corr}(\hat{y}_t, y_t) = -\frac{\sum (\hat{y}_{i,t} - \bar{\hat{y}}_t)(y_{i,t} - \bar{y}_t)}{\|\hat{y}_t - \bar{\hat{y}}_t\|_2 \|y_t - \bar{y}_t\|_2}$（加微小 $\epsilon$ 防除零），**完全光滑可微**（排除 **C**）且直接优化量化核心指标 IC，无视每日市场均值漂移与预测方差缩放（实战中常与轻量 MSE/Huber 加权混合防止预测尺度漂移）。
+
+    综上选 **B**。
+- id: ml_032
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - pr_auc
+  - roc_auc
+  - class_imbalance
+  - evaluation
+  difficulty: 2
+  title: 极度类别不平衡场景（债券违约 / 涨停板预测）：PR-AUC 为何远优于 ROC-AUC
+  prompt: |-
+    在信用债违约预警或次日涨停预测任务中，全样本 $10{,}000$ 条中正类仅占 $1\%$（$100$ 个正样本、$9{,}900$ 个负样本）。某二分类模型在某阈值下检出了 $90$ 个真正样本（$\text{TP} = 90$），但同时将 $500$ 个负样本误判为正类（$\text{FP} = 500$）。
+
+    关于该模型的 **ROC 指标（TPR / FPR）** 与 **PR 指标（Precision / Recall）**，以下计算与评估结论**最准确**的是：
+  options:
+  - key: A
+    text: 该阈值下 $\text{FPR} = 500 / 590 \approx 84.7\%$，高误报率会同时把 ROC-AUC 与 PR-AUC 压低至接近 $0.5$，两者在极度不平衡下判别力一致
+  - key: B
+    text: 尽管正类先验占比仅 $1\%$，随机猜测分类器在精确率–召回率平面上的 PR-AUC 基准线与 ROC-AUC 一样位于 $0.5$，不受类别不平衡比例影响
+  - key: C
+    text: $\text{TPR}=90\%$、$\text{FPR}\approx 5.05\%$，庞大 TN 分母掩盖误报致 ROC-AUC 虚高；精确率仅 $15.3\%$，不含 TN 的 PR-AUC
+      才暴露误报代价
+  - key: D
+    text: 修正该评估失真的规范做法是对测试集同样执行 $1:1$ 负类欠采样以构造均衡测试分布，再于均衡测试集上计算 ROC-AUC 作为线上部署预期指标
+  answer:
+  - C
+  explanation: |-
+    用精确数字拆解极度不平衡下的指标幻觉（Davis & Goadrich 经典结论）：
+    - 混淆矩阵：$\text{TP} = 90,\; \text{FN} = 10,\; \text{FP} = 500,\; \text{TN} = 9400$。
+    - **ROC 坐标**：
+      $$
+      \text{TPR} = \frac{\text{TP}}{\text{TP}+\text{FN}} = \frac{90}{100} = 90\%, \qquad \text{FPR} = \frac{\text{FP}}{\text{FP}+\text{TN}} = \frac{500}{9900} \approx 5.05\%
+      $$
+      坐标 $(0.0505, 0.90)$ 紧贴 ROC 左上角，ROC-AUC 轻松高达 $0.95+$！原因是分母里巨大的 $\text{TN} = 9400$ 把 $500$ 个误报稀释得微不足道（排除 **A**）。
+    - **PR 坐标**：
+      $$
+      \text{Recall} = 90\%, \qquad \text{Precision} = \frac{\text{TP}}{\text{TP}+\text{FP}} = \frac{90}{90 + 500} \approx 15.25\%
+      $$
+      如果你照这个信号去买“预测涨停股”，每买 6 只里超过 5 只是假信号！因为 Precision 的分母完全不含 TN，**PR-AUC**（其随机猜测基线等于正类比例 $\pi = 0.01$，而非 $0.5$，排除 **B**）对误报极其敏感，是极端不平衡金融事件预测的首选主指标。
+    - **排除 D**：严禁篡改测试集分布做 $1:1$ 欠采样汇报！测试集必须保持真实线上先验分布（训练期可以加权/采样，但评估期必须反映真实分布）。
+
+    综上选 **C**。
+- id: ml_033
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - deep_learning
+  - batch_norm
+  - layer_norm
+  - cross_sectional_norm
+  difficulty: 3
+  title: 量化深度学习归一化层选择：BatchNorm、LayerNorm 与截面归一化
+  prompt: |-
+    在训练面向 A 股日频选股的深度神经网络（输入为每日截面特征张量）时，许多研究员发现直接套用计算机视觉中的标准 **BatchNorm**（随机打乱多日样本组成 Mini-Batch 并维护训练期指数滑动均值/方差 `running_mean / running_var`）往往在样本外表现明显逊于 **LayerNorm** 或 **按交易日分组的截面归一化（Cross-Sectional Norm）**。
+
+    导致标准随机 BatchNorm 在量化面板数据中失效的最核心机理是：
+  options:
+  - key: A
+    text: 金融分布非平稳使训练期 `running_mean / running_var` 在测试期严重偏移，且跨日混批破坏同日相对排序；改用 LayerNorm 或“单日一批”截面归一化可规避上述问题
+  - key: B
+    text: BatchNorm 在进入推理模式（`model.eval()`）后会冻结均值并将隐藏层激活输出重置归零，因此仅适用于分类任务而无法用于连续收益回归
+  - key: C
+    text: LayerNorm 在前向传播时需跨整个训练集全部交易日全局汇总均值与方差，因此比 BatchNorm 更适合捕捉跨周期长期宏观风格趋势
+  - key: D
+    text: 在“每 Batch = 1 个交易日全部股票”的截面归一化中，测试日 $t$ 使用当日全市场在市股票均值与标准差进行前向归一化会引入未来函数泄漏
+  answer:
+  - A
+  explanation: |-
+    精准剖析三种归一化层在金融面板张量 $(T, N, D)$（交易日 $\times$ 股票 $\times$ 特征）上的计算维度：
+    1. **标准随机 BatchNorm（跨混杂样本/跨日聚合）的两大坑**：
+       - **非平稳 Running Stats 漂移**：BatchNorm 在推理阶段冻结训练期滑动平均的 `running_mean / running_var`（并非清零，排除 **B**）。一旦测试期市场波动率翻倍或流动性骤变，过时的滑动统计量会把隐藏层激活整体推入饱和区或大幅偏移；
+       - **破坏截面相对结构**：把牛市日和熊市日股票混在同一个 256 大小 Mini-Batch 里归一化，既无法剥离当日共同市场因子，又因小 Batch 随机抽样不同日期组合引入巨大梯度噪声。
+    2. **LayerNorm**：在单个样本的 $D$ 个特征/隐藏通道维度内部做归一化（完全不依赖 Batch 内其他样本，也不跨交易日统计，排除 **C**），推理时零滑动统计漂移、零 Batch 依赖。
+    3. **Cross-Sectional Normalization（量化深度学习标配）**：强制令 **1 个 Batch = 1 个交易日 $t$ 的全部 $N_t$ 只股票**，在每层特征上沿股票维度 $N_t$ 做截面归一化！在交易日 $t$ 推理时，当日所有在市股票特征同日可得，**零未来泄漏**（排除 **D**），天然去除每层隐含的当日共同市场漂移、强化横截面排序信号。
+
+    综上选 **A**。
+- id: ml_034
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - deep_learning
+  - adamw
+  - dropout
+  - early_stopping
+  - regularization
+  difficulty: 2
+  title: 神经网络正则化三剑客：AdamW 解耦权重衰减、Dropout 与早停的精确机制
+  prompt: 在低信噪比量化神经网络训练中，**Weight Decay（权重衰减）、Dropout 与 Early Stopping（早停）**是压制过拟合的核心手段。关于三者的底层数学机制与正确工程用法，下列说法**完全准确**的是：
+  options:
+  - key: A
+    text: 在自适应优化器 Adam 中，于损失函数添加 $\frac{\lambda}{2}\|w\|_2^2$（L2 正则）与 AdamW 的解耦权重衰减在更新方程上等价，仅超参数缩放口径不同
+  - key: B
+    text: 为了维持隐式子网络集成效应并输出稳健的确定性截面打分，在生产推理测试阶段（`model.eval()`）仍应保持各层 Dropout 随机置零开关处于开启状态
+  - key: C
+    text: 在梯度下降训练轨迹上，Early Stopping 仅是通过提前终止迭代节省 GPU 算力的工程手段，在数学性质上与 $\ell_2$ 参数范数正则化不存在近似等价联系
+  - key: D
+    text: Adam+L2 被 $\sqrt{\hat{v}_t}$ 扭曲衰减，AdamW 解耦后恢复均匀收缩；Inverted Dropout 仅训练期开启；Early Stopping 线性下近似等价
+      $\ell_2$ 收缩
+  answer:
+  - D
+  explanation: |-
+    逐一核验深度学习正则化高频深水考点：
+    1. **AdamW vs Adam + L2（Loshchilov & Hutter, ICLR 2019）**：在纯 SGD 中，损失加 $\frac{\lambda}{2}\|w\|_2^2$ 确实等价于每步做 $w \leftarrow (1 - \eta\lambda)w - \eta g_t$；但在 **Adam** 中，L2 梯度 $\lambda w$ 被加进 $g_t$ 后会被除以自适应二阶矩估计 $\sqrt{\hat{v}_t}$，导致历史梯度大的参数权重衰减被严重削弱！**AdamW** 把 $-\eta\lambda w$ 拆出自适应除法直接作用于参数更新，彻底修复这一偏差（排除 **A**）。
+    2. **Inverted Dropout**：训练期以概率 $p$ 置零并把保留神经元放大 $\frac{1}{1-p}$ 倍，起到隐式子网络集成、打破特征共适应（Co-adaptation）的作用；常规确定性推理期（`eval()`）必须关闭 Dropout 直接透传（除非专门做多次前向采样的 MC Dropout 不确定性估计，排除 **B**）。
+    3. **Early Stopping 的隐式 $\ell_2$ 正则化**：在线性二次损失下，从 $w^{(0)} = 0$ 出发做 $T$ 步梯度下降（步长 $\eta$），第 $k$ 个奇异值方向上的衰减因子为 $1 - (1 - \eta \sigma_k^2)^T$，与岭回归滤波因子 $\frac{\sigma_k^2}{\sigma_k^2 + \lambda}$（$\lambda \approx \frac{1}{\eta T}$）高度等价！量化中必须依据**严格时序隔离的 Purged 验证集**做早停（排除 **C**）。
+
+    综上选 **D**。
+- id: ml_035
+  type: single_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - transformer
+  - lstm
+  - gru
+  - time_series
+  difficulty: 3
+  title: Transformer 与 GRU/LSTM 在非平稳金融时间序列上的典型陷阱
+  prompt: |-
+    近年来多项学术与量化实盘基准测试（如 DLinear / PatchTST 相关研究）发现：把标准 NLP 风格的 **Vanilla Transformer**（点对点原始自注意力）直接搬到低信噪比、非平稳的日频股票量价序列上，其样本外表现常常打不过结构更轻量的 **GRU / 线性模型 / GBDT**。
+
+    以下关于序列深度学习在金融时间序列上典型陷阱的分析中，**最准确**的是：
+  options:
+  - key: A
+    text: 标准点对点自注意力机制在结构上天然具备比 GRU/LSTM 更强的“近期权重指数衰减”时间顺序先验，无需额外位置编码即可识别时间先后关系
+  - key: B
+    text: 在多步序列预测或 Seq2Seq 建模中，由于自注意力键–值加权默认按时间步顺序向左聚合历史信息，因此无需显式施加因果注意力掩码（Causal Mask）
+  - key: C
+    text: 点对点自注意力置换等变、时间顺序偏置弱，高自由度易在低信噪比行情下过拟合，且非平稳价格引发分布偏移；实战须加因果掩码、做平稳化（如收益率/RevIN）并常用轻量 GRU 或 Patch 结构
+  - key: D
+    text: 将单只股票过去 $1000$ 天的原始未复权价格直接输入深层 24 层 Transformer，深层注意力会自动完成尺度归一化并学出跨市场周期稳定的交易规律
+  answer:
+  - C
+  explanation: |-
+    精准总结金融时序深度学习最常踩的四大陷阱：
+    1. **置换等变性与弱时间归纳偏置（排除 A）**：若去掉位置编码，Self-Attention 对输入序列的任意打乱完全置换等变（Permutation-Equivariant），不像 RNN/GRU 天然具备递归状态与近期记忆衰减偏置；加了位置编码后，点对点（Point-wise）日频噪音仍极易把注意力分散到毫无因果关联的历史随机点上。
+    2. **低信噪比下的高容量过拟合（排除 D）**：金融日频信噪比极低、独立样本少，动辄千万参数的深层 Transformer 极易死记硬背历史行情形状；而轻量化 **GRU**（比 LSTM 参数更少）、**1D-CNN / TCN**、或将相邻时间步打包减少序列长度并保留局部语义的 **Patch 化结构**（如 PatchTST）显著降低方差。
+    3. **非平稳协变量偏移**：直接喂入非平稳原始价格会导致测试期分布漂移；必须转为平稳收益率/相对量价特征，或引入可逆实例归一化（RevIN）与截面标准化。
+    4. **因果掩码（Causal Masking）防泄漏（排除 B）**：标准双向 Self-Attention 默认每个时间步 $t$ 都能看到序列内未来步 $t+1, \dots, L$！在训练序列到序列（Seq2Seq）或多时刻同步输出模型时，若遗漏上三角 $-\infty$ 因果掩码，就会在时间窗内部发生致命未来函数泄漏！
+
+    综上选 **C**。
+- id: ml_036
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - deep_learning
+  - ic_loss
+  - pr_auc
+  - cross_sectional_norm
+  - dropout
+  difficulty: 2
+  title: 量化神经网络损失函数、不平衡评估与归一化实战要点
+  prompt: 在面向 A 股量化预测任务设计深度学习训练与评估框架时，以下做法中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在截面多因子选股网络中，以“单个交易日全部股票”作为一个 Batch 并直接最小化负截面 Pearson IC（或与 Huber Loss 加权组合），能使反向传播梯度直接对齐每日截面选股排序目标
+  - key: B
+    text: 针对正类占比仅 $0.5\%$ 的债券违约预警任务，ROC-AUC 容易因庞大的真负样本数（TN）虚高失真，应将 PR-AUC 与 Top-K 精确率/召回率作为核心评估指标
+  - key: C
+    text: 采用按交易日内部的截面归一化（Cross-Sectional Norm）或单样本 LayerNorm 替代跨日期随机混合的 BatchNorm，能有效避免非平稳市场中 `running_mean
+      / running_var` 漂移引发的样本外性能退化
+  - key: D
+    text: 在生产环境执行确定性日频推理打分时，应当刻意保持网络所有层的 Dropout 随机失活开关开启，以保证每天输出的截面排序方差最小
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项核查：
+    - **A 正确**：Date-Batch + 截面 IC / Cosine Loss（常辅以轻权 Huber/MSE 稳定预测尺度）是量化深度学习提升实盘 RankIC 的经典组合。
+    - **B 正确**：极端类别不平衡下 PR-AUC 脱离 TN 分母干扰，直接刻画正类报警的真实含金量。
+    - **C 正确**：消除训练期滑动统计漂移与跨日行情混叠，是量化网络区别于 CV 网络的关键工程细节。
+    - **D 错误**：确定性生产推理必须调用 `model.eval()` 关闭 Dropout；保持随机置零只会向每日选股打分注入无意义的随机噪声、增大换手并破坏复现性。
+
+    综上，正确选项为 **A、B、C**。
+- id: ml_037
+  type: multi_choice
+  module: ml
+  tracks:
+  - math
+  chapter: ml_nn_loss
+  tags:
+  - ml
+  - feature_importance
+  - mdi
+  - mda
+  - shap
+  - transformer
+  difficulty: 3
+  title: 金融时序神经网络陷阱与特征重要性归因方法（MDI/MDA/SHAP）辨析
+  prompt: 关于金融时间序列深度学习模型陷阱以及特征重要性分析（MDI、MDA、SHAP），以下判断中**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 基于树节点训练不纯度下降汇总的 MDI 完全在样本内计算，系统性偏袒连续型与高基数特征，即便纯随机噪声特征也可能获得不低的 MDI 得分
+  - key: B
+    text: 当存在高度共线的有效因子族时，单特征置换重要性（MDA）会因替代效应同时压低这组因子的得分；先按相关性聚类再做整簇同步置换（Clustered MDA）可准确评估该因子族的真实样本外增量价值
+  - key: C
+    text: 标准点对点 Transformer 的自注意力层即使不加任何位置编码也比 GRU/LSTM 拥有更强的局部时间顺序偏置，因此在短序列低信噪比日频行情上天然免疫过拟合
+  - key: D
+    text: SHAP 值满足局部可加性（$\hat{f}(x) = \phi_0 + \sum_j \phi_j$），能够针对某交易日某只具体股票，拆解各个因子对其预测打分的正向或负向边际贡献
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项辨析：
+    - **A 正确**：MDI 既不分训练/验证（样本内过拟合盲区），又偏爱切分点多的高基数连续变量，严禁单独作为量化删因子依据。
+    - **B 正确**：Clustered MDA 通过成簇打乱阻断共线特征间的互相替代，是 AFML 强烈推荐的工业级样本外特征筛选工具。
+    - **C 错误**：无位置编码的自注意力严格置换等变（完全不知道昨天和 30 天前的先后次序），且高自由度在低信噪比日频序列上极易严重过拟合！
+    - **D 正确**：SHAP 基于合作博弈论 Shapley 值，提供严格的个股级、单日级局部加性归因，极利于策略实盘风控审计与异常预测排查。
+
+    综上，正确选项为 **A、B、D**。

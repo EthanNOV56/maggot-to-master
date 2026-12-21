@@ -1,0 +1,1342 @@
+module: files
+version: 1
+questions:
+- id: files_001
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - linux-fs
+  - read
+  - page-cache
+  - short-read
+  - eof
+  difficulty: 2
+  title: 普通 buffered read、Page Cache 与短读语义
+  prompt: 关于 Linux 中普通的缓冲读系统调用 `read(fd, buf, n)`（假设请求字节数 `n > 0`），以下说法**正确**的有：
+  options:
+  - key: A
+    text: 调用 `read()` 读取普通文件时，内核会跳过内存缓存直接向块设备下发读盘请求，仅当显式启用 `mmap()` 时才由内核 page cache 提供命中加速
+  - key: B
+    text: 若请求数据已命中内核 page cache，`read()` 通常直接从页缓存拷贝到用户缓冲区而无需读盘；未命中时由内核从存储加载，且可能触发顺序预读（readahead）
+  - key: C
+    text: '`read()` 成功返回时，返回的实际字节数可能小于请求的 `n`（即短读 / short read），调用方应依据返回值循环推进而不能假定一次必定读满'
+  - key: D
+    text: 对普通文件调用 `read(fd, buf, n)`（`n > 0`）返回 `0` 表示磁盘数据尚未就绪、稍后重试即可，并不代表已到达文件末尾（EOF）
+  answer:
+  - B
+  - C
+  explanation: |-
+    理解 buffered I/O 路径及 `read()` 返回值约定：
+
+    - **B 正确**：`read()` 进入内核后先查对应文件的 page cache，命中则直接 `copy_to_user`，不触发物理读盘；未命中时才向块层发起读盘，内核还会对顺序读取模式自动做预读（readahead）以摊薄 I/O 延迟。
+    - **C 正确**：遇到临近 EOF、信号中断或管道/socket 缓冲数据不足时，`read()` 均可能合法返回小于 `n` 的正整数（短读），健壮代码必须按返回值推进缓冲指针与剩余计数。
+    - **A 错误**（混淆 buffered I/O 与直接读盘）：普通 `read()` 默认就会先查内核 page cache，并非只有 `mmap()` 才使用页缓存；命中页缓存时直接从内存拷贝，不触发物理读盘。
+    - **D 错误**（混淆普通文件 EOF 与非阻塞 `EAGAIN`）：当 `n > 0` 时，对普通文件 `read()` 返回 `0` 正是**到达 EOF** 的标准语义；非阻塞 I/O 数据暂未就绪会返回 `-1` 且置 `errno = EAGAIN / EWOULDBLOCK`，而不是返回 `0`。
+- id: files_002
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - glibc-malloc
+  - brk
+  - mmap
+  - malloc-arena-max
+  - cow
+  difficulty: 2
+  title: 用户态分配器（glibc malloc）底层机制与 fork() COW 综合判断
+  prompt: 关于 Linux 下用户态内存分配（glibc `malloc`）与 `fork()` 写时复制（COW）的交互与工程特征，以下说法**正确**的有：
+  options:
+  - key: A
+    text: glibc `malloc` 通常对小块内存从内部 arena（主 arena 经 `brk` 扩张、线程 arena 经 `mmap` 创建堆块）切分复用，而对达到 `M_MMAP_THRESHOLD`
+      的单次大块分配直接走独立 `mmap()`，并在 `free()` 时立刻 `munmap()` 归还操作系统
+  - key: B
+    text: 若主 arena 堆顶附近仍有少量存活小对象未释放，即便下方释放了大量小内存块，堆顶（`brk`）也无法向下收缩归还操作系统，表现为堆碎片化与进程 RSS 居高不下
+  - key: C
+    text: 在多核高并发线程模型下，适当通过环境变量 `MALLOC_ARENA_MAX` 限制 glibc arena 数量（或切换至 jemalloc/tcmalloc），有助于抑制多线程各自维护空闲池带来的虚拟地址与物理内存膨胀
+  - key: D
+    text: 当持有庞大内存状态的父进程执行 `fork()` 后，哪怕某共享物理页里仅有 1 个字节被改写，内核也必须触发 COW 缺页并复制一整页（如 `4 KiB`，若开启 THP 甚至为 `2 MiB`）；在
+      CPython 中，看似只读的对象遍历也会因更新 `ob_refcnt` 引用计数而触发大量 COW 复制
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    本题四个选项分别对应用户态堆分配与 `fork()` COW 的四条核心工程规律，**全部正确**：
+
+    - **正确项（glibc `brk`/arena 复用 vs 大块独立 `mmap`/`munmap`）**：正是这一双轨策略解释了为什么“释放一个 50 MiB 大数组后 RSS 立刻回落，但释放一百万个 50 B 小对象后 RSS 纹丝不动”。
+    - **正确项（堆顶存活对象卡住 `brk` 收缩导致碎片与高 RSS）**：`brk` 只能像栈顶一样整体向上/向下移动，中间释放出的空洞无法单独退回内核（仅在主 arena 顶部连续空闲超过 `M_TRIM_THRESHOLD` 时才会收缩，或需业务侧借助对象池/arena 重构与 `malloc_trim` 改善）。
+    - **正确项（限制 `MALLOC_ARENA_MAX` 或改用 jemalloc/tcmalloc 抑制多线程内存膨胀）**：64 位 glibc 默认最多可开 `8 × CPU 核数` 个 arena，每个 arena 独立缓存空闲块，在 64 核机器上极易造成数倍 RSS 冗余，调小 `MALLOC_ARENA_MAX` 是 Java JNI / C++ / Python 服务的经典线上止血参数。
+    - **正确项（COW 以整页为复制粒度，THP 放大复制代价，CPython `ob_refcnt` 令只读变写）**：硬件页表保护的最小粒度就是页（`4 KiB` / `2 MiB`），1 字节写入也会引发整页拷贝；因此 Python 多进程共享只读大数据应避开普通 Python 对象图，改用 NumPy/Arrow 共享内存缓冲区或 `mmap` 文件。
+- id: files_003
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - linux-fs
+  - ext4
+  - journaling
+  - crash-consistency
+  - durability
+  difficulty: 2
+  title: ext4 三种日志模式（journal / ordered / writeback）权衡
+  prompt: Linux 常用的 **`ext4`** 文件系统支持三种日志（journaling）挂载模式：`data=journal`、`data=ordered`（默认）和 `data=writeback`。关于这三种模式在崩溃一致性与写入性能上的差异，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 默认模式 `data=ordered` 会把每一次写入的文件数据本身和元数据全部先写入日志区、再写回最终磁盘位置，因此它是三种模式中写入吞吐最高的一种
+  - key: B
+    text: 在默认模式 `data=ordered` 下，只有文件系统元数据会写入日志，但内核强制保证新写入的文件数据块必须先落到磁盘最终位置、随后对应的元数据事务才能提交到日志，从而避免崩溃重启后新扩展的文件末尾出现旧磁盘垃圾数据
+  - key: C
+    text: 在 `data=writeback` 模式下，内核在提交元数据事务到日志之前会先将关联的新数据块刷入磁盘最终位置，从而避免断电重启后新扩展文件末尾暴露旧磁盘残留字节
+  - key: D
+    text: '`data=journal` 模式将文件数据与元数据一并记入日志后再落盘到最终位置，虽然崩溃一致性保障最强，但会带来明显的双写开销（更高写放大与更低顺序写吞吐）'
+  answer:
+  - B
+  - D
+  explanation: |-
+    记住 `ext4` 三种日志模式的“日志记什么”与“谁先写盘”两维对照表，永不混淆：
+
+    | 模式 | 日志内容 | 数据与元数据顺序 | 性能与崩溃风险 |
+    | :--- | :--- | :--- | :--- |
+    | `data=journal` | 元数据 + 文件数据 | 均先写日志再写最终块 | 双写放大、吞吐最低；一致性最强 |
+    | `data=ordered`（默认） | 仅元数据 | **强制数据块先于元数据日志提交** | 性能与安全折中最佳；不会露出旧磁盘垃圾数据 |
+    | `data=writeback` | 仅元数据 | **无强制顺序** | 吞吐潜力最高；断电后追加文件可能露出旧盘残留字节 |
+
+    - **正确项（`data=ordered` 仅日志记录元数据，但强制数据先落盘再提交元数据）**：这既避免了双写全部数据的巨大性能损耗，又防止了元数据已更新文件大小而数据块尚未落盘导致的数据泄露/乱码问题，是 `ext4` 默认选择。
+    - **正确项（`data=journal` 数据与元数据双写进日志）**：一致性最高但写放大最严重（所有写入都要先落日志区再写目标块）。
+    - **干扰项（把 `data=ordered` 当成双写且误称其吞吐最高）错误**：双写数据与元数据的是 `data=journal`，且双写只会**降低**而非提高写入吞吐。
+    - **干扰项（把 `data=writeback` 当成强保序模式）错误**：`data=writeback` 正是以**放弃数据先于元数据落盘的顺序约束**来换取极致写入性能，若在元数据落盘后、数据块落盘前断电，重启后文件末尾可能出现原磁盘块残留的旧数据。
+- id: files_004
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - linux-fs
+  - o-direct
+  - sendfile
+  - splice
+  - pipe-buf
+  difficulty: 2
+  title: 高吞吐 Linux I/O 关键原语：O_DIRECT、零拷贝与 PIPE_BUF 边界
+  prompt: 在设计和评审高性能 Linux I/O 数据通路时，关于 `O_DIRECT`、`sendfile()`/`splice()` 零拷贝以及管道 `PIPE_BUF` 的语义边界，下列说法**正确**的有：
+  options:
+  - key: A
+    text: 使用 `O_DIRECT` 打开文件可绕过 OS Page Cache 以避免污染系统缓存或二次缓冲，但必须满足缓冲区地址、偏移与读写长度的扇区/块对齐约束，且不能仅凭 `O_DIRECT` 替代
+      `fsync()`/`O_SYNC` 来保证元数据与盘缓存持久化
+  - key: B
+    text: 对随机小字节（如每次 64 B）的日志写入开启 `O_DIRECT` 后，内核仍会在页缓存层为其执行顺序预读与写合并，因此通常能获得比默认 buffered I/O 更高的写入吞吐
+  - key: C
+    text: '`sendfile()` 与 `splice()` 均在内核态完成数据转发而不把载荷拷贝进用户态缓冲区，其中 `splice()` 要求至少一端文件描述符为管道（pipe），适合构建纯内核态零拷贝数据转发管线'
+  - key: D
+    text: 在 Linux 匿名管道的默认 `64 KiB` 缓冲容量内，多进程无锁并发执行单次不超过 `64 KiB` 的 `write()` 时，内核会按整次调用边界保证各进程写入的字节流互不交错
+  answer:
+  - A
+  - C
+  explanation: |-
+    逐项核验 Linux 高性能 I/O 原语的准确前置条件与边界：
+
+    - **正确项（`O_DIRECT` 绕过 Page Cache、强对齐、不等价于 `fsync`/`O_SYNC`）**：适合自带缓存池的存储引擎（如数据库、大块顺序落盘）；切记三要素对齐要求，以及持久化仍需显式同步语义。
+    - **正确项（`sendfile()` / `splice()` 避免载荷进出用户态，`splice()` 至少一端为 pipe）**：两者都能消除内核↔用户态两次 CPU 数据拷贝与多余上下文切换，`splice()` 借助内核管道缓冲让两个内核对象（如 socket ↔ pipe ↔ file）直接传递页引用。
+    - **干扰项（认为小字节写用 `O_DIRECT` 仍走页缓存预读合并且吞吐更高）错误**：三处全错——① 未按扇区对齐的 `64 B` 写入在 `O_DIRECT` 下会直接报错 `EINVAL`；② `O_DIRECT` 绕过了 Page Cache，也就**绕过了内核 readahead 与脏页写合并**；③ 高频零散小写入没有 Page Cache 合并，直接打到块设备性能反而极差。
+    - **干扰项（混淆 `64 KiB` 管道容量与 `4096 B` 的 `PIPE_BUF`）错误**：POSIX 原子不交错写入上限在 Linux 上是 **`PIPE_BUF = 4096 B`**，而不是 `64 KiB` 的默认管道缓冲总容量；写入超过 `4096 B` 即便小于 `64 KiB` 依然可能被拆分并与并发写端交错。
+- id: files_005
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - linux-fs
+  - inotify
+  - file-watching
+  - event-driven
+  - troubleshooting
+  difficulty: 2
+  title: Linux inotify 文件监控的事件选择、递归限制与队列溢出防护
+  prompt: 某盘中配置与日频 Parquet 因子文件热加载服务使用 Linux **`inotify`** 监听落地目录 `/data/factors/`，期望在新文件完整就绪后立即触发加载，同时不遗漏任何更新。关于
+    `inotify` 在生产环境中的正确用法与边界，以下说法**正确**的有：
+  options:
+  - key: A
+    text: '`inotify` 默认不会自动递归监听子目录；若需要监控整个多层目录树，应用程序必须遍历所有子目录逐一调用 `inotify_add_watch()`，并在收到新子目录创建事件后动态追加监听'
+  - key: B
+    text: 为避免读到只写了一半的残缺文件，监听下游文件就绪应优先关注 `IN_CLOSE_WRITE`（写端关闭）或配合“临时文件写入 + 原子重命名”监听 `IN_MOVED_TO`，而不应一收到 `IN_CREATE`
+      就立即读取
+  - key: C
+    text: 内核为每个 `inotify` 实例维护动态扩容的事件队列，当消费者来不及读取事件时会阻塞触发文件变更的写进程以施加背压，从而在常规场景下免去处理 `IN_Q_OVERFLOW` 或兜底扫描的必要
+  - key: D
+    text: 每个用户可创建的 `inotify` watch 数量受内核参数 `fs.inotify.max_user_watches` 限制（超出时 `inotify_add_watch()` 返回 `ENOSPC`），在大规模目录树监听场景下需合理规划并评估调优
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    `inotify` 虽能替代低效的 `sleep + scandir` 轮询，但生产落地有三大必避暗坑——**不递归、事件过早触发、队列溢出/配额打满**：
+
+    - **正确项（不自动递归监听子目录）**：对父目录加 watch 只能感知该目录直接子项的变更，无法感知孙目录内的文件改动，必须由应用自行遍历注册并在新建子目录时补挂 watch（且需注意新建子目录与挂 watch 之间的短暂竞态，挂完后再扫描一次新目录）。
+    - **正确项（用 `IN_CLOSE_WRITE` 或原子 rename 的 `IN_MOVED_TO` 替代 `IN_CREATE`）**：`IN_CREATE` 在刚创建 0 字节文件那一刻就会触发，此时上游还没开始写数据；配合“先写 `.tmp` 再原子 `rename`”监听 `IN_MOVED_TO`，或等上游写完关闭监听 `IN_CLOSE_WRITE`，才能保证下游读到完整文件。
+    - **正确项（受 `fs.inotify.max_user_watches` 约束，超限报 `ENOSPC`）**：每个 watch 占用不可换出的内核内存，默认上限常为 `8192` 或 `65536`，监控海量目录时极易触发令人困惑的 `ENOSPC`（此时磁盘空间其实很充足，错误源是 watch 配额耗尽！）。
+    - **干扰项（认为内核队列会动态扩容或阻塞写进程施加背压，无需处理 `IN_Q_OVERFLOW`）错误**：内核事件队列受 `fs.inotify.max_queued_events` 固定限制，且不会为了等待慢消费者而反压阻塞业务写进程；若瞬间产生海量事件且消费者来不及 `read()`，内核会丢弃后续事件并塞入一个 **`IN_Q_OVERFLOW`** 事件。健壮的生产监听服务收到 `IN_Q_OVERFLOW` 后必须触发一次全量目录重扫（re-sync）来修复状态。
+- id: files_006
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - strace
+  - perf
+  - ptrace
+  - procfs
+  - profiling
+  - troubleshooting
+  difficulty: 2
+  title: 生产排障工具选型：strace 开销、perf 采样与 /proc/<pid> 观测
+  prompt: 某线上实盘交易服务在交易时段突发间歇性延迟升高，值班工程师需要快速采集进程的系统调用、CPU 热点及句柄状态信息，同时严禁导致实盘服务雪崩。关于 **`strace`**、**`perf`**
+    与 **`/proc/<pid>`** 的工作机理与生产安全性，下列说法**正确**的有：
+  options:
+  - key: A
+    text: 对高频发单的实盘进程直接执行 `strace -f -p <pid>` 仅会引入不到 1% 的性能开销，因为 `strace` 是基于 CPU 硬件性能计数器（PMU）异步采样的
+  - key: B
+    text: '`/proc/<pid>/fd` 目录只列出进程打开的普通本地磁盘文件，不包含 TCP socket、匿名管道（pipe）或 `epoll` 实例，因此无法用来排查网络连接泄漏'
+  - key: C
+    text: '`strace` 基于 `ptrace` 在每次系统调用的进入和退出时两次暂停目标线程并切换至跟踪进程，对 syscall 密集型线上服务会造成数倍乃至数十倍的性能暴跌，盘中严禁轻易挂载；而
+      `perf record` 基于硬件 PMU 或定时器中断做低频采样（如 99 Hz/999 Hz），开销极低，更适合线上 CPU 火焰图分析'
+  - key: D
+    text: 直接读取 `/proc/<pid>/fd`、`/proc/<pid>/limits`、`/proc/<pid>/status` 与 `/proc/<pid>/smaps` 等 procfs 伪文件，可在不暂停目标业务线程的前提下轻量观测打开的各类句柄（含
+      socket/pipe/已删文件）、生效限额与内存细分
+  answer:
+  - C
+  - D
+  explanation: |-
+    “观测工具本身不能把线上服务打挂”是运维与开发工程师的第一条生产红线：
+
+    - **正确项（`strace` 走 `ptrace` 两次拦截停顿开销巨大 vs `perf` 低频采样适合线上）**：`strace` 拦截每一次 syscall 的 entry 和 exit，引发大量额外的进程暂停与上下文切换，在高频网络/I/O 服务上很容易把毫秒级请求拖慢到几十毫秒甚至直接引发超时雪崩（若确需线上追踪 syscall，优先考虑基于内核 eBPF 的 `bpftrace`/`tracepoints` 或极短窗口排查）。相比之下，`perf record -F 99 -g -p <pid>` 每秒仅中断采样 99 次，CPU 开销通常控制在极低水平，是生产环境生成火焰图定位 CPU 热点的首选工具。
+    - **正确项（`/proc/<pid>` 轻量非侵入观测各类句柄、限额与内存）**：Linux 遵循“一切皆文件”，`/proc/<pid>/fd` 里的符号链接会清晰展示普通路径、`socket:[inode]`、`pipe:[inode]`、`anon_inode:[eventpoll]` 以及 `(deleted)` 文件，配合 `/proc/<pid>/limits` 与 `/proc/<pid>/smaps` 几乎不阻塞业务线程（注：读超大映射进程的 `smaps` 仍会有轻微锁页表开销，若只需汇总可用更轻量的 `smaps_rollup`）。
+    - **干扰项（把 `strace` 误说成硬件 PMU 采样且开销 < 1%）错误**：使用 PMU 采样的是 `perf`，`strace` 基于 `ptrace` 同步拦截，开销极大，实盘交易时段盲目 `strace -f` 是典型高危事故源。
+    - **干扰项（认为 `/proc/<pid>/fd` 不含 socket/pipe/epoll）错误**：socket、pipe、eventfd、epoll 都是文件描述符，全部会在 `/proc/<pid>/fd` 中如实列出，统计 `socket:` 链接数量正是定位连接泄漏的常用手段。
+- id: files_007
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - linux-fs
+  - unlink
+  - inode
+  - fd
+  - log-rotation
+  difficulty: 2
+  title: unlink 删除大日志文件后磁盘空间未释放
+  prompt: 某量化交易服务持续向 `/var/log/engine.log` 写入日志导致磁盘告警。值班同学直接执行 `rm /var/log/engine.log` 后，`ls` 已看不到该文件，但 `df
+    -h` 显示磁盘使用率依然居高不下甚至继续上升。最合理的根因解释是：
+  options:
+  - key: A
+    text: '`rm` 在 ext4 日志文件系统下默认将删除操作暂存至延迟回收队列，需待文件系统触发后台垃圾回收或手动清空隐藏临时目录后才会归还空间'
+  - key: B
+    text: '`df -h` 读取的是内核超级块的周期性缓存快照，通常存在数分钟刷新延迟，实际上该文件占用的磁盘数据块在 `unlink()` 返回时即已释放'
+  - key: C
+    text: 日志文件的大量写入仍滞留在内核 Page Cache 脏页中，需先执行 `sync` 将脏页与元数据事务刷盘，文件系统才会把已删除块标记为可复用
+  - key: D
+    text: '`rm` 仅移除目录项并将硬链接计数减 1；由于交易进程仍持有该 inode 的打开文件描述符，其数据块要待所有打开引用关闭后才会回收'
+  answer:
+  - D
+  explanation: |-
+    这是生产运维与日志轮转（logrotate）中最经典的 Linux 文件系统陷阱：
+
+    - **D 正确**：在 Linux 中，一个文件的真正回收需要同时满足两个条件：**① inode 硬链接计数（`i_nlink`）降为 0**，且 **② 内核中打开该 inode 的引用计数降为 0**。`rm` 调用 `unlink()` 只删掉了目录项，若进程没有关闭旧 fd 并 reopen 新日志文件，进程会继续向这个已“匿名”的 inode 写入，空间既不释放还会继续增长（可用 `lsof +L1` 查到 `(deleted)` 状态的打开文件；运维应急常通过截断文件或通知进程 reopen/reload 解决）。
+    - **A 错误**（延迟回收/隐藏目录误区）：Linux `rm` 直接调用 `unlink()` 系统调用，不经过回收站；这里空间未释放并非后台 GC 延迟，而是因为进程尚未关闭已打开的 fd。
+    - **B 错误**（归咎于 `df` 缓存延迟）：`df` 直接通过 `statfs()` 读取文件系统超级块实时统计信息，空间确实仍被那个未关闭的 deleted inode 占用着，并非刷新延迟。
+    - **C 错误**（混淆刷脏页与释放块）：`sync` 只负责将脏页写回存储，不会强行关闭进程持有的 fd，因此无法回收仍被打开的已 unlink 文件空间。
+- id: files_008
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - linux-fs
+  - fd
+  - dup
+  - open
+  - file-offset
+  difficulty: 2
+  title: dup 共享文件偏移与独立 open 的对比
+  prompt: |-
+    假设当前目录存在文本文件 `data.txt`，内容恰好为 16 个字节 `"ABCDEFGHIJKLMNOP"`。某 Linux 进程执行如下 C 代码（假设所有系统调用均成功，且每次 `read` 均无短读地读满 4 字节）：
+
+    ```c
+    int fd1 = open("data.txt", O_RDONLY);
+    int fd2 = dup(fd1);
+    int fd3 = open("data.txt", O_RDONLY);
+
+    char b1[5] = {0}, b2[5] = {0}, b3[5] = {0};
+    read(fd1, b1, 4);
+    read(fd2, b2, 4);
+    read(fd3, b3, 4);
+    ```
+
+    执行结束后，字符串 `b1`、`b2`、`b3` 的内容依次为：
+  options:
+  - key: A
+    text: '`"ABCD"`、`"ABCD"`、`"ABCD"`'
+  - key: B
+    text: '`"ABCD"`、`"EFGH"`、`"ABCD"`'
+  - key: C
+    text: '`"ABCD"`、`"EFGH"`、`"IJKL"`'
+  - key: D
+    text: '`"ABCD"`、`"ABCD"`、`"EFGH"`'
+  answer:
+  - B
+  explanation: |-
+    理解 Linux 的三层文件引用结构：**进程 fd 表项 → 内核打开文件描述（open file description，记录当前偏移量与访问模式）→ inode**。
+
+    1. `fd1 = open(...)` 创建打开文件描述 #1（初始偏移 `0`）。
+    2. `fd2 = dup(fd1)` 复制进程内的 fd 槽位，使 `fd2` 与 `fd1` **指向同一个打开文件描述 #1**，因此共享文件偏移量。
+    3. `fd3 = open(...)` 再次独立打开同一路径，内核会创建一个**全新的打开文件描述 #2**（初始偏移 `0`），虽指向同一 inode，但偏移量与 `fd1/fd2` 相互独立。
+
+    逐步追踪：
+    - `read(fd1, b1, 4)`：从描述 #1 的偏移 `0` 读出 `"ABCD"`，描述 #1 偏移推进至 `4`；
+    - `read(fd2, b2, 4)`：共享描述 #1，从偏移 `4` 读出 `"EFGH"`，描述 #1 偏移推进至 `8`；
+    - `read(fd3, b3, 4)`：使用独立的描述 #2，从偏移 `0` 读出 `"ABCD"`，描述 #2 偏移推进至 `4`。
+
+    - **B 正确**：完全符合共享偏移与独立偏移语义。
+    - **A 错误**：误以为 `dup()` 也拷贝了一份独立偏移量。
+    - **C 错误**：误以为同一文件的所有 `open()` 都共享保存在 inode 里的全局偏移量（偏移量存在 open file description，而非 inode 中）。
+    - **D 错误**：把 `dup()` 和独立 `open()` 的行为正好说反了。
+- id: files_009
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - linux-fs
+  - fsync
+  - rename
+  - durability
+  - atomic-write
+  difficulty: 2
+  title: 写入原子可见性与断电持久化流程
+  prompt: 量化数据管线需要每日更新同目录下的策略参数文件 `weights.parquet`，要求同时满足：① 下游读取进程**绝不会读到只写了一半的文件**；② 若在更新完成后发生机器突然断电，重启后仍能可靠看到最新完整文件。在常见
+    Linux 文件系统（如 ext4 / XFS）上，下列做法最规范的是：
+  options:
+  - key: A
+    text: 以 `O_TRUNC` 截断模式打开 `weights.parquet` 覆盖写入，结束后调用 C 标准库 `fflush()` 将缓冲区推入内核，以同时达成原子替换与断电持久
+  - key: B
+    text: 直接打开 `weights.parquet` 覆盖写入并检查 `write()` 返回值；当返回值等于请求写入字节数且未报错时，说明新文件内容已完成持久落盘
+  - key: C
+    text: 在同一文件系统内写入临时文件并 `fsync()` 该临时文件，随后 `rename()` 原子替换 `weights.parquet`，最后对父目录执行 `fsync()`
+  - key: D
+    text: 将临时文件写到 `/tmp`（tmpfs 内存盘）并 `fsync()`，再直接 `rename()` 覆盖到数据盘 `/data/weights.parquet`
+  answer:
+  - C
+  explanation: |-
+    区分三个层次：**用户态缓冲 → 内核 Page Cache（脏页）→ 持久存储介质**，以及**原子可见性 ≠ 断电持久性**。
+
+    - **C 正确**：
+      1. 写同文件系统临时文件并校验完整后 `fsync(tmp_fd)`，确保新文件内容与元数据落盘；
+      2. 同文件系统内 `rename(tmp, target)` 是原子的，读者要么看到旧文件，要么看到完整新文件，杜绝半成品；
+      3. `rename()` 修改的是父目录中的目录项（dentry），必须再 `fsync(parent_dir_fd)` 才能确保目录项变更在掉电恢复后仍然生效。
+    - **A 错误**（原地写 + 误信 `fflush`）：截断原地覆盖会让并发读者读到空文件或半成品；且 `fflush()` 仅将用户态 stdio 缓冲区推给内核 page cache，**不保证数据落盘**。
+    - **B 错误**（误把 `write()` 成功当作落盘）：普通 buffered `write()` 返回成功通常只是拷贝进了内核 page cache 形成脏页，断电仍会丢失，且直接覆盖同样无原子可见性。
+    - **D 错误**（跨文件系统 `rename()` 无效）：`rename()` 无法跨挂载点/文件系统执行，会返回 `EXDEV` 错误；且 `tmpfs` 本身是内存文件系统，不具备断电持久性。
+- id: files_010
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - hugepages
+  - tlb
+  - virtual-memory
+  - performance
+  difficulty: 2
+  title: HugePages（2 MiB）对 TLB 覆盖范围（TLB Reach）的量化提升
+  prompt: 某量化因子缓存进程对一块 `100 MiB` 的热点哈希表执行高强度随机查找。假设某处理器核心的数据 TLB 对 `4 KiB` 普通页和 `2 MiB` 大页（HugePage）分别各有 `64`
+    个有效表项。对比两种页大小下的 **TLB 覆盖范围（TLB Reach）** 与性能影响，下列计算与判断**正确**的是：
+  options:
+  - key: A
+    text: '`4 KiB` 页下 64 个 TLB 表项可覆盖 `256 MiB`，已容纳 `100 MiB` 热点哈希表，启用 `2 MiB` HugePages 不会减少 TLB miss'
+  - key: B
+    text: '`4 KiB` 页下 64 项 TLB 仅覆盖 `256 KiB`，随机访存易高频 TLB miss；改用 `2 MiB` 大页后可覆盖 `128 MiB`（扩大 512 倍），显著降低页表遍历开销'
+  - key: C
+    text: '`2 MiB` 页下 64 项 TLB 可覆盖 `128 MiB`，其加速本质是将 CPU L1 数据缓存的有效物理容量扩大 512 倍，从而降低缓存行未命中率'
+  - key: D
+    text: 启用 `2 MiB` 大页虽可将 TLB 覆盖扩大至 `128 MiB`，但会使 `100 MiB` 内存对应的叶子页表项增加 512 倍，反而显著推高页表内存与遍历开销
+  answer:
+  - B
+  explanation: |-
+    **TLB Reach（TLB 覆盖范围） = TLB 表项数 × 单页大小**，这是理解大页（HugePages）性能红利的核心公式：
+
+    - 使用 `4 KiB` 普通页时：$64 \times 4\text{ KiB} = 256\text{ KiB}$，远小于 `100 MiB` 随机访问工作集，几乎每次随机访存都会遭遇 TLB miss 并触发 4 级页表遍历（page table walk）；
+    - 使用 `2 MiB` 大页时：$64 \times 2\text{ MiB} = 128\text{ MiB} > 100\text{ MiB}$，覆盖范围整整扩大 $2\text{ MiB} / 4\text{ KiB} = 512$ 倍，热点哈希表的地址转换几乎可以全部留在 TLB 中！同时 2 MiB 大页在 x86-64 上直接终结于页目录（PD）层，省去了最后一级页表（PT），页表遍历层数减少且页表内存占用大幅缩小。
+
+    - **正确说法（`256 KiB` vs `128 MiB`，扩大 512 倍，降低 TLB miss 与页表遍历开销）**：数值与机制均完全准确。
+    - **错误说法（误把 `256 KiB` 算成 `256 MiB`）**：$64 \times 4\text{ KiB} = 256\text{ KiB} = 0.25\text{ MiB}$，整整差了 1024 倍。
+    - **错误说法（混淆 TLB 与 L1 Data Cache 容量）**：HugePages 扩大的是**地址转换缓存（TLB）**能映射的内存范围，并不会凭空增加 CPU L1/L2/L3 数据缓存的物理字节容量。
+    - **错误说法（把页表项数量变化说反）**：单页变大 512 倍，映射相同内存所需的叶子页表项数量是**减少为原来的 $1/512$**，而不是增加 512 倍。
+- id: files_011
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - glibc-malloc
+  - brk
+  - mmap
+  - fragmentation
+  - malloc-arena-max
+  difficulty: 3
+  title: glibc malloc 中 brk vs mmap、堆碎片与 MALLOC_ARENA_MAX
+  prompt: 某部署在 64 核 Linux 服务器上的多线程 C++ 行情聚合服务（约 120 个工作线程）在早盘峰值期间频繁申请并释放大量 `2 KiB ~ 16 KiB` 的小对象。午盘休市、业务对象几乎全部
+    `delete`/`free()` 之后，监控却发现进程 `VSZ` 高达数十 GiB 且 `RSS` 迟迟不回落。关于 glibc `malloc`（ptmalloc2）的底层分配机制与治理手段，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 当业务代码对已分配小对象完成 `free()` 后，glibc 分配器会立即通过 `munmap()` 或收缩 `brk` 将释放块归还内核，因此休市后 `RSS` 仍未回落说明存在未释放的内存泄漏
+  - key: B
+    text: glibc `ptmalloc2` 将所有尺寸的动态申请均统一映射到主线程维护的全局 `brk` 线性堆上，释放产生的中间空洞只能等整个进程退出时回收，多线程高并发由此放大了堆顶滞留
+  - key: C
+    text: glibc 在多核下为降低锁竞争会创建多个线程 arena，小块 `free()` 后常滞留在空闲链表或被高地址存活块挡住难以及时归还 OS；限制 `MALLOC_ARENA_MAX` 或改用
+      jemalloc/tcmalloc 可缓解膨胀
+  - key: D
+    text: 将环境变量 `MALLOC_ARENA_MAX` 调大到 `1024` 可使各工作线程把离散小块归并至同一连续 `brk` 堆段管理，并降低非主 arena 占用的虚拟地址空间与物理页碎片
+  answer:
+  - C
+  explanation: |-
+    排查线上 C++/Python（C 扩展）服务“`free()` 后 RSS 不降、VSZ 暴涨”时，必须理解 glibc `ptmalloc2` 的双路径与多 Arena 设计：
+
+    - **正确说法（小块多 arena 留存/碎片 vs 大块 `mmap`/`munmap`，`MALLOC_ARENA_MAX` 控膨胀）**：
+      1. **大块分配**（$\ge$ `M_MMAP_THRESHOLD`，初始 128 KiB，64 位可动态上调至 32 MiB）通过匿名 `mmap()` 单独向内核申请，`free()` 时直接 `munmap()` 归还操作系统；
+      2. **小块分配**进入主 arena（`brk` 扩张）或各非主线程 arena（64 位下每个 arena 预留大块虚拟地址 heap，默认最多 `8 × CPU 核数` 个 arena）。释放后内存往往留在 `tcache`/fastbin/unsorted bin 供复用，或者被堆顶少量未释放对象挡住无法收缩，导致 `VSZ` 与 `RSS` 长期偏高。
+      3. 工程上常通过调小 `MALLOC_ARENA_MAX`（如 `2` 或 `4`）、调用 `malloc_trim(0)` 或改用 jemalloc/tcmalloc 来控制多线程碎片与 RSS 膨胀。
+    - **错误说法（认为 `free()` 会立即归还 OS、RSS 不降即代表代码泄漏）**：这是线上误判内存泄漏的头号原因——分配器空闲链表缓存与堆碎片完全可能导致无泄漏进程在峰值后长期维持高 RSS。
+    - **错误说法（认为 glibc 所有分配都走单一全局 `brk` 堆）**：glibc 不仅对大块分配走独立 `mmap()`/`munmap()`，非主线程 arena 的底层内存块同样由 `mmap()` 申请，并非全部挂在单一 `brk` 堆上。
+    - **错误说法（把 `MALLOC_ARENA_MAX` 调节方向说反）**：调大 `MALLOC_ARENA_MAX` 只会允许创建**更多**独立 arena，加剧虚拟地址与碎片分散；要收敛内存占用应**调小** `MALLOC_ARENA_MAX`。
+- id: files_012
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - linux-fs
+  - inode
+  - df
+  - enospc
+  - ext4
+  difficulty: 1
+  title: 磁盘容量仅用 40% 却报 No space left on device（inode 耗尽）
+  prompt: '某量化因子计算节点上的任务突然全部报错 `OSError: [Errno 28] No space left on device`。运维人员登录机器执行 `df -h`，发现数据盘 `/data`（`ext4`
+    文件系统）仅使用了 `40%`，尚有 `600 GiB` 可用空间。接下来最应该立即执行的排查命令与最可能的根因是：'
+  options:
+  - key: A
+    text: 执行 `df -i` 检查 inode 使用率：ext4 格式化时已固定 inode 总数，海量小临时文件耗尽全部 inode 后，即使数据块仅用 40% 也无法新建文件
+  - key: B
+    text: 执行 `free -h` 检查可用内存：当系统空闲物理内存低于内核低水位阈值时，VFS 无法为新文件分配 dentry 与页缓存对象，从而向应用返回 `ENOSPC`
+  - key: C
+    text: 执行 `lsof +L1` 排查已删除句柄：某些大日志文件被 `rm` 后仍被进程打开占用着剩余 60% 数据块，但 `df -h` 仅统计有效目录项而漏计了这部分空间
+  - key: D
+    text: 执行 `ulimit -n` 核对文件描述符上限：当因子计算进程打开的文件句柄数触及 `RLIMIT_NOFILE` 软限制时，内核创建新文件会直接返回 `ENOSPC`
+  answer:
+  - A
+  explanation: |-
+    磁盘空间与 inode 是文件系统中的两类独立配额，**缺一不可**：
+
+    - **正确说法（`df -i` 排查 inode 耗尽）**：在 `ext4` 上创建一个新文件必须分配一个空闲 **inode**（存放文件元数据）。`ext4` 在 `mkfs.ext4` 时已按比例固定好了 inode 总数；若脚本在某目录下泄漏了数百万个几字节甚至 0 字节的小文件，`df -h` 显示数据块占用很低（40%），但 `df -i` 显示 `IUse% = 100%`，此后任何新建文件/目录操作都会报 `ENOSPC (No space left on device)`！（排查大目录可用统计各子目录文件数的方法定位后批量清理，并改为打包存储如 Parquet/RocksDB/tar。）
+    - **错误说法（混淆内存不足与磁盘 `ENOSPC`）**：系统空闲内存偏低多为 Page Cache 占用常态，且即便真正触发内核内存分配失败，错误码也是 `ENOMEM` 而非 `ENOSPC`。
+    - **错误说法（误以为 `df -h` 漏统计已删除未关闭的大文件）**：恰恰相反，**`df -h` 会把已 unlink 但仍被打开的大文件计入已用空间**（之前 `du` 小而 `df` 大才是 deleted open file 的症状）；这里 `df -h` 本身就只用了 40%，显然不是大文件未释放。
+    - **错误说法（混淆 `EMFILE` 与 `ENOSPC`）**：超过进程 `ulimit -n` 上限返回的错误码是 **`EMFILE`（Too many open files）**，而不是 `ENOSPC`。
+- id: files_013
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - linux-fs
+  - o-append
+  - lseek
+  - race-condition
+  - atomic
+  difficulty: 2
+  title: O_APPEND 原子追加 vs 非原子 lseek + write 的竞态覆盖
+  prompt: |-
+    两个独立的行情采集进程 A 和 B 各自调用 `open("audit.log", O_WRONLY)` 打开同一个位于本地 `ext4` 的日志文件（未传 `O_APPEND`），每次写日志前都执行如下两步代码：
+
+    ```c
+    lseek(fd, 0, SEEK_END);
+    write(fd, line, len);
+    ```
+
+    高并发运行后发现 `audit.log` 中出现大量日志行被莫名覆盖丢失。关于该现象的根因及正确改法，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 本地 `ext4` 对普通文件的并发写入默认要求写端互斥打开；进程 A 与 B 未使用 `flock()` 协商排他锁即并行写入，导致内核在脏页回写阶段丢弃了部分日志块
+  - key: B
+    text: 裸 `write()` 系统调用缺少用户态缓冲与同步协调；将写入改为 C 标准库 `fprintf()`（保持不传 `O_APPEND`），可依托 `FILE*` 内置锁跨进程串行化追加写入
+  - key: C
+    text: '`lseek()` 与 `write()` 分属两次系统调用，两进程可能定位到同一旧 EOF 导致后写覆盖先写；改用 `O_APPEND` 打开后，内核会在单次 `write()` 内原子定位至最新
+      EOF 并写入'
+  - key: D
+    text: 两进程因打开同一路径而共享了内核打开文件描述中的当前偏移，导致 `lseek()` 互相干扰；改用 `pwrite()` 传入进程各自维护的本地偏移可避免覆盖
+  answer:
+  - C
+  explanation: |-
+    这是经典的 **TOCTOU（Time-of-Check to Time-of-Use）系统调用竞态**：
+
+    - **正确说法（`lseek + write` 非原子竞态，改用 `O_APPEND` 原子追加）**：进程 A 和 B 各自独立 `open()`，各自拥有一份独立的打开文件描述。如果两者在文件长度为 `1000` 时相继执行 `lseek(fd, 0, SEEK_END)`，两者的偏移量都变成 `1000`；接着 A 写入 `[1000, 1080)`，随后 B 仍在自己记录的偏移 `1000` 处写入 `[1000, 1060)`，直接覆盖了 A 的前 60 字节！当使用 **`O_APPEND`** 打开文件时，POSIX 保证内核在每次 `write()` 系统调用内部（持有 inode 锁）**原子地把写入位置更新为当前文件末尾并写入数据**，彻底杜绝此类相互覆盖。
+    - **错误说法（归咎于 `ext4` 要求写端互斥打开或脏页回写丢块）**：Linux/POSIX 允许任意多进程同时以写模式打开同一普通文件，日志被覆盖并非脏页回写丢块，而是非原子的 `lseek + write` 写到了相同的旧 EOF 偏移。
+    - **错误说法（认为 `fprintf()` 的 `FILE*` 内置锁能跨进程串行化）**：C 标准库 `FILE*` 的锁仅限于**同一进程内多线程**安全，无法跨进程协调文件末尾偏移（除非以 `"a"` 模式打开，底层正是传入了 `O_APPEND`）。
+    - **错误说法（认为两进程共享了打开文件描述且可用本地偏移 `pwrite` 解决）**：独立 `open()` 产生的是各自独立的打开文件描述；并且两个独立进程各自维护的本地偏移无法感知对方的追加长度，传入 `pwrite()` 仍会互相覆盖。
+- id: files_014
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - linux-fs
+  - pipe
+  - pipe-buf
+  - ipc
+  - atomic
+  difficulty: 2
+  title: Linux 管道写原子边界 PIPE_BUF（4096 B）与管道缓冲区容量
+  prompt: 某本地多进程指标采集系统让 4 个工作进程在**不加外部锁**的情况下，并发向同一个 Linux 命名管道（FIFO）写入定长 JSON 事件记录，由单个聚合进程从读端消费。测试发现：当单条记录为
+    `1024 B` 时从未出现数据错乱；当单条记录增大到 `8192 B` 时，读端偶尔收到两条不同进程消息互相穿插交错（interleaved）的损坏数据。最准确的根因解释是：
+  options:
+  - key: A
+    text: Linux 命名管道的内核总缓冲区容量上限为 `4096 B`，当单次写入 `8192 B` 超出容量时，内核会截断尾部数据并丢弃剩余字节，导致读端拼出损坏 JSON
+  - key: B
+    text: POSIX 仅对单次不超过 `PIPE_BUF`（Linux 上为 `4096 B`）的管道写入保证原子不交错；超过该阈值的 `8192 B` 写入可能被内核拆段并与其他写端交错
+  - key: C
+    text: Linux 管道默认缓冲区容量为 `64 KiB`，大于 `8192 B` 的单条记录仍受内核整次写入保护不会发生字节穿插，故障更可能来自读端未按定长循环处理短读
+  - key: D
+    text: Linux 命名管道作为无边界字节流不提供任何尺寸的原子写入保证，即便 `1024 B` 同样存在按字节交错风险，前期未复现仅因写入耗时较短、竞态窗口较小
+  answer:
+  - B
+  explanation: |-
+    务必把管道的两个不同常量彻底分开：**原子写入阈值 `PIPE_BUF`** vs **管道缓冲区总容量**：
+
+    - **正确说法（`<= PIPE_BUF` 即 `4096 B` 保证原子不交错，`8192 B` 超过阈值可能交错）**：POSIX 标准明确规定：对 pipe/FIFO 单次 `write()` 字节数 **$\le \text{PIPE\_BUF}$** 时，内核保证该次写入的数据作为一个连续整体进入管道，不会与其他并发写进程的数据交错（Linux 中 `PIPE_BUF = 4096 B`，POSIX 规定下限至少为 `512 B`）。当写入 `8192 B > 4096 B` 时，内核可能先写入一部分、因调度或缓冲空间切换给另一个写进程写入，再续写剩余部分，从而造成读端收到交错损坏的消息。工程解法：要么把单条协议帧控制在 `<= 4096 B`，要么加写端同步/改用带消息边界的 `SOCK_SEQPACKET`/Unix Domain `SOCK_DGRAM` 或独立通道。
+    - **错误说法（把 `PIPE_BUF` 当成管道总容量并认为超长会截断）**：现代 Linux 管道默认总缓冲区容量为 `64 KiB`（16 个 4 KiB 页，还可通过 `fcntl(F_SETPIPE_SZ)` 调大），写 `8192 B` 不会直接截断，而是可能阻塞或拆段交错。
+    - **错误说法（误以为小于 `64 KiB` 缓冲容量就受原子写保护、归咎于读端短读）**：混淆了管道总容量（`64 KiB`）与原子写保证边界（`PIPE_BUF = 4096 B`）；即便读端正确循环处理短读，超过 `PIPE_BUF` 的多写端字节流在写入管道时就已经交错损坏。
+    - **错误说法（否认 `PIPE_BUF` 原子写保证）**：小于等于 `PIPE_BUF` 的单次 `write()` 正是有 POSIX 原子非交错保障的（这正是多进程日志管道、事件唤醒管道常用的可靠特性）。
+- id: files_015
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - linux-fs
+  - sendfile
+  - splice
+  - zero-copy
+  - dma
+  difficulty: 2
+  title: sendfile 与 splice 零拷贝减少的数据拷贝与上下文切换
+  prompt: 某历史行情分发服务需要将磁盘上数百 GiB 的静态数据文件原样通过 TCP socket 发送给下游研究集群，无需在用户态修改文件内容。相比传统的循环 `read(file_fd, buf, N)`
+    + `write(sock_fd, buf, N)` 方案，采用 Linux **`sendfile()`**（配合支持 Scatter-Gather DMA 的网卡）带来核心性能收益的准确机理是：
+  options:
+  - key: A
+    text: '`sendfile()` 在内核态将 Page Cache 直接衔接至 socket 发送路径，省去内核与用户态间两次 CPU 拷贝并减少系统调用切换；配合网卡 SG-DMA 可实现零 CPU
+      数据拷贝'
+  - key: B
+    text: '`sendfile()` 会绕过内核 Page Cache 与网卡 DMA 控制器，改由专用内核线程直接从块设备扇区拷贝数据到网卡发包环，从而避免占用系统页缓存'
+  - key: C
+    text: '`sendfile()` 将文件页映射进用户进程地址空间并保留只读回调钩子，既省去了内核态到用户态的拷贝，也便于应用层在发送前对每条行情记录做字段改写'
+  - key: D
+    text: 传统 `read() + write()` 路径共发生 2 次模式切换与 2 次数据搬运，`sendfile()` 的主要收益是把两次调用合并为一次，而 CPU 侧数据拷贝次数保持不变
+  answer:
+  - A
+  explanation: |-
+    对比经典文件→网络传输的数据通路，即可一眼看穿**零拷贝（Zero-Copy）**省下的真实开销：
+    - **传统 `read() + write()`**：每轮循环 `2` 次 syscall（`4` 次用户态/内核态切换）+ **`4` 次数据搬运**（磁盘→Page Cache 的 DMA、Page Cache→用户态 `buf` 的 CPU 拷贝、用户态 `buf`→Socket 缓冲的 CPU 拷贝、Socket 缓冲→网卡的 DMA）。
+    - **`sendfile()` + 网卡 SG-DMA**：单次 syscall（`2` 次模式切换）+ 仅 **`2` 次 DMA 搬运**（磁盘→Page Cache，内核仅向 Socket 缓冲追加页描述符与偏移/长度元信息，网卡通过 Scatter-Gather DMA 直接从 Page Cache 读取数据发包），**CPU 数据拷贝次数降为 0**（且不污染 CPU Cache）。类似地，`splice()` 通过内核管道缓冲在任意两个 fd 之间完成内核态零拷贝转发。
+
+    - **正确说法（消除内核↔用户态两次 CPU 拷贝、减少 syscall 切换，配合 SG-DMA 实现零 CPU 拷贝）**：准确点出“零拷贝”指的是**零 CPU 拷贝（或无用户空间往返拷贝）**，而非不需要硬件 DMA。
+    - **错误说法（认为 `sendfile()` 绕过 Page Cache 与网卡 DMA）**：磁盘读入 Page Cache 与网卡 SG-DMA 发包仍需页缓存和硬件 DMA 完成，所谓“零拷贝”并非绕过页缓存或硬件 DMA。
+    - **错误说法（认为 `sendfile()` 映射到用户空间且支持发送前字段改写）**：正因为数据全程停留在内核态不经过用户空间，`sendfile()` **不适合**需要在用户态解析、改写或应用层软件加密数据的场景（静态文件原样分发才是最佳场景，如 Kafka、Nginx）。
+    - **错误说法（低估传统 `read + write` 的切换与搬运次数且误称 CPU 拷贝未减少）**：传统路径每轮循环是 4 次模式切换与 4 次数据搬运（其中 2 次占用 CPU 与内存带宽），`sendfile()` 直接消除了内核↔用户态两次 CPU 数据拷贝。
+- id: files_016
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - linux-fs
+  - procfs
+  - ulimit
+  - emfile
+  - enfile
+  - fd
+  difficulty: 2
+  title: EMFILE 与 ENFILE 辨析及 /proc/<pid> 实时排查 fd 上限
+  prompt: '某常驻行情网关进程（PID 为 `4321`）在线上突然报 `accept() failed: Too many open files (errno=EMFILE)`，但此时同一台宿主机上其他服务仍能正常打开新文件和新建网络连接。运维人员新开了一个
+    SSH 终端，敲下 `ulimit -n` 看到显示 `65535`，随即断言“fd 上限足够大，不可能超限”。下列分析与排查做法**正确**的是：'
+  options:
+  - key: A
+    text: 新开 SSH 终端执行 `ulimit -n` 反映的是当前用户的全局生效限额，说明 `PID 4321` 的软限制同样为 `65535`，应重点排查 TCP 临时端口耗尽而非 fd 限制
+  - key: B
+    text: '`EMFILE` 表示内核全局打开文件表已触及 `fs.file-max` 上限，通过 `sysctl -w fs.file-max` 调大系统级配额能直接恢复 `accept()` 分配，与单进程
+      `RLIMIT_NOFILE` 无关'
+  - key: C
+    text: 在当前 SSH 终端中以 root 身份执行 `ulimit -n 100000` 并重载 `/etc/security/limits.conf`，内核会动态提升已运行网关进程 `PID 4321`
+      的句柄软限制
+  - key: D
+    text: '`EMFILE` 表示单进程触及自身 `RLIMIT_NOFILE` 软限制（全局耗尽为 `ENFILE`）；应核查 `/proc/4321/limits` 与 `/proc/4321/fd`，并通过
+      `prlimit` 或调整 systemd `LimitNOFILE` 后重启解决'
+  answer:
+  - D
+  explanation: |-
+    线上排障 `Too many open files` 最常见的两个坑：**混淆交互终端的 `ulimit` 与守护进程的真实限额**，以及 **混淆 `EMFILE` 与 `ENFILE`**：
+
+    - **正确说法（`EMFILE` 属单进程上限、查 `/proc/4321/limits` 与 `/proc/4321/fd`，调老进程用 `prlimit` 或改配置重启）**：
+      - **`EMFILE`**：当前进程打开的 fd 数量触及自身 `Max open files`（`RLIMIT_NOFILE`）软上限，不影响同机其他进程；
+      - **`ENFILE`**：整个内核系统级打开文件描述总数达到 `fs.file-max` 上限，波及全机进程。
+      - 由 `systemd` 或旧会话拉起的常驻进程，其 `RLIMIT_NOFILE` 往往与你新开 SSH 终端的 `ulimit -n` 完全不同（例如 systemd 默认只有 `1024` 或 `4096`），**唯一权威的现网真相在 `/proc/<pid>/limits`**，同时可通过 `/proc/<pid>/fd` 快速查看打开了哪些 socket/文件/管道以区分“上限过小”还是“fd 泄漏”。
+    - **错误说法（拿新 SSH 终端的 `ulimit -n` 推断既有守护进程上限）**：`ulimit` 是 Shell 内建命令，只反映当前 Shell 及其未来子进程的限额，不代表早已由 systemd 启动的 `PID 4321`；且 `EMFILE` 明确指向 fd 上限而非临时端口耗尽。
+    - **错误说法（把 `EMFILE` 误判为全局 `fs.file-max` 耗尽）**：全系统耗尽返回的是 `ENFILE`（File table overflow），且会波及同机其他进程；题干明确说明其他服务仍能正常打开文件。
+    - **错误说法（以为在 SSH 里执行 `ulimit -n` 或重载 `limits.conf` 会动态修改已运行进程）**：`ulimit` 仅对当前 Shell 进程和之后由它派生的子进程生效，`/etc/security/limits.conf` 也只影响新的 PAM 登录会话，对已运行的 `PID 4321` 毫无影响（动态改已运行进程需用 `prlimit`）。
+- id: files_017
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - atime
+  - mtime
+  - ctime
+  - relatime
+  - noatime
+  difficulty: 2
+  title: 文件三时间戳（atime / mtime / ctime）辨析与 relatime / noatime 性能优化
+  prompt: 在排查高并发只读回测集群的 SSD 写入放大与元数据 IOPS 偏高问题时，运维关注到了文件 inode 的三个经典时间戳 **`atime`**、**`mtime`**、**`ctime`**
+    以及文件系统挂载选项 **`relatime`** / **`noatime`**。下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`ctime` 表示文件在磁盘上最初被创建的永久时间戳（Creation Time），一旦生成后终生不可改变；运维执行 `chmod` 修改权限或 `chown` 修改属主时只会更新文件的 `mtime`'
+  - key: B
+    text: '`atime`/`mtime`/`ctime` 分别记访问、内容修改与 inode 元数据变更时间；Linux 默认 `relatime` 折中降频更新 `atime`，高吞吐只读盘常挂载 `noatime`
+      消除读触发的元数据写放大'
+  - key: C
+    text: 挂载选项 `noatime` 为了追求极限存储性能，会一并禁止文件系统更新 `mtime` 与 `ctime`，因此会导致 `make`、`rsync` 和基于修改时间的增量备份工具全部失效
+  - key: D
+    text: 当热文件的全部数据块都已常驻内核 Page Cache 时，即使文件系统显式挂载了 `strictatime`，命中页缓存的纯内存读路径也不会将 inode 标脏或触发时间戳写盘
+  answer:
+  - B
+  explanation: |-
+    关于 Unix/Linux 文件时间戳有两个极高频考点——**`ctime` 不是 Creation Time**，以及 **`atime` 带来的读转写性能惩罚**：
+
+    - **B 正确**：
+      - **`atime`（Access Time）**：读取文件数据块时的时间戳；
+      - **`mtime`（Modification Time）**：文件**内容字节**发生变更（`write`/`truncate`）时的时间戳；
+      - **`ctime`（Change Time / Status Change Time）**：文件 **inode 元数据**发生任何变更（`chmod`/`chown`/`link`/`rename`/内容写）都会更新 **`ctime`**！（真正的创建时间叫 Birth Time `btime`/`crtime`，需通过较新的 `statx(2)` 系统调用获取，且并非所有文件系统支持。）
+      - **性能影响**：早年严格 `strictatime` 意味着哪怕纯只读遍历百万个因子小文件，也会触发百万次脏 inode 写盘，既拖慢吞吐又磨损 SSD！现代 Linux 默认挂载 **`relatime`**（折中策略：仅当原 `atime <= mtime/ctime` 或距上次更新超 24 小时才更新）；对于量化历史行情盘、数据库数据盘，使用 **`noatime`** 直接免去所有读路径元数据写，完全不影响 `mtime`/`ctime`！
+    - **A 错误**：经典误区——`ctime` 是 **Change Time**（元数据变更时间），不是 Creation Time；`chmod`/`chown` 更新 `ctime` 而**不更新 `mtime`**。
+    - **C 错误**：`noatime` 仅关闭 `atime` 更新，**完全不影响 `mtime` 与 `ctime`**，对 `make`/`rsync`/增量备份毫无负面影响。
+    - **D 错误**：开启 `strictatime` 时，即使读命中了 Page Cache，内核依然会标脏对应 inode 并周期性回写更新磁盘上的 `atime`。
+- id: files_018
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - o-cloexec
+  - fd-cloexec
+  - exec
+  - fd-leak
+  - race-condition
+  difficulty: 2
+  title: O_CLOEXEC / FD_CLOEXEC 防止跨 exec() 句柄泄漏与多线程竞态窗口
+  prompt: 某监听 TCP `9000` 端口的交易网关进程在运行中途通过 `fork() + exec()` 拉起了一个独立的长期后台辅助工具进程。随后运维尝试重启交易网关时，发现旧网关已完全退出，但新网关调用
+    `bind(:9000)` 却持续报错 `EADDRINUSE`！排查 `ss -ltnp` 竟发现是那个完全不涉及网络的辅助工具进程持有 `9000` 端口的监听 socket！导致这一线上事故的根因与现代
+    Linux 规范防法是：
+  options:
+  - key: A
+    text: POSIX 标准规定已打开的文件描述符在子进程调用 `exec*()` 替换映像时默认自动关闭，因此 `9000` 端口持续被占用说明该辅助工具进程主动重新 `bind()` 了同一地址
+  - key: B
+    text: 在每次 `socket()` 或 `open()` 返回后紧接着调用 `fcntl(fd, F_SETFD, FD_CLOEXEC)`，内核会将两条操作合入同一 fd 表锁区间执行，从而在多线程并发
+      `fork()+exec()` 下避免句柄泄漏竞态
+  - key: C
+    text: 给文件描述符原子设置 `O_CLOEXEC` / `FD_CLOEXEC` 标志后，该 fd 会在父进程调用 `fork()` 返回子进程那一瞬间立刻被内核关闭，导致子进程甚至在调用 `exec()`
+      之前也无法访问它
+  - key: D
+    text: fd 默认跨 `fork()+exec()` 继承打开，导致子进程无意霸占 `9000` 监听 socket；应在创建时原子传入 `O_CLOEXEC`/`SOCK_CLOEXEC`（如 `accept4`/`pipe2`），消除多线程下与
+      `fcntl` 间的泄漏竞态
+  answer:
+  - D
+  explanation: |-
+    **句柄跨 `exec` 泄漏导致端口/文件锁死占不放** 是生产服务端极隐蔽也极经典的事故（常见于主服务拉起监控脚本/告警插件后自己重启失败）：
+
+    - **D 正确**：
+      1. **默认继承行为**：除非设置了 **`FD_CLOEXEC`**（Close-on-Exec）标志，否则父进程打开的所有文件描述符（含监听 socket、已连接客户端 socket、数据库句柄、`flock` 锁文件）在 `fork()` 后进入子进程，并在子进程 `execve()` 替换成全新可执行程序后**继续保持打开**——新程序完全不知道自己继承了 `fd 7`，因此永远不会 `close(7)`，直到该子进程死亡为止端口或文件锁都被死死霸占！
+      2. **为什么强调原子 `O_CLOEXEC` / `SOCK_CLOEXEC`**：在多线程服务中，如果先 `fd = open(...)` 再紧接着 `fcntl(fd, F_SETFD, FD_CLOEXEC)`，这两次系统调用之间存在短暂时间窗：若另一线程恰好在这瞬间调用 `fork() + exec()`，尚未打上 `FD_CLOEXEC` 的 `fd` 依然会漏进子进程！现代 Linux 专门提供了 `O_CLOEXEC`、`SOCK_CLOEXEC`、`accept4()`、`pipe2()`、`dup3()` 实现**原子创建即带 CLOEXEC**！
+    - **A 错误**：POSIX 默认所有 fd 跨 `exec` **保持打开**（不自动关闭）。
+    - **B 错误**：两步式 `open()` + `fcntl()` 在多线程并发 `fork+exec` 下存在经典竞态窗口。
+    - **C 错误**：`CLOEXEC` 字面含义就是 **Close-on-Exec**——它在 **`exec*()` 成功时**关闭，在 `fork()` 时子进程依然继承（否则子进程 `fork` 后想先 `dup2` 重定向再 `exec` 就没法干活了！）。
+- id: files_019
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - ftruncate
+  - sparse-file
+  - fallocate
+  - st-blocks
+  - linux-fs
+  difficulty: 2
+  title: ftruncate()、稀疏文件空洞（Sparse File）与 fallocate() 预分配对比
+  prompt: 某程序在 `ext4` 分区上新建空文件 `ring.dat` 后执行 `ftruncate(fd, 10ULL << 30)`（直接扩展至 `10 GiB`），接着仅在文件末尾写 1 字节并关闭。随后用
+    `ls -lh ring.dat` 看到大小为 `10G`，但用 `du -h ring.dat` 查看却仅占 `4.0K`！关于这一稀疏文件（Sparse File）机制与 `fallocate()` 的工程差异，下列判断**正确**的是：
+  options:
+  - key: A
+    text: '`du -h` 显示仅占 `4.0K` 是大文件字节数超出 32 位整数范围导致的统计工具显示溢出；实际上 `ftruncate()` 扩到 `10 GiB` 时内核已经同步把 `10 GiB`
+      零字节实打实写满了物理磁盘块'
+  - key: B
+    text: '`ftruncate()` 扩长仅改逻辑长度 `st_size` 而不为稀疏空洞分配物理块（读空洞返回 `0`，故 `du` 极小）；若随后 `mmap` 写空洞时磁盘满会触发 `SIGBUS`，可靠预留物理块须用
+      `fallocate()`'
+  - key: C
+    text: 读取稀疏文件中间尚未分配物理块的空洞区域时，文件系统会直接把底层磁盘曾被其他用户删除的旧扇区残留敏感字节原样返回给进程，存在极其严重的跨用户隐私信息泄露漏洞
+  - key: D
+    text: Linux 上的 `fallocate()` 与 `ftruncate()` 都只负责在元数据中更新逻辑长度 `st_size` 并登记延迟分配区间，不会在调用期间预先占用底层物理磁盘数据块
+  answer:
+  - B
+  explanation: |-
+    区分**逻辑文件长度（`st_size` / `ls -l`）** 与 **实际分配磁盘块数（`st_blocks * 512` / `du`）**，以及稀疏空洞对 `mmap` 落盘引擎的隐患：
+
+    - **B 正确**：
+      1. **稀疏文件（Sparse File）**：`ftruncate` 扩长或 `lseek` 跨过 EOF 再写入会在文件中留下“空洞（hole）”。文件系统在元数据中仅记录空洞区间而不分配真实物理块，因此 `ls -lh` 显示 `10G` 而 `du -h` 仅显示 `4.0K`；POSIX 强制规定读取空洞区域必须返回全 `0` 字节；
+      2. **生产陷阱**：许多基于 `mmap` 的高性能日志/行情存储引擎若仅用 `ftruncate()` 把文件扩到 `10 GiB` 就直接 `mmap` 写入，此时底层磁盘块尚未真正预留！一旦运行中磁盘被别的服务写满，进程往一个空洞页写入并触发回写分配块失败时，由于普通内存写指令无法返回 `errno = ENOSPC`，内核会直接向进程发射 **`SIGBUS`** 把交易引擎当场打死！
+      3. **`fallocate(fd, 0, 0, len)`**：向文件系统真正预分配连续的未初始化物理块（无需真的写入 `10 GiB` 零字节，速度极快且保证后续写入绝不会因空间不足报 `ENOSPC`/`SIGBUS`）。
+    - **A 错误**：`ftruncate` 不会向磁盘实际写入 `10 GiB` 零字节，`du -h` 的 `4.0K` 是真实分配的块大小。
+    - **C 错误**：POSIX 严格保证读取文件空洞永远返回零字节，绝不会泄露旧磁盘块残留数据。
+    - **D 错误**：`fallocate()` 的核心价值正是真正预订底层物理磁盘块（`du` 立即变为 `10G`），与制造稀疏空洞的 `ftruncate()` 截然不同。
+- id: files_020
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - readahead
+  - posix-fadvise
+  - page-cache
+  - cache-pollution
+  - linux-fs
+  difficulty: 2
+  title: 内核预读（Readahead）与 posix_fadvise() 精准管控 Page Cache
+  prompt: 某盘中数据同步脚本需要顺序扫描并归档 `200 GiB` 的冷历史行情文件，同时同一台宿主机上还跑着依赖热 Page Cache 的实时查询服务。为了既保证冷归档的顺序吞吐，又避免这 `200
+    GiB` 一次性数据把实时服务的热 Page Cache 洗劫一空，开发者应如何正确搭配 **`posix_fadvise()`** 标志？
+  options:
+  - key: A
+    text: 仅在打开冷历史文件后立刻传入 `POSIX_FADV_RANDOM` 提示标志，即可指示内核把全部 `200 GiB` 一次性锁定进高速内存并大幅放大顺序预读窗口以提升流式归档吞吐
+  - key: B
+    text: 在读取完毕后对已打开文件调用 `posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED)` 会立即把该文件从底层磁盘文件系统目录树中永久删除，以此同时腾出磁盘空间和内存缓存
+  - key: C
+    text: '`posix_fadvise()` 是带破坏性的强控制指令，若对仍包含未回写脏页的文件区间调用 `POSIX_FADV_DONTNEED`，内核会立刻强行丢弃内存中尚未落盘的脏数据，直接导致写入数据丢失'
+  - key: D
+    text: 读前传 `POSIX_FADV_SEQUENTIAL` 放大顺序预读窗口，读完分块后及时调用 `POSIX_FADV_DONTNEED` 驱逐干净缓存页，既保流式吞吐又避免冷扫描洗爆同机热 Page
+      Cache
+  answer:
+  - D
+  explanation: |-
+    **`posix_fadvise()`** 是应用程序向 Linux Page Cache 传递访问模式先验知识、防止“冷大文件洗爆热缓存”的利器（像 `rsync`、`tar` 补丁、MySQL/RocksDB 压缩与后台归档任务都在广泛使用）：
+
+    - **D 正确**：
+      - **`POSIX_FADV_SEQUENTIAL`**：告知内核后续将严格顺序读取，内核把默认预读（readahead）窗口加倍，显著提高大文件流式吞吐（相反，对于 B+ 树/索引随机小读，应使用 `POSIX_FADV_RANDOM` 关闭预读以防读放大浪费磁盘带宽）；
+      - **`POSIX_FADV_DONTNEED`**：告知内核该段文件近期不再使用，内核会**立即尝试将该区间内干净的（clean）Page Cache 页移出并释放**，极大防止一次性大归档冲刷同机热服务的 Page Cache！
+    - **A 错误**：`POSIX_FADV_RANDOM` 会**关闭**内核顺序预读（降低顺序扫描吞吐），且绝不会把文件锁进内存。
+    - **B 错误**：`POSIX_FADV_DONTNEED` 只影响内存中的 Page Cache，**绝不会**删除或修改磁盘上的文件数据。
+    - **C 错误**：内核对脏页有绝对保护——对尚未落盘的脏页调用 `POSIX_FADV_DONTNEED` 时，内核**不会丢弃脏数据**（仅触发异步回写，脏页仍留在缓存中直到写完变干净；因此写路径想彻底释放缓存，通常要先 `fdatasync`/`sync_file_range` 落盘后再 `POSIX_FADV_DONTNEED`）。
+- id: files_021
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - tmpfs
+  - ramfs
+  - memory-fs
+  - swap
+  - oom
+  difficulty: 2
+  title: 内存文件系统 tmpfs 与 ramfs 的核心差异及无界写爆内存风险
+  prompt: 在高频因子临时中间文件交换或容器 `/dev/shm` 挂载配置中，运维工程师需要对比两种 Linux 内存文件系统 **`tmpfs`** 与 **`ramfs`**。关于二者的共性与核心区别，下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`tmpfs` 依托根分区 SSD 作为后备日志区周期性回写脏页，因此既能提供内存级读写速度，又能在节点断电重启后保留 `/dev/shm` 内的数据文件'
+  - key: B
+    text: 二者均易失且按写入量动态占内存，核心差异在于 `tmpfs` 支持 `size=` 容量封顶（超限报 `ENOSPC`）并允许冷页换出到 swap，而 `ramfs` 无容量上限且不可 swap，失控写入易耗尽整机物理内存
+  - key: C
+    text: 二者均在内存分配页面，但 `ramfs` 强制按挂载参数限制最大容量并支持在内存吃紧时换出到 swap，而 `tmpfs` 忽略 `size=` 限制且常驻物理内存不参与换出
+  - key: D
+    text: 执行 `mount -t tmpfs -o size=32G` 时内核会立即从物理内存中划出并锁定 `32 GiB` 连续页框供其独享，即使挂载目录为空，其他进程也无法使用这部分内存
+  answer:
+  - B
+  explanation: |-
+    区分 **`tmpfs`** 与 **`ramfs`** 的两条关键工程边界——**有无容量封顶（`size=`）** 与 **能否 Swap**：
+
+    - **B 正确**：
+      - **共性**：两者都直接利用内核的 Page Cache 与 dentry cache 存储文件，读写走内存速度极快、均属易失存储（重启/卸载数据清空），且均**按实际写入的文件大小动态分配内存**（空目录几乎不占 RAM）；
+      - **`tmpfs`**（现代 `/dev/shm`、`/run`、很多 `/tmp` 的标配）：支持 `mount -o size=8G` 严格设限（写满安全返回 `ENOSPC`，不会波及整机），且内核内存吃紧时可将不活跃的 `tmpfs` 页面换出到 swap；
+      - **`ramfs`**（较老的内存盘实现）：**无大小限制（忽略 `size=` 参数！）且不可换出 swap**——一旦某脚本往 `ramfs` 狂写日志，瞬间吃光全机物理 RAM，OOM Killer 都救不回来（因为 `ramfs` 页不归属单个可杀进程堆内存！），生产环境除极少数内核启动 `initramfs` 场景外严禁随意开放给普通业务写！
+    - **A 错误**：`tmpfs` 是纯内存（+可选 swap）易失文件系统，重启数据全部消失，不提供断电持久性。
+    - **C 错误**：把 `tmpfs` 和 `ramfs` 的特性完全说反了。
+    - **D 错误**：`tmpfs` 的 `size=32G` 只是**最大上限**，物理内存按实际写入量按需动态分配，删除文件即立刻释放内存。
+- id: files_022
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - msync
+  - fsync
+  - mmap
+  - durability
+  - crash-consistency
+  difficulty: 2
+  title: msync(MS_SYNC) vs msync(MS_ASYNC) 与 fsync() 的持久化语义辨析
+  prompt: 某基于 `mmap(MAP_SHARED)` 持久化订单状态文件的进程，每次更新内存中某段 `[addr, addr + 4096)` 结构后，需要保证该修改在机器突然断电后绝不丢失。关于 `msync(addr,
+    len, MS_SYNC)`、`msync(addr, len, MS_ASYNC)` 以及 `fsync(fd)` 的语义，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 当 `msync(addr, len, MS_ASYNC)` 返回 `0` 时，表示内核已将该区间脏页写入底层 SSD 的持久介质并确保断电可恢复，同时因采用批处理调度而比 `MS_SYNC`
+      延迟更低
+  - key: B
+    text: 以 `MAP_SHARED` 方式映射文件后，应用层对映射地址的写操作会以写穿透（write-through）模式同步落盘到物理设备，因此断电持久化无需额外调用 `msync()` 或 `fsync()`
+  - key: C
+    text: '`msync(MS_SYNC)` 同步阻塞刷出指定区间脏页及必要元数据；`msync(MS_ASYNC)` 在现代 Linux 基本为空操作、不保断电持久；且新建/改名文件仍需对父目录额外 `fsync()`'
+  - key: D
+    text: 凡是经由 `mmap()` 写入文件产生的脏页，操作系统只认 `msync()` 系统调用，对同一个打开的文件描述符调用 `fsync(fd)` 对 `MAP_SHARED` 修改过的页完全不起任何刷盘作用
+  answer:
+  - C
+  explanation: |-
+    理清 `mmap` 写入的同步刷盘语义，避免把 `MS_ASYNC` 当成“既快又持久的免费午餐”：
+
+    - **C 正确**：
+      1. **`msync(addr, len, MS_SYNC)`**：阻塞当前线程，强制把指定虚拟地址区间 `[addr, addr + len)` 对应的脏页及关联文件元数据刷到持久化存储介质后才返回，具备断电持久性；
+      2. **`msync(addr, len, MS_ASYNC)`**：在 Linux 2.6.19+ 中，由于内核页表已经精确跟踪脏页，后台 flusher 本就会异步写回，因此 `MS_ASYNC` 几乎退化为**空操作（no-op）**——调用返回时数据多半仍静静躺在 RAM 脏页里，**断电必丢**！
+      3. **目录项持久性**：和 `fsync(file_fd)` 一样，`msync(MS_SYNC)` 只管该文件内容与 inode，新建或 `rename()` 替换文件后仍需对**父目录** `fsync(dir_fd)` 保证文件名在掉电后可见。
+    - **A 错误**：`MS_ASYNC` 绝不保证返回时已落盘，掉电会丢失修改。
+    - **B 错误**：`MAP_SHARED` 只是把修改写入内核共享 Page Cache 并标脏，何时刷盘受内核脏页回写策略控制，绝非每条内存写指令直落硬盘。
+    - **D 错误**：`MAP_SHARED` 映射到的就是文件的同一份 Page Cache，对同一 `fd` 调用 `fsync(fd)` 同样会把所有 `MAP_SHARED` 产生的脏页全部刷盘（只是粒度是整文件，而 `msync(MS_SYNC)` 可指定部分区间）。
+- id: files_023
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - rename
+  - exdev
+  - atomic-write
+  - mount-point
+  - linux-fs
+  difficulty: 2
+  title: 跨文件系统/挂载点调用 rename() 触发 EXDEV 与原子替换破坏
+  prompt: 某因子发布脚本在生成最新日频信号时，先将结果写入 `/tmp/signals.parquet`（`/tmp` 挂载为独立 `tmpfs`），校验完成后执行 `mv /tmp/signals.parquet
+    /data/live/signals.parquet`（`/data` 为本地 NVMe `XFS` 分区）。结果线上读取方在 `mv` 执行瞬间竟然偶发读到了**写了一半的损坏 Parquet 文件**！对此现象最准确的底层解释是：
+  options:
+  - key: A
+    text: Linux 的 `rename()` 系统调用天生不具备原子可见性，即便源路径与目标路径在同一个目录和文件系统内，内核重命名时依然会逐块拷贝文件字节从而暴露半成品窗口
+  - key: B
+    text: '`rename(2)` 仅在同一文件系统内原子生效，跨文件系统报 `EXDEV` 迫使 `mv` 退化为非原子拷贝+删除；应把临时文件建在与目标同文件系统的目录下再 `fsync` + `rename`'
+  - key: C
+    text: 出现半成品的根本原因是 `XFS` 文件系统不支持 POSIX 原子 `rename()` 目录项替换，必须将 `/data` 数据分区重新格式化为 `ext4` 才能保证消费者读到完整文件
+  - key: D
+    text: 出现半成品是因为 `/tmp` 下的临时文件直接使用了 `.parquet` 后缀导致下游扫描进程提前捕获，改为先写入 `/tmp/signals.tmp` 再跨目录 `mv` 为 `.parquet`
+      能使替换过程保持原子可见
+  answer:
+  - B
+  explanation: |-
+    **“为什么 `mv /tmp/a /data/a` 悄悄丧失了原子性”** 是量化数据管线发布文件最常翻车的实战细节：
+
+    - **B 正确**：
+      - 同一个文件系统内的 `rename(old, new)` 只是在内核里原子地变更目录项（dentry）到同一个 `inode` 的绑定关系，不搬运任何数据块，既瞬时完成又严格保证读者要么看到完整旧文件、要么看到完整新文件；
+      - 但不同文件系统各自维护独立的 `inode` 号空间与数据块池，**`rename(2)` 无法跨越挂载点/文件系统边界**，调用必败返回 **`EXDEV`**！而用户态命令行工具 `mv` 捕获 `EXDEV` 后，为了“替用户把事办成”，会自动退化为 `open(dst, O_CREAT|O_TRUNC)` + 循环 `read/write` 拷贝 + `unlink(src)`——在拷贝的几十毫秒到几秒窗口内，下游实时进程打开 `/data/live/signals.parquet` 就会直接撞上半截坏文件！
+      - **铁律**：staging 临时文件必须放在与目标文件**同一文件系统（通常直接放同一目录下，如 `.signals.parquet.tmp.<pid>`）**！
+    - **A 错误**：同一文件系统内 POSIX `rename(2)` 严格保证目录项替换的原子性，不拷贝数据块。
+    - **C 错误**：`XFS` 与 `ext4` 均完整支持同文件系统内的原子 `rename(2)`。
+    - **D 错误**：只要源路径 `/tmp` 和目标路径 `/data/live` 处于不同文件系统，临时文件叫什么名字调用 `rename(2)` 都会返回 `EXDEV`。
+- id: files_024
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - dirty-ratio
+  - dirty-background-ratio
+  - writeback
+  - page-cache
+  - tail-latency
+  difficulty: 3
+  title: 大内存主机 Page Cache 脏页回写阈值（vm.dirty_ratio）与写阻塞尖刺
+  prompt: 一台配备 **`256 GiB` 物理内存** 的 Linux 数据服务器上，某程序以较高吞吐持续顺序写入普通缓冲日志/行情文件（未频繁 `fsync`）。系统保留了传统的默认百分比配置 `vm.dirty_background_ratio
+    = 10`、`vm.dirty_ratio = 20`。运行几分钟后，应用程序原本极快的 `write()` 调用竟突然**同步卡住整整 10 秒以上**，随后又恢复正常，周而复始。这一“周期性写阻塞风暴”的根因与治理方法是：
+  options:
+  - key: A
+    text: 每当脏页占比刚超过 `vm.dirty_background_ratio = 10` 时，内核就会立即向写进程投递 `SIGSTOP` 强制暂停运行 10 秒等待清理，与磁盘实际写入带宽高低无关
+  - key: B
+    text: 将 `vm.dirty_ratio` 进一步调高到 `80%` 可允许内核缓存近 `200 GiB` 脏页并在任务结束后集中刷盘，借此避免运行期磁盘回写导致的延迟毛刺
+  - key: C
+    text: Linux 对普通文件的 buffered `write()` 仅负责把用户缓冲区拷入 Page Cache，磁盘回写全权交由后台内核线程异步处理，不会阻塞写进程，10 秒停顿更可能来自应用层锁竞争
+  - key: D
+    text: '`256 GiB` 主机按 `10%`/`20%` 可积压高达 `25.6`–`51.2 GiB` 脏页，触及 `dirty_ratio` 会触发同步限流阻塞；应改设固定字节参数 `dirty_background_bytes`/`dirty_bytes`
+      平滑回写'
+  answer:
+  - D
+  explanation: |-
+    **大内存服务器上 `vm.dirty_ratio` 默认百分比引发的“写停顿风暴（Writeback Stall）”** 是高性能 Linux 存储调优的经典案例：
+
+    - **D 正确**：
+      - **`vm.dirty_background_ratio`（或 `vm.dirty_background_bytes`）**：软阈值。超过后唤醒内核后台 `flusher` 线程异步写回脏页，**不阻塞**应用 `write()`；
+      - **`vm.dirty_ratio`（或 `vm.dirty_bytes`）**：硬阻塞阈值。当应用写入过快、后台刷盘跟不上导致系统脏页总量冲破该阈值时，内核进入 **`balance_dirty_pages()` 同步限流**，把发起 `write()` 的应用线程直接同步阻塞在内核里等磁盘消化脏页！
+      - 早年 4 GiB 内存机器上 20% 只有 800 MiB，很快刷完；但在 **256 GiB / 512 GiB** 量化服务器上，20% 就是 **50–100 GiB** 积压脏页，一旦爆发同步冲刷就能把磁盘队列打穿、让应用僵死十余秒！生产大内存主机务必用绝对字节参数 `vm.dirty_background_bytes` + `vm.dirty_bytes`（设置 bytes 会自动令 ratio 失效）把积压量锁死在几百 MiB 级别，实现平滑稳态刷盘！
+    - **A 错误**：`dirty_background_ratio` 只启动异步刷盘而不阻塞或发 `SIGSTOP`。
+    - **B 错误**：把 `dirty_ratio` 调到 `80%` 只会让积压更庞大，一旦撞线或触发 `sync`/`fsync` 造成的卡顿与断电数据丢失风险会更加灾难性！
+    - **C 错误**：buffered `write()` 平时极快是因为进了 Page Cache，但一旦触及 `dirty_ratio` 同步限流水位就会被内核硬阻塞！
+- id: files_025
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - fsync
+  - eio
+  - fsyncgate
+  - write-cache
+  - durability
+  difficulty: 3
+  title: fsync() 返回 EIO 后的脏页状态陷阱（fsyncgate）与存储易失写缓存
+  prompt: 在设计高可靠性金融交易审计落盘与数据库存储层时，工程师研究了著名的 PostgreSQL “**fsyncgate**” 事件以及物理存储写缓存的影响。假设某进程执行 `write()` 后调用
+    `fsync(fd)`，因底层存储链路瞬间抖动导致 `fsync(fd)` 返回 **`-1` 且 `errno = EIO`**。关于此时内核 Page Cache 状态及持久性风险，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 当 `fsync(fd)` 返回 `EIO` 时，Linux 内核会保持受影响 Page Cache 页的脏标记不变等待重试；应用层等待存储链路恢复后再次调用 `fsync(fd)`，返回 `0`
+      即表明此前脏页已补写落盘
+  - key: B
+    text: 当应用程序收到 `fsync(fd)` 返回 `0` 时，表示文件系统已完成持久落盘保证；即便底层阵列使用无掉电保护的易失写缓存或挂载了 `nobarrier`，断电重启后已提交数据仍可完整保留
+  - key: C
+    text: 回写遭遇 `EIO` 后 Linux 内核常会清除对应 Page Cache 页的脏标记，单纯重试 `fsync(fd)` 可能误返回 `0` 导致静默丢数；应将其视为致命故障并从源头重放/切主，且须启用写屏障并禁用无掉电保护的易失写缓存
+  - key: D
+    text: Linux 块层会在 buffered `write()` 返回前同步校验底层扇区可写性并上报介质故障，因此已完成正字节数返回的 `write()` 数据在后续调用 `fsync()` 时不会再触发
+      `EIO`
+  answer:
+  - C
+  explanation: |-
+    **PostgreSQL “fsyncgate”（2018）** 揭示了 Linux buffered I/O 面对底层 I/O 错误时一个极其反直觉的底层真相，也是数据基础设施岗的高含金量深度考点：
+
+    - **C 正确**：
+      1. **Linux 清除脏页标记机制**：当回写脏页到块设备返回 `EIO` 时，Linux 不能让这批永远写不下去的脏页永久锁死在内存里把机器拖死，因此内核在回写失败后会**清除该页的 Dirty 位**（使内存可回收），同时借助 `errseq_t` 记录写回错误供下一次 `fsync()` 报告。如果应用程序傻傻地对失败的 `fsync()` 做 `retry` 循环，第二次 `fsync()` 看到已经没有脏页且错误已被消费过，竟然会**直接返回 `0`（成功）**——让应用误以为数据已落盘，实则数据永久蒸发！因此数据库（如 PostgreSQL）在 `fsync()` 遇到 `EIO` 时选择立刻 **PANIC** 退出，重启时从上一个已确认的 Checkpoint + WAL 重放恢复！
+      2. **硬件易失写缓存与写屏障**：`fsync()` 要真正抗断电，依赖内核向块设备下发缓存刷新/写屏障指令（`FLUSH` / `FUA`）；若人为加 `nobarrier` 或廉价硬盘谎报 flush 完成（无 BBU/电容保护的 volatile write-back cache），突然掉电仍会丢失已 `fsync` 数据。
+    - **A 错误**：这正是导致 fsyncgate 灾难的错误假设——单纯重试 `fsync()` 会假装成功并静默丢数据！
+    - **B 错误**：`nobarrier` 禁用了写屏障刷新硬件缓存，无掉电保护（BBU）的硬件易失缓存断电必丢数据。
+    - **D 错误**：buffered `write()` 只拷进 RAM Page Cache，真正落盘时的物理 `EIO` 往往延迟到后续 `fsync()`（甚至 `close()` 后的异步回写）才暴露！
+- id: files_026
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - iostat
+  - nvme
+  - await
+  - util
+  - disk-performance
+  difficulty: 2
+  title: iostat -x 核心指标判读（await / aqu-sz / r/s）与 NVMe %util 陷阱
+  prompt: 在排查一台配备高端多队列企业级 **NVMe SSD** 的量化历史数据服务器磁盘性能时，运维执行 `iostat -xz 1` 观察到某块盘统计如下：`r/s = 1200`、`r_await
+    = 0.25 ms`、`aqu-sz = 1.2`、`%util = 94%`。此时一名同事惊呼：“`%util` 都 `94%` 了，NVMe 已经彻底打满饱和，必须立刻停掉回测任务！”关于 `iostat
+    -x` 各列指标及现代并行存储设备的判读，下列分析**正确**的是：
+  options:
+  - key: A
+    text: '`%util` 仅统计至少有 1 个在途 I/O 的时间占比；对高并发多队列 NVMe，仅 1–2 个轻请求在途即可让 `%util` 逼近 100%，此处 `r_await = 0.25 ms`、`aqu-sz
+      = 1.2` 极低，远未饱和'
+  - key: B
+    text: '`%util = 94%` 表示该 NVMe SSD 内部的 NAND 并行通道、控制器硬件队列与 PCIe 带宽整体利用率已接近上限，继续增加少量随机读负载便会迅速引发严重的队列积压与延迟飙升'
+  - key: C
+    text: '`iostat -x` 中的 `r_await` / `await` 仅仅测量 I/O 请求在操作系统块层软件队列中的排队等待时间，完全不包含数据在物理 NVMe 硬件内部执行读取服务的时间'
+  - key: D
+    text: '`iostat -x` 中的 `r/s` 列统计的是每秒从块设备读取的总字节数（Bytes/s），因此 `r/s = 1200` 意味着当前读吞吐已跌至约 `1.2 KB/s`，表明该 NVMe
+      盘已出现硬件降速故障'
+  answer:
+  - A
+  explanation: |-
+    **“现代 NVMe / RAID 存储上不要盲信 `iostat -x` 的 `%util`！”** 是 Brendan Gregg《Systems Performance》反复强调的运维排障黄金法则：
+
+    - **A 正确**：
+      - **`%util` 的真实计算口径**：采样周期内只要块设备的在途 I/O 计数 $\ge 1$ 的时间总占比！对于一次只能干 1 件事的传统单磁头机械盘，`%util = 95%` 确实接近饱和；但对于支持 64 队列 × 1024 深度高度并发的 **NVMe SSD**（或 12 盘 RAID），就算每时每刻只有 **1 个** 4 KiB 随机读（仅用掉不到 1% 的并行能力！），`%util` 照样显示接近 **`100%`**！
+      - **真正的饱和度信号**：紧盯 **`await`（`r_await`/`w_await`）**（包含内核排队时间 + 设备实际服务时间的完整单次 I/O 平均延迟）和 **`aqu-sz`（平均队列深度）**，再对照设备的实测极限 IOPS / MB/s。本题 `r_await = 0.25 ms`、`aqu-sz = 1.2` 健康得不能再健康，离 NVMe 瓶颈还差十万八千里！
+    - **B 错误**：典型 `%util` 误判，把“设备非空闲时间占比”当成了“多通道并行硬件饱和度”。
+    - **C 错误**：`await` = **内核队列等待时间 + 底层设备服务时间**（完整端到端块层 I/O 延迟）。
+    - **D 错误**：`r/s` 是每秒合并后的读请求次数（**Read IOPS**），不是每秒字节数（吞吐量是 `rMB/s` 或 `rkB/s`）。
+- id: files_027
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - lsof
+  - deleted-file
+  - proc-fd
+  - disk-full
+  - troubleshooting
+  difficulty: 2
+  title: 利用 lsof +L1 定位已删除未释放文件与不停服在线止血回收
+  prompt: |-
+    交易时段盘中告警 `/var` 分区使用率冲到 **`99%`**（`df -h` 显示已用 `198 GiB`），但执行 `du -sh /var/*` 合计仅发现 `8 GiB` 文件。运维迅速执行 **`lsof +L1`**，查出一条关键记录：
+
+    ```text
+    quote_gw  18420  quant  5w  REG  259,2  204010946560  0  131088  /var/log/quote_gw.log (deleted)
+    ```
+
+    由于 `quote_gw`（PID `18420`）正在承载盘中实盘行情，**绝对禁止在交易时段直接重启或 `kill -9`**。关于该命令与最稳妥的盘中不停服应急止血方案，下列判断**正确**的是：
+  options:
+  - key: A
+    text: '`lsof +L1` 列出的是文件系统中已登记延迟回收的孤立磁盘块；对原路径 `/var/log/quote_gw.log` 再次执行 `rm -rf` 可触发内核立即回收这 `190 GiB`
+      空间'
+  - key: B
+    text: 既然该大日志文件的目录项路径已经被 `rm` 删除且交易时段严禁重启 `quote_gw`，Linux 下便缺少在线释放这 `190 GiB` 空间的手段，只能等待盘后重启服务再由内核回收
+  - key: C
+    text: 在宿主机上以 root 身份执行 `sync && echo 3 > /proc/sys/vm/drop_caches`，会令内核回收该 `(deleted)` 匿名 inode 占用的 `190
+      GiB` 物理磁盘数据块并释放分区容量
+  - key: D
+    text: '`lsof +L1` 专查已删仍被打开的文件（NLINK < 1）；首选发信号（如 `HUP`/`USR1`）促进程重开日志，若不支持则盘中可应急执行 `: > /proc/18420/fd/5`
+      在线截断立释空间，盘后再规范重启修复轮转'
+  answer:
+  - D
+  explanation: |-
+    把“发现 `df` 与 `du` 巨大差异 → `lsof +L1` 秒级锁定 → 盘中不停服在线止血”打通成完整的生产 SOP：
+
+    - **D 正确**：
+      1. **`lsof +L1` 含义**：`+L1` 表示列出**链接数（NLINK）小于 1**（即 `NLINK == 0`，所有目录项已被 `unlink` 删光但仍有进程握着 fd）的打开文件，一眼定位那 `190 GiB` 隐形大户（PID `18420`，fd `5`）；
+      2. **不停服应急回收方案**：
+         - **首选**：若服务支持日志热切换（如 `kill -HUP` / `kill -USR1` 触发关闭旧 fd 并 `open` 新文件），发信号后旧 fd 关闭、引用计数归零，内核秒级回收 `190 GiB`；
+         - **次选应急**：若服务不支持热重开日志，可直接通过 procfs 指向同一内核打开文件的路径执行截断 **`: > /proc/18420/fd/5`**（底层调用 `ftruncate(..., 0)`），**不杀进程即可立刻把 `190 GiB` 磁盘块归还文件系统**！（同时需注意：如果原进程不是以 `O_APPEND` 写日志，截断后进程旧偏移仍在 190 GiB 处，后续新写入会形成稀疏文件空洞——但空洞不占实际物理磁盘块，仍能成功解燃眉之急，盘后再规范重启并修好 logrotate！）
+    - **A 错误**：`lsof +L1` 查的是链接数为 0 的已打开文件而非延迟回收队列；原目录项早已不存在，再 `rm` 只会报 `No such file or directory`，毫无作用。
+    - **B 错误**：无论信号 reopen 还是 `: > /proc/<pid>/fd/<fd>` 都能在不杀进程的前提下立即释放空间。
+    - **C 错误**：`drop_caches` 释放的是内存中的干净 Page Cache / dentry / inode 缓存，绝不会回收磁盘上仍被打开文件占用的数据块！
+- id: files_028
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - find
+  - xargs
+  - arg-max
+  - shell-safety
+  - ops
+  difficulty: 1
+  title: 海量小文件清理的 ARG_MAX 限制与 find -print0 | xargs -0 安全范式
+  prompt: '某回测临时目录 `/data/cache/` 因脚本异常堆积了 `200 万` 个碎片小文件（其中部分文件名包含空格、单引号甚至特殊字符）。运维直接执行 `rm /data/cache/*.tmp`
+    时，Shell 立刻报错 **`-bash: /usr/bin/rm: Argument list too long`**。关于这一报错的根因及最安全高效的批量清理写法，下列说法**正确**的是：'
+  options:
+  - key: A
+    text: 报错源于 `rm` 命令内置了单次最多接收数千个路径参数的上限；改用 `find /data/cache -name '*.tmp' | xargs rm -f` 分批传递，可同时安全处理包含空格与单引号的文件名
+  - key: B
+    text: 通配符展开超出了 `execve()` 的 `ARG_MAX` 上限（`E2BIG`）；默认 `xargs` 按空白和引号分词遇特殊文件名易误删，应改用 `find /data/cache -name
+      '*.tmp' -print0 | xargs -0 rm -f`（或 `find ... -delete`）
+  - key: C
+    text: 使用 `find /data/cache -name '*.tmp' -exec rm -f {} \;` 能将匹配到的 200 万个路径自动打包为少量批量调用，因此在执行吞吐上显著快于通过管道传输路径的
+      `xargs -0 rm -f`
+  - key: D
+    text: 出现 `Argument list too long` 说明 `/data/cache` 目录的 B-Tree 索引项已超出 ext4 单个目录的文件数量上限，需先卸载分区执行 `fsck` 重建目录索引后才能继续删除
+  answer:
+  - B
+  explanation: |-
+    批量处理海量文件时的两大经典生产避坑：**规避 `ARG_MAX`（`E2BIG`）** 与 **防范文件名含空格/特殊字符导致误删**：
+
+    - **B 正确**：
+      1. **`Argument list too long` 根因**：通配符 `*.tmp` 由 Shell 在调用 `execve("/usr/bin/rm", argv, envp)` 之前全部展开拼进 `argv`，200 万个路径的总长度轻松突破内核 `ARG_MAX` 限制（常见为栈限制的 1/4，如 `2 MiB`），内核直接拒绝 `execve()` 返回 **`E2BIG`**；
+      2. **为什么必须用 `-print0 | xargs -0`**：Linux 文件名中唯一绝对不可能出现的字符只有 **`/`** 和 **NUL 字节 `\0`**（空格、制表符、单双引号甚至换行符 `\n` 都可能出现在文件名里！）。默认 `xargs` 按空白和引号分词，一旦遇到 `"my file.tmp"` 会拆成 `rm my` 与 `rm file.tmp` 造成惨烈误删！而 `-print0` 与 `xargs -0` 用 `\0` 分隔，并自动将参数按安全批次塞给 `rm -f`（或直接用 `find ... -delete` 连 `fork+exec` 外部 `rm` 都省了，效率最高！）。
+    - **A 错误**：`rm` 本身无内置路径数限制（限制来自内核 `execve` 的 `ARG_MAX`）；且不带 `-0` 的 `find | xargs` 遇空格/引号必拆错路径。
+    - **C 错误**：刚好说反！`-exec rm -f {} \;` 会为 **200 万个文件逐一 `fork+exec` 启动 200 万次 `rm` 进程**，慢到地老天荒；合并成批次执行的是 **`-exec rm -f {} +`**（末尾加号 `+` 而非分号 `\;`）或 `xargs -0`！
+    - **D 错误**：`Argument list too long` 是进程启动参数表超限（`E2BIG`），并非目录索引损坏或需要 `fsck`。
+- id: files_029
+  type: single_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - nvme
+  - blk-mq
+  - io-scheduler
+  - fstrim
+  - remount-ro
+  difficulty: 2
+  title: NVMe 块层 I/O 调度器（none / mq-deadline）、fstrim 与 ext4 errors=remount-ro
+  prompt: 在维护搭载现代多队列 NVMe SSD 的 Linux 交易与回测数据节点时，系统管理员核查块层 I/O 调度器（`/sys/block/nvme0n1/queue/scheduler`）、SSD
+    TRIM 策略以及 ext4 挂载错误处理选项。以下运维判断**正确**的是：
+  options:
+  - key: A
+    text: NVMe `blk-mq` 宜用 `none` 或 `mq-deadline`；定期 `fstrim` 较在线 `discard` 更稳尾延迟；ext4 遇严重介质/元数据错时 `errors=remount-ro`
+      切只读（报 `EROFS`）防损坏扩散
+  - key: B
+    text: 对高端企业级 NVMe SSD 必须启用复杂的机械磁盘电梯排序调度器，把所有并发随机读请求强行在软件层延迟数百毫秒按扇区磁道号重排合并，否则 NVMe 随机吞吐会暴跌 90%
+  - key: C
+    text: 挂载选项 `discard` 仅在块层后台空闲窗口异步发送 TRIM 命令，与低峰期定期运行 `fstrim` 的延迟表现一致，不会对高并发删除文件时的盘中 P99 写尾延迟带来波动
+  - key: D
+    text: 当线上 ext4 数据盘突然对写入返回 `EROFS (Read-only file system)` 时，通常源于目录权限位被意外收紧，直接执行 `chmod +w /data` 恢复写权限后即可继续业务写入，无需核查
+      `dmesg` 硬件日志
+  answer:
+  - A
+  explanation: |-
+    把握现代 Linux 块设备栈（`blk-mq` + NVMe）与生产文件系统异常保护的三条核心实践：
+
+    - **A 正确**：
+      1. **块层 I/O 调度器**：传统机械盘（HDD）极度依赖电梯算法（合并与按扇区排序减少磁头寻道），但 NVMe SSD 纯闪存随机访问无寻道代价且具备高并行硬件队列，在 Linux 多队列块层（`blk-mq`）下设为 **`none`**（直通，CPU 开销最低）或 **`mq-deadline`**（防止极端读/写饥饿）是主流推荐；
+      2. **在线 `discard` vs 定期 `fstrim`**：在文件系统挂载选项直接开 `discard` 会在每次 `unlink` 释放块时同步/实时下发 TRIM 指令，在部分 SSD 固件上会引起显著的删文件与并发写尾延迟毛刺；因此生产更普遍采用关闭挂载 `discard`、改由 `fstrim.timer` 在盘后/低峰期定期批量 TRIM；
+      3. **`errors=remount-ro` 保护机制**：当系统日志（`dmesg`）记录了严重磁盘坏块、NVMe 掉盘或元数据校验失败时，ext4 触发 `errors=remount-ro` 将文件系统保护性切为只读（应用写操作报 **`EROFS`**），此时首要任务是查看 `dmesg`/SMART 评估硬件故障并止损切换，绝不可盲目强行继续写入！
+    - **B 错误**：机械磁头柱面电梯排序对无磁头的 NVMe 不仅无益，还会徒增 CPU 锁争用与延迟。
+    - **C 错误**：在线 `discard` 已被大量生产基准证实可能在许多 SSD 型号上带来删除与并发写尾延迟抖动，这正是 Linux 发行版普遍默认用定时 `fstrim.timer` 替代 `discard` 挂载的原因。
+    - **D 错误**：`chmod` 权限不足返回的是 `EACCES`/`EPERM`，返回 **`EROFS`** 说明整个挂载点已被切为只读（极可能是存储硬件错误触发了 `remount-ro`），必须立刻查 `dmesg`！
+- id: files_030
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - vfs
+  - stat
+  - lstat
+  - timestamps
+  - noatime
+  difficulty: 2
+  title: VFS 抽象、stat/lstat 行为与文件时间戳综合辨析
+  prompt: 关于 Linux VFS 内核抽象、`stat()` / `lstat()` 以及文件时间戳（`atime`/`mtime`/`ctime`）的以下说法，**正确**的有：
+  options:
+  - key: A
+    text: 对已有文件执行 `chmod 600 file.dat` 或为其创建新硬链接 `ln file.dat file2.dat` 时，文件的 `ctime`（inode 状态变更时间）会更新，但文件内容未变故
+      `mtime` 保持不变
+  - key: B
+    text: 在编写目录递归清理或备份工具遍历文件树时，应优先调用 `stat()`（而非 `lstat()`）来检测路径项是否为符号链接，因为 `stat()` 默认返回链接本身属性而不跟随指向的目标
+  - key: C
+    text: 在高吞吐只读历史行情盘上使用 `noatime` 挂载选项，可以避免读文件触发额外的 inode 元数据写入，同时 `mtime` 和 `ctime` 仍保持正常更新
+  - key: D
+    text: 在 VFS 架构中，文件当前读写偏移量 `f_pos` 保存在 `inode` 结构体中，因此同一磁盘文件被多个进程分别 `open()` 后仍会共用同一份读写偏移位置
+  answer:
+  - A
+  - C
+  explanation: |-
+    逐一核验 Linux 文件元数据与 VFS 核心边界：
+
+    - **A 正确**：`chmod` 修改权限位、`ln` 增加 `i_nlink` 计数均改变 inode 元数据而不改变文件字节内容，因此只更新 **`ctime`**，**不更新 `mtime`**。
+    - **C 正确**：`noatime` 仅关闭读取触发的 `atime` 刷新，显著减少只读负载下的元数据写放大，丝毫不影响 `mtime` 与 `ctime`。
+    - **B 错误**：正好说反了！`stat()` 会自动解引用跟随符号链接，只有 **`lstat()`** 才不跟随末端软链、准确判定 `S_ISLNK`（避免误跟目录软链死循环或越界删除）。
+    - **D 错误**：读写偏移量 `f_pos` 存在每次 `open()` 独立创建的 **`struct file`（打开文件描述）** 中，而非 `inode` 中；因此独立 `open()` 各自拥有独立偏移量。
+- id: files_031
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_inode_links_fd
+  tags:
+  - o-cloexec
+  - fork
+  - fd
+  - sparse-file
+  - fallocate
+  difficulty: 3
+  title: 文件描述符跨 fork/exec 继承语义与稀疏文件/fallocate 工程边界
+  prompt: 在编写高可靠多进程 Linux C++ 服务（涉及 `fork()`、`exec()`、文件偏移管理与预分配磁盘文件）时，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 父进程先 `open()` 打开文件得到 `fd` 随后调用 `fork()`，父子进程各自拥有的 `fd` 指向内核同一个 `struct file`（打开文件描述），因此子进程调用 `read()`/`lseek()`
+      推进文件偏移会直接影响父进程看到的偏移量
+  - key: B
+    text: 为打开的 socket 或文件设置 `O_CLOEXEC`（`FD_CLOEXEC`）后，该 fd 在 `fork()` 产生的子进程中仍然保持打开，直到子进程执行 `execve()` 成功替换程序映像时才会被内核自动关闭
+  - key: C
+    text: 若程序只调用 `ftruncate(fd, 4 GiB)` 创建稀疏文件而不调用 `fallocate()` 预分配真实数据块，随后对该文件进行 `MAP_SHARED` 内存映射并随机写入，一旦文件系统物理剩余空间耗尽就可能直接引发
+      `SIGBUS` 崩溃
+  - key: D
+    text: 对包含大段未分配空洞的稀疏文件执行 `read()` 时，内核会直接跳过空洞并把后面的非零数据向前拼紧压缩返回，导致逻辑偏移发生错位
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    三条极易在系统编程实战中踩坑的深层内核行为：
+
+    - **A 正确**：`fork()` 复制的是父进程的 fd 表，表项仍然指向**同一份内核打开文件描述（`struct file`）**（与 `dup()` 同理！）。这也是为什么如果父子进程要各自独立读取同一个配置文件，应各自 `open()` 或改用显式偏移的 `pread()`，否则两者会互相篡改对方偏移！
+    - **B 正确**：`FD_CLOEXEC` 仅在 **`exec*()`** 时触发关闭，不在 `fork()` 时关闭；这既允许子进程在 `fork()` 后、`exec()` 前做必要的清理或 `dup2()` 重定向，又保证外部被拉起的新可执行程序绝不会意外继承父进程的监听端口或内部锁 fd。
+    - **C 正确**：`ftruncate()` 制造的稀疏空洞在磁盘上未占真实物理块，后期通过 `mmap` 写入触发实际块分配失败时无法返回 `ENOSPC`，只能交付致命 `SIGBUS`；写前用 `fallocate()` 提前预订物理块即可消除此风险。
+    - **D 错误**：稀疏文件只是一种节省物理块的存储表示，从逻辑字节流视角看，空洞位置严格表现为同等长度的 **`0x00` 字节**，逻辑偏移完全精确对应，绝不会跳过或拼紧后续数据。
+- id: files_032
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_buffered_mmap_zero
+  tags:
+  - io-uring
+  - libaio
+  - epoll
+  - tmpfs
+  - ramfs
+  difficulty: 3
+  title: Linux 异步磁盘 I/O 演进（epoll / libaio / io_uring）与内存盘特性
+  prompt: 在评审新一代高性能量化存储与本地数据交换引擎架构时，关于异步磁盘 I/O 机制及 `tmpfs`/`ramfs` 的以下判断，**正确**的有：
+  options:
+  - key: A
+    text: Linux 传统原生异步接口 `libaio`（`io_submit`/`io_getevents`）原生全面支持普通 buffered 文件零阻塞异步读写，完全不需要 `O_DIRECT` 也不存在静默同步阻塞风险
+  - key: B
+    text: Linux `io_uring` 凭借用户态与内核态共享的无锁 SQ/CQ 环形缓冲区，同时原生支持 buffered 文件 I/O、`O_DIRECT` 文件 I/O 与网络 socket 异步操作，并可通过批量提交及
+      `IORING_SETUP_SQPOLL` 显著减少系统调用陷入开销
+  - key: C
+    text: 相比 `ramfs` 无大小上限且不可换出带来的整机 OOM 风险，生产容器和共享内存区（`/dev/shm`）应使用 `tmpfs` 并显式配置合理的 `size=` 容量封顶
+  - key: D
+    text: 将本地 `ext4` 普通磁盘文件加入 `epoll` 监听列表并设为边缘触发（`EPOLLET`），即可绕过磁盘寻道阻塞，实现与 `io_uring` 等价的零阻塞异步磁盘读
+  answer:
+  - B
+  - C
+  explanation: |-
+    梳理 Linux 异步磁盘 I/O 的真实演进脉络与内存盘选型红线：
+
+    - **B 正确**：`io_uring` 彻底统一了异步存储与异步网络，克服了 `libaio` 对 buffered I/O 的短板，且通过共享环批量提交/收割（配合固定缓冲区 `IORING_REGISTER_BUFFERS`、固定文件与可选 `SQPOLL` 内核轮询线程）把 syscall 开销压到极致。
+    - **C 正确**：`tmpfs` 有硬容量上限（`size=`）并支持在内存吃紧时换出到 swap，避免像 `ramfs` 一样被异常写入直接打穿整机物理内存。
+    - **A 错误**：恰恰相反！传统 `libaio` 历史上有诸多著名短板——主要要求配合 `O_DIRECT`（强扇区对齐），一旦用于普通 buffered I/O 或遇到元数据扩展/队列满，`io_submit()` 会静默退化为同步阻塞！
+    - **D 错误**：`epoll_ctl(EPOLL_CTL_ADD)` 对普通本地磁盘文件直接报错 **`EPERM`**，根本无法加入 `epoll` 监听列表！
+- id: files_033
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - fsync
+  - fdatasync
+  - msync
+  - sync-file-range
+  - rename
+  difficulty: 3
+  title: 文件持久化原语全谱辨析（fsync / fdatasync / msync / sync_file_range / rename）
+  prompt: 在编写需要强崩溃一致性的交易审计日志与核心状态落盘模块时，关于各类持久化与重命名系统调用的语义边界，下列说法**正确**的有：
+  options:
+  - key: A
+    text: 在预分配固定长度的 WAL 文件中原地覆写追加记录时，使用 `fdatasync()` 可跳过刷新 `mtime` 等非检索必需的元数据，通常比 `fsync()` 更少一次元数据磁盘同步
+  - key: B
+    text: Linux 特有的 `sync_file_range()` 虽然可控制后台回写节奏以避免写抖动，但它既不刷新文件系统元数据也不保证刷出底层块设备硬件写缓存，因此不能单独替代 `fsync()`/`fdatasync()`
+      来保证断电持久性
+  - key: C
+    text: 对新创建或刚执行 `rename(tmp, target)` 的文件调用一次 `fsync(file_fd)` 时，Linux 文件系统会顺带将该文件所在的父目录项变更同步落盘，因此无需再额外
+      `fsync(parent_dir_fd)`
+  - key: D
+    text: 对 `mmap(MAP_SHARED)` 区域须用 `msync(addr, len, MS_SYNC)`（而非 `MS_ASYNC`）才能同步等待指定区间脏页落盘；且 `rename(2)`
+      要求源与目标同属一个文件系统，否则返回 `EXDEV`
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    持久化系统编程里最忌讳“看着名字带 `sync` 就以为能抗断电”：
+
+    - **A 正确**：预分配定长 WAL 不变更文件大小，使用 `fdatasync()` 跳过非必需元数据（如 `mtime`）同步，是数据库与审计日志的经典加速实践。
+    - **B 正确**：Linux `sync_file_range(2)` 只是提示内核启动特定字节区间的脏页下刷（适合流式平滑限流），但**完全不保证元数据落盘，也不发磁盘写缓存 flush 命令**，无法单独保障崩溃持久性！
+    - **D 正确**：`MS_SYNC` 阻塞刷盘而 `MS_ASYNC` 在现代 Linux 基本无持久等待保证；跨不同文件系统/挂载点调 `rename(2)` 必然失败返回 `EXDEV`。
+    - **C 错误**：文件数据/inode 与目录项（dentry）分别归属文件与父目录两个对象，仅 `fsync(file_fd)` **不保证**新建或重命名的目录项掉电可恢复，必须再补一次 **`fsync(parent_dir_fd)`**！
+- id: files_034
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_durability_atomic
+  tags:
+  - atomic-write
+  - rsync
+  - dirty-bytes
+  - fsync
+  - durability
+  difficulty: 2
+  title: 生产文件发布原子性、脏页回写调优与落盘错误处置规范
+  prompt: 在运维大规模量化因子分发与高频写盘节点时，以下面向生产可靠性的工程规范中，**正确**的有：
+  options:
+  - key: A
+    text: 向活跃消费目录同步更新大文件时，优先采用默认 `rsync`（同目录临时文件 + 原子 `rename`）而非 `rsync --inplace`，同时确保存储分区预留足够的临时空间
+  - key: B
+    text: 在 256 GiB 以上大内存服务器上，将脏页回写阈值从默认的 `vm.dirty_background_ratio`/`vm.dirty_ratio` 改为固定绝对字节参数 `vm.dirty_background_bytes`/`vm.dirty_bytes`，可有效避免数十
+      GiB 脏页积压引发的秒级同步写阻塞尖刺
+  - key: C
+    text: 为避免 `fsync()` 返回 `EIO` 后内核清掉脏页标记导致简单重试误判成功（fsyncgate 陷阱），核心持久化服务遇到 `fsync()` `EIO` 时应视为严重故障立刻告警并终止当前不安全提交，按崩溃恢复流程重放或切主，而非静默重试一次
+      `fsync()` 后继续运行
+  - key: D
+    text: 发布数据文件时应将 staging 临时文件建在与目标同一文件系统的同目录下（如 `/data/.tmp`）再 `fsync` + `rename()`，而避免先写 `/tmp`（tmpfs）再跨盘
+      `mv` 导致 `EXDEV` 退化为非原子拷贝
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    本题四个选项全部正确，完整汇总了生产持久化与文件发布的四大工程铁律：
+
+    - **A 正确**：默认 `rsync` 走“同目录隐藏临时文件 + 原子 `rename()`”，对并发读者与 `mmap` 读者均安全（只要同分区空间够用）。
+    - **B 正确**：大内存机器用绝对字节上限替代百分比上限，把内核脏页缓冲压在可控范围内持续平滑下刷，避免周期性 `balance_dirty_pages` 秒级写停顿。
+    - **C 正确**：吸取 PostgreSQL fsyncgate 教训，遇到 `fsync()` `EIO` 绝不可靠原地重试 `fsync()` 蒙混过关。
+    - **D 正确**：只有源临时文件与目标位于**同一文件系统**内，`rename(2)` 才真正原子；跨文件系统（如 `tmpfs` → `ext4`）会报 `EXDEV` 使 `mv` 退化为非原子拷贝！
+- id: files_035
+  type: multi_choice
+  module: files
+  tracks:
+  - systems
+  chapter: fs_ops_tools
+  tags:
+  - iostat
+  - lsof
+  - df
+  - du
+  - troubleshooting
+  difficulty: 2
+  title: Linux 存储排障组合拳：iostat -x、lsof +L1 与 df vs du 差异归因
+  prompt: 在排查线上 Linux 服务器的磁盘空间告警与存储 I/O 延迟故障时，关于 `iostat -x`、`lsof +L1` 以及 `df` 与 `du` 统计口径差异的以下诊断经验，**正确**的有：
+  options:
+  - key: A
+    text: 当 `df -h` 显示已用空间远大于 `du -sh` 时，是因为 `du` 统计了所有被进程打开的 `(deleted)` 匿名大文件而 `df` 漏掉了它们，因此排查空间异常时绝无需运行
+      `lsof +L1`
+  - key: B
+    text: 通过 `iostat -xz 1` 诊断块设备瓶颈时，若同时看到 `r_await`/`w_await` 显著飙高且 `aqu-sz` 队列深度持续堆积，表明存储设备已存在明显 I/O 排队拥塞；而对于支持高并发的
+      NVMe SSD，单看 `%util` 接近 100% 并不足以断定其饱和
+  - key: C
+    text: 结合 `iotop -oP` 或 `pidstat -d 1` 可把整机块设备读写流量进一步下钻到具体罪魁祸首进程/线程的每秒读写字节数
+  - key: D
+    text: 对于包含大量未分配空洞的稀疏文件（Sparse File），`ls -lh` 显示的逻辑长度（`st_size`，如 `10 GiB`）可以远远大于 `du -h` 显示的实际物理块占用（`st_blocks`，如
+      `4 KiB`）
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    系统梳理 Linux 磁盘空间与 I/O 排障最常见的几大现象与验证工具：
+
+    - **B 正确**：`await` + `aqu-sz` + IOPS/MBps 才是判断现代 NVMe/RAID 真实饱和度的核心指标，切忌单凭 `%util` 误报。
+    - **C 正确**：`iostat` 看设备层全貌，`iotop`/`pidstat -d` 下钻到具体进程与线程，形成“设备 → 进程”的排障闭环。
+    - **D 正确**：稀疏文件仅记录逻辑长度而不为空洞分配物理块，因此常见 `ls -lh >> du -h`。
+    - **A 错误**：完全说反了！`df` 读取文件系统超级块统计，会**包含**已被 `unlink` 但仍被进程打开的 `(deleted)` 文件（以及挂载点覆盖隐藏的文件）；而 `du` 只遍历当前目录树可见文件，因此常见 **`df >> du`**，此时正要靠 **`lsof +L1`** 抓出 `(deleted)` 大户！

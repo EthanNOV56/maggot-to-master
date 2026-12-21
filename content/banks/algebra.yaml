@@ -1,0 +1,1220 @@
+module: algebra
+version: 1
+questions:
+- id: algebra_001
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - academy
+  - projection
+  difficulty: 1
+  title: 给暴露换单位
+  prompt: 含截距回归得到拟合值 4+6x，x 非常数。改用 v=2x+1，哪条直线给出相同拟合值？
+  options:
+  - key: A
+    text: 4+3v
+  - key: B
+    text: 1+3v
+  - key: C
+    text: 7+3v
+  - key: D
+    text: 4+12v
+  answer:
+  - B
+  explanation: 代入 x=(v−1)/2，常数项也要随原点移动。
+- id: algebra_002
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - academy
+  - projection
+  difficulty: 2
+  title: 审查中性化输出
+  prompt: 实数精确运算，含截距的普通最小二乘，暴露 x 非常数。哪些性质必然成立？
+  options:
+  - key: A
+    text: 残差与 x 内积为零
+  - key: B
+    text: 残差与 x 统计独立
+  - key: C
+    text: 再对残差用同一设计回归，拟合向量为零
+  - key: D
+    text: 加入一列 3x 后最优拟合向量不变
+  answer:
+  - A
+  - C
+  - D
+  explanation: 正规方程保证正交，再投影为零。重复列保持列空间。取 x 为 −1、0、1 等概率，y=x²，残差仍由 x 决定。
+- id: algebra_003
+  type: short_answer
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - academy
+  - projection
+  difficulty: 3
+  title: 排查漏掉的截距
+  prompt: x=(0,1,2)，y=(3,3,6)。同事只拟合 bx。算出其斜率并用残差诊断，再求含截距解并核验。
+  rubric_points:
+  - id: r1
+    text: 算出 xᵀy=15、xᵀx=5 和斜率 3
+    weight: 30
+  - id: r2
+    text: 列出无截距残差及其和，说明遗漏的正交条件
+    weight: 40
+  - id: r3
+    text: 给出修正截距、斜率和两个内积
+    weight: 30
+  model_answer: 过原点时 b=15/5=3，残差 (3,0,0) 与 x 正交，但和为 3，沿常数方向还能改进。中心化后 b=3/2，a=4−1.5=2.5。残差 (0.5,−1,0.5)，和与对
+    x 的内积均为零。
+  explanation: 只检验暴露内积会漏掉共同偏移。
+- id: algebra_004
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - academy
+  - covariance
+  difficulty: 1
+  title: 对冲头寸的符号
+  prompt: 两列收益的样本方差依次为 4、9，协方差 −3。使第二列减 b 倍第一列的样本方差最小时，b 是多少？
+  options:
+  - key: A
+    text: −0.75
+  - key: B
+    text: '0.75'
+  - key: C
+    text: −1/3
+  - key: D
+    text: −0.5
+  answer:
+  - A
+  explanation: 目标 9+6b+4b² 在 b=−3/4 处最小。−0.5 是相关系数。
+- id: algebra_005
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - academy
+  - covariance
+  difficulty: 2
+  title: 检查风险矩阵
+  prompt: 四个共同日期、五列完整收益，按列减均值，样本协方差为 C。哪些结论必然成立？
+  options:
+  - key: A
+    text: C 的秩可达到 4
+  - key: B
+    text: 存在非零 w 使 wᵀCw=0
+  - key: C
+    text: 所有特征值非负
+  - key: D
+    text: 每列样本方差为正就可求逆
+  answer:
+  - B
+  - C
+  explanation: 中心化后五列均在三维子空间中，秩至多 3。Gram 矩阵半正定，正对角无法排除线性依赖。
+- id: algebra_006
+  type: short_answer
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - academy
+  - covariance
+  difficulty: 3
+  title: 核对两份风险报表
+  prompt: 六个共同样本给出中心化内积 Sxx=8、Sxy=−4、Syy=12。含截距回归 y 对 x。计算斜率、残差样本方差、经典线性模型下的误差方差无偏估计，解释差异。
+  rubric_points:
+  - id: r1
+    text: 用内积比得到 −0.5
+    weight: 30
+  - id: r2
+    text: 由投影算 SSE=10，残差样本方差为 2
+    weight: 40
+  - id: r3
+    text: 给出误差方差估计 2.5，解释两个参数消耗的自由度及误差假设
+    weight: 30
+  model_answer: b=−4/8=−0.5，SSE=12−16/8=10。残差均值为零，描述样本用 10/5=2。给定设计，模型正确且误差均值零、同方差、互不相关时，截距与暴露占两个方向，估计噪声方差用
+    10/4=2.5。
+  explanation: 先确定报表要描述已实现残差还是估计模型噪声。
+- id: algebra_007
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - linear_algebra
+  - psd
+  - spd
+  - covariance
+  - matrix
+  difficulty: 2
+  title: 对称半正定（PSD）矩阵的等价性质与常见误区
+  prompt: 设 $A, B \in \mathbb{R}^{N \times N}$ 为实对称半正定（PSD）矩阵。关于 PSD 矩阵的数学性质，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: $A$ 的全部特征值均为非负实数（$\lambda_i \ge 0$），且其所有主对角线元素必定非负（$A_{ii} \ge 0$）
+  - key: B
+    text: 两个同阶对称半正定矩阵之和 $A + B$ 依然是对称半正定矩阵；特别地，若 $A$ 为 PSD、$B$ 为 SPD（对称正定），则 $A + B$ 必为 SPD
+  - key: C
+    text: 由于 $A$ 是半正定矩阵，因此 $A$ 矩阵内部的所有非对角元素 $A_{ij}$ 也必须大于等于 $0$
+  - key: D
+    text: 存在实矩阵 $C$ 使得 $A = C^T C$；且 $A$ 为对称正定（SPD）的充要条件之一是所有特征值严格大于 $0$（此时必可做唯一 Cholesky 分解 $A = L L^T$）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项严格证明与排雷：
+    - **A 正确**：实对称矩阵必有实特征值；取单位标准基向量 $e_i$ 代入定义 $x^T A x \ge 0$，立即得到 $e_i^T A e_i = A_{ii} \ge 0$（金融上即每个单资产的方差必须非负）。
+    - **B 正确**：对任意 $x \neq 0$，$x^T(A + B)x = x^T A x + x^T B x \ge 0$；若 $B$ 严格正定，则 $x^T B x > 0$，从而 $x^T(A + B)x > 0$（这正是 Ridge 回归 $X^T X + \lambda I$ 与 Ledoit–Wolf 收缩修复奇异矩阵的数学基石！）。
+    - **C 错误（高频误区）**：半正定矩阵的**非对角元素完全可以为负**！例如两只负相关股票的协方差矩阵 $\begin{pmatrix} 1 & -0.8 \\ -0.8 & 1 \end{pmatrix}$，特征值为 $1.8$ 和 $0.2$（严格正定），但非对角元 $-0.8 < 0$。
+    - **D 正确**：由谱分解 $A = Q \Lambda Q^T = (\Lambda^{1/2} Q^T)^T (\Lambda^{1/2} Q^T)$ 即得 $C = \Lambda^{1/2} Q^T$；特征值全大于 $0$ 等价于 SPD，此时存在唯一下三角正对角 Cholesky 因子 $L$ 使 $A = L L^T$。
+
+    综上，正确选项为 **A、B、D**。
+- id: algebra_008
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - cholesky
+  - monte_carlo
+  - correlation
+  difficulty: 2
+  title: 利用 Cholesky 分解生成相关二元正态随机向量
+  prompt: |-
+    在蒙特卡洛风险模拟中，需生成零均值二元正态收益向量 $r = (r_1, r_2)^T \sim \mathcal{N}(0, \Sigma)$，其中两资产的波动率分别为 $\sigma_1 = 2$、$\sigma_2 = 3$，相关系数为 $\rho = 0.6$。
+
+    已知 $z_1, z_2 \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1)$，通过 $\Sigma = L L^T$ 的下三角 Cholesky 因子 $L$ 构造 $r = L z$，则正确的线性变换为：
+  options:
+  - key: A
+    text: $r_1 = 2 z_1,\quad r_2 = 1.8 z_1 + 2.4 z_2$
+  - key: B
+    text: $r_1 = 2 z_1,\quad r_2 = 1.2 z_1 + 2.4 z_2$
+  - key: C
+    text: $r_1 = 2 z_1,\quad r_2 = 1.8 z_1 + 1.8 z_2$
+  - key: D
+    text: $r_1 = 2 z_1,\quad r_2 = 0.6 z_1 + 0.8 z_2$
+  answer:
+  - A
+  explanation: |-
+    首先写出目标协方差矩阵：
+
+    $$
+    \Sigma = \begin{pmatrix} \sigma_1^2 & \rho \sigma_1 \sigma_2 \\ \rho \sigma_1 \sigma_2 & \sigma_2^2 \end{pmatrix}
+    = \begin{pmatrix} 4 & 3.6 \\ 3.6 & 9 \end{pmatrix}
+    $$
+
+    对二元对称正定协方差矩阵，其唯一下三角 Cholesky 因子 $L$ 具有标准形式：
+
+    $$
+    L = \begin{pmatrix} \sigma_1 & 0 \\ \sigma_2 \rho & \sigma_2 \sqrt{1 - \rho^2} \end{pmatrix}
+    $$
+
+    代入 $\sigma_1 = 2,\; \sigma_2 = 3,\; \rho = 0.6$（注意到 $\sqrt{1 - 0.6^2} = \sqrt{0.64} = 0.8$）：
+    - $L_{11} = 2$
+    - $L_{21} = 3 \times 0.6 = 1.8$
+    - $L_{22} = 3 \times 0.8 = 2.4$
+
+    因此 $r = L z$ 给出 $r_1 = 2 z_1$、$r_2 = 1.8 z_1 + 2.4 z_2$。快速验算：
+    - $\text{Var}(r_1) = 4$；
+    - $\text{Var}(r_2) = 1.8^2 + 2.4^2 = 3.24 + 5.76 = 9 = \sigma_2^2$；
+    - $\text{Cov}(r_1, r_2) = 2 \times 1.8 = 3.6 = \rho \sigma_1 \sigma_2$。
+
+    **易错排查**：**D** 漏乘了 $\sigma_2 = 3$；**B** 算错了 $L_{21}$；**C** 算得 $\text{Var}(r_2) = 6.48 \neq 9$。故正确答案选 **A**。
+- id: algebra_009
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - pca
+  - eigendecomposition
+  - preprocessing
+  difficulty: 2
+  title: PCA 特征值分解的方差解释率与量纲标准化要求
+  prompt: 研究员对包含 4 个特征的股票截面数据做 PCA，特征分别为：总市值（单位：元，量级 $10^{10}$）、日换手率（量级 $10^{-2}$）、市净率倒数 BP（量级 $10^{-1}$）、20
+    日波动率（量级 $10^{-2}$）。若直接对**未标准化**的原始特征协方差矩阵做特征值分解，最可能出现以下哪种现象？
+  options:
+  - key: A
+    text: 由于特征值分解具有尺度不变性，是否做 Z-Score 标准化不会改变各主成分方向与方差解释占比
+  - key: B
+    text: 第一主成分（PC1）会对应四项特征近似等权合成的共同“市场因子”，各特征在第一特征向量上的载荷幅值相近
+  - key: C
+    text: 第一主成分（PC1）会几乎完全被量级最大的“总市值”主导，其解释方差占比接近 $100\%$，其余特征几乎被淹没
+  - key: D
+    text: 未标准化时各特征量纲差异会破坏样本协方差矩阵的对称性，使其失去实数特征值与正交特征向量保证
+  answer:
+  - C
+  explanation: |-
+    PCA 的数学优化目标是在单位球约束 $\|v\|_2 = 1$ 下最大化投影方差 $v^T \Sigma v$，解为最大特征值 $\lambda_1$ 对应的特征向量 $q_1$，其方差解释占比为 $\frac{\lambda_1}{\text{tr}(\Sigma)}$。
+
+    - **为何选 C**：各特征的方差位于 $\Sigma$ 的主对角线上。总市值以“元”计，其方差量级高达 $10^{20}$，而换手率、波动率的方差仅为 $10^{-4}$ 量级，两者相差 $24$ 个数量级！为了最大化投影方差 $v^T \Sigma v$，PC1 会几乎完全对齐总市值坐标轴（$q_1 \approx (1, 0, 0, 0)^T$），$\lambda_1 / \text{tr}(\Sigma) \approx 100\%$，彻底丧失多特征综合降维的意义。
+    - **为何排除 A**：协方差矩阵的 PCA **不具备尺度不变性**；在量纲不同时必须先对各特征做 Z-Score 标准化（等价于对**相关系数矩阵**做 PCA）。
+    - **为何排除 B**：“PC1 $\approx$ 等权市场因子”发生在对**同一量纲的股票收益率矩阵**做 PCA 时，而非量纲悬殊的异质特征表。
+    - **为何排除 D**：任意实随机向量的协方差矩阵永远是实对称半正定矩阵，必定有非负实特征值与正交特征向量。
+
+    综上选 **C**。
+- id: algebra_010
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - ridge
+  - condition_number
+  - svd
+  difficulty: 2
+  title: Ridge 解析解的特征值平移与病态矩阵改善
+  prompt: |-
+    设设计矩阵 $X \in \mathbb{R}^{T \times p}$ 的奇异值分解为 $X = U S V^T$，奇异值为 $d_1 \ge d_2 \ge \dots \ge d_p \ge 0$。在 Ridge（岭回归）解析解
+
+    $$
+    \hat{\beta}_{\text{ridge}} = (X^T X + \lambda I_p)^{-1} X^T y \qquad (\lambda > 0)
+    $$
+
+    中，加入正则项 $\lambda I_p$ 从矩阵谱（特征值）视角产生了什么核心效果？
+  options:
+  - key: A
+    text: 将 $X^T X$ 的所有非零特征值按统一比例缩小为 $\frac{d_i^2}{1 + \lambda}$，但零特征值仍保持为 $0$
+  - key: B
+    text: 将 $X^T X$ 的主特征值按 $\frac{d_i^2}{d_i^2+\lambda}$ 衰减而保持小特征值不变，从而在压低方差的同时增大矩阵条件数
+  - key: C
+    text: 将低于阈值 $\lambda$ 的小特征值通过硬阈值截断精确置为 $0$，从而产生低秩近似并生成大量精确为零的稀疏回归系数
+  - key: D
+    text: 将 $X^T X$ 全部特征值统一平移为 $d_i^2 + \lambda > 0$，确保矩阵正定可逆、压低条件数并重点收缩小奇异值方向
+  answer:
+  - D
+  explanation: |-
+    利用正交矩阵 $V$ 满足 $V V^T = I_p$，直接改写 $X^T X + \lambda I_p$：
+
+    $$
+    X^T X + \lambda I_p = V\,\text{diag}(d_1^2, \dots, d_p^2)\,V^T + \lambda V I_p V^T = V\,\text{diag}(d_1^2 + \lambda, \dots, d_p^2 + \lambda)\,V^T
+    $$
+
+    这一行恒等式揭示了 Ridge 回归的全部威力：
+    1. **严格正定可逆**：即使存在完全共线性或 $T < p$（某些 $d_i = 0$），平移后的特征值均为 $d_i^2 + \lambda \ge \lambda > 0$，保证矩阵必然可逆（排除 **A**）；
+    2. **条件数显著压缩**：所有特征值同步抬升 $+\lambda$，使 $\kappa(X^TX + \lambda I_p) = \frac{d_1^2 + \lambda}{d_p^2 + \lambda} < \frac{d_1^2}{d_p^2}$，而非衰减主特征值或维持小特征值不变（排除 **B**）；
+    3. **定向收缩低方差噪声**：将解析解代回预测值 $\hat{y}_{\text{ridge}} = \sum_{i} \frac{d_i^2}{d_i^2 + \lambda} (u_i^T y) u_i$，对大信号方向（$d_i^2 \gg \lambda$）收缩系数接近 $1$，对易放大噪声的小方向（$d_i^2 \ll \lambda$）强力压向 $0$；
+    4. 排除 **C**：Ridge 只做平滑谱收缩，既不像截断 SVD 那样把小特征值硬截断置零，也不像 Lasso（$\ell_1$ 正则）那样产生精确稀疏系数。
+
+    综上选 **D**。
+- id: algebra_011
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - rank_nullity
+  - fundamental_subspaces
+  difficulty: 1
+  title: 秩-零化度定理与矩阵四个基本子空间维数
+  prompt: 设实矩阵 $A \in \mathbb{R}^{5 \times 8}$ 的秩为 $\operatorname{rank}(A) = 3$。关于 $A$ 的四个基本子空间维数与正交补关系，以下哪项**正确**？
+  options:
+  - key: A
+    text: $\dim\mathcal{N}(A) = 2$，$\dim\mathcal{N}(A^T) = 5$，且列空间 $\mathcal{C}(A)$ 与零空间 $\mathcal{N}(A)$ 互为正交补
+  - key: B
+    text: $\dim\mathcal{N}(A) = 5$，$\dim\mathcal{N}(A^T) = 2$，行空间 $\mathcal{C}(A^T)$ 与零空间 $\mathcal{N}(A)$
+      在 $\mathbb{R}^8$ 中互为正交补
+  - key: C
+    text: $\dim\mathcal{N}(A) = 5$，$\dim\mathcal{N}(A^T) = 3$，列空间 $\mathcal{C}(A)$ 与左零空间 $\mathcal{N}(A^T)$
+      维数相等
+  - key: D
+    text: $\dim\mathcal{N}(A) = 3$，$\dim\mathcal{N}(A^T) = 2$，且任意向量 $b \in \mathbb{R}^5$ 都能写成 $Ax = b$ 的精确解
+  answer:
+  - B
+  explanation: |-
+    由 MIT 18.06 线性代数基本定理与秩-零化度定理（对 $A \in \mathbb{R}^{m \times n}$，$m = 5,\; n = 8,\; r = 3$）：
+    - **输入空间 $\mathbb{R}^8$**：行空间 $\mathcal{C}(A^T)$ 维数为 $r = 3$，零空间 $\mathcal{N}(A)$ 维数为 $n - r = 8 - 3 = 5$，两者在 $\mathbb{R}^8$ 中互为正交补；
+    - **输出空间 $\mathbb{R}^5$**：列空间 $\mathcal{C}(A)$ 维数为 $r = 3$，左零空间 $\mathcal{N}(A^T)$ 维数为 $m - r = 5 - 3 = 2$，两者在 $\mathbb{R}^5$ 中互为正交补。
+
+    逐项排除：
+    - **A 错**：把 $m - r$ 和 $n - r$ 写反了，且 $\mathcal{C}(A) \subset \mathbb{R}^5$ 与 $\mathcal{N}(A) \subset \mathbb{R}^8$ 根本不在同一个空间里；
+    - **C 错**：$\dim\mathcal{N}(A^T) = 5 - 3 = 2 \neq 3$；
+    - **D 错**：因为 $r = 3 < m = 5$，$A$ 不行满秩，列空间只是 $\mathbb{R}^5$ 中的 $3$ 维真子空间，并非所有 $b \in \mathbb{R}^5$ 都有精确解。
+
+    故正确选项为 **B**。
+- id: algebra_012
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - rank
+  - gram_matrix
+  difficulty: 2
+  title: 矩阵乘积秩不等式与实矩阵 Gram 保秩定理
+  prompt: 设 $A \in \mathbb{R}^{m \times n}$、$B \in \mathbb{R}^{n \times k}$ 为任意实矩阵。关于矩阵乘积的秩，以下说法**一定成立**的是：
+  options:
+  - key: A
+    text: $\text{rank}(A^T A) = \text{rank}(A A^T) = \text{rank}(A)$，且 $\text{rank}(AB) \le \min\big(\text{rank}(A),\,
+      \text{rank}(B)\big)$
+  - key: B
+    text: 当 $A$ 与 $B$ 均为非零实矩阵时，由于线性映射复合保留共同维度，有 $\text{rank}(AB) = \min\big(\text{rank}(A),\, \text{rank}(B)\big)$
+  - key: C
+    text: 若 $m < n$ 且 $A$ 行满秩，则 $n \times n$ 对称方阵 $A^T A$ 可通过列向量外积扩展达到 $\text{rank}(A^T A) = n$ 并成为可逆矩阵
+  - key: D
+    text: 若将条件推广至复矩阵 $Z \in \mathbb{C}^{m \times n}$，普通转置乘积 $Z^T Z$ 仍与共轭转置乘积保持同秩，即 $\text{rank}(Z^T Z) = \text{rank}(Z)$
+  answer:
+  - A
+  explanation: |-
+    逐项严格证明与排雷：
+    - **A 正确**：
+      1. 对实矩阵 $A$，任意 $x \in \mathcal{N}(A^T A)$ 满足 $0 = x^T A^T A x = \|Ax\|_2^2 \implies Ax = 0$，故 $\mathcal{N}(A^T A) = \mathcal{N}(A)$。结合秩-零化度定理得 $\operatorname{rank}(A^T A) = n - \dim\mathcal{N}(A^T A) = n - \dim\mathcal{N}(A) = \operatorname{rank}(A)$；对 $A^T$ 同理得 $\operatorname{rank}(A A^T) = \operatorname{rank}(A^T) = \operatorname{rank}(A)$。
+      2. 因为 $\mathcal{C}(AB) \subseteq \mathcal{C}(A)$ 且 $\mathcal{C}((AB)^T) = \mathcal{C}(B^T A^T) \subseteq \mathcal{C}(B^T)$，立即推出 $\operatorname{rank}(AB) \le \min(\operatorname{rank}(A), \operatorname{rank}(B))$。
+    - **B 错误**：反例取 $A = \begin{pmatrix} 1 & 0 \\ 0 & 0 \end{pmatrix}$、$B = \begin{pmatrix} 0 & 0 \\ 0 & 1 \end{pmatrix}$，两者秩均为 $1$，但 $AB = 0$，秩为 $0 < 1$。
+    - **C 错误**：当 $m < n$ 时，$\operatorname{rank}(A^T A) = \operatorname{rank}(A) \le m < n$，必然奇异不可逆（这也是小样本 $T < N$ 协方差矩阵奇异的根本原因）。
+    - **D 错误（经典复数反例）**：取 $Z = \begin{pmatrix} 1 \\ i \end{pmatrix} \in \mathbb{C}^{2 \times 1}$，$\operatorname{rank}(Z) = 1$，但普通转置乘积 $Z^T Z = 1^2 + i^2 = 0$，秩掉为 $0$！复数域必须用共轭转置 $Z^H Z$ 才满足 $\|Zx\|_2^2 = x^H Z^H Z x$。
+
+    综上选 **A**。
+- id: algebra_013
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - projection_matrix
+  - hat_matrix
+  - ols
+  difficulty: 2
+  title: 正交投影矩阵（帽子矩阵）的幂等性、特征值与迹
+  prompt: 设 $X \in \mathbb{R}^{n \times p}$（$n > p$）为列满秩设计矩阵，定义最小二乘正交投影矩阵（帽子矩阵）$P = X(X^T X)^{-1} X^T$ 与残差投影矩阵
+    $M = I_n - P$。关于 $P$ 和 $M$，以下说法**错误**的是：
+  options:
+  - key: A
+    text: $P$ 对称且幂等（$P^T = P,\; P^2 = P$），其全部特征值只能取 $0$ 或 $1$
+  - key: B
+    text: $\operatorname{tr}(P) = \operatorname{rank}(P) = p$，而残差投影矩阵满足 $\operatorname{tr}(M) = \operatorname{rank}(M)
+      = n - p$
+  - key: C
+    text: $P M = M P = 0$，且对任意响应向量 $y \in \mathbb{R}^n$ 均有 $\|Py\|_2 \le \|y\|_2$
+  - key: D
+    text: 因为 $P$ 由可逆矩阵 $(X^T X)^{-1}$ 构造而来，所以当 $n > p$ 时 $P$ 本身也是满秩可逆矩阵
+  answer:
+  - D
+  explanation: |-
+    正交投影矩阵 $P = X(X^T X)^{-1} X^T$ 是计量与线代的绝对核心：
+    - **A 正确**：直接计算 $P^T = X((X^TX)^{-1})^T X^T = P$，$P^2 = X(X^TX)^{-1}(X^TX)(X^TX)^{-1}X^T = P$。若 $Pv = \lambda v$（$v \neq 0$），则 $\lambda v = Pv = P^2 v = \lambda^2 v \implies \lambda \in \{0, 1\}$。
+    - **B 正确**：利用迹循环不变性，$\operatorname{tr}(P) = \operatorname{tr}\big((X^T X)^{-1} X^T X\big) = \operatorname{tr}(I_p) = p$。因为 $P$ 的特征值只有 $0$ 和 $1$，迹（特征值和）严格等于非零特征值个数即 $\operatorname{rank}(P) = p$；同理 $M = I_n - P$ 对称幂等，$\operatorname{tr}(M) = \operatorname{rank}(M) = n - p$。
+    - **C 正确**：$PM = P(I - P) = P - P^2 = 0$，且 $\|y\|_2^2 = \|Py + My\|_2^2 = \|Py\|_2^2 + \|My\|_2^2 \ge \|Py\|_2^2$。
+    - **D 错误**：$P \in \mathbb{R}^{n \times n}$ 的秩仅为 $p < n$，它有 $n - p$ 个特征值严格为 $0$（将正交补子空间全部压成零向量），因此当 $n > p$ 时 $P$ **必然奇异不可逆**！
+
+    本题选错误项，故为 **D**。
+- id: algebra_014
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - ols
+  - orthogonality
+  - least_squares
+  difficulty: 2
+  title: 最小二乘的几何正交条件与截距项残差和性质
+  prompt: 在包含常数截距项（即设计矩阵 $X$ 的第一列为全 $1$ 向量 $\mathbf{1}$）的普通最小二乘回归 $\min_{\beta} \|y - X\beta\|_2^2$ 中，记拟合值为
+    $\hat{y} = X\hat{\beta}$、残差为 $e = y - \hat{y}$。从正交投影几何视角看，以下哪项必然成立？
+  options:
+  - key: A
+    text: 残差向量 $e$ 与原始响应向量 $y$ 保持正交（$e^T y = 0$），由此导出拟合值范数满足 $\|\hat{y}\|_2^2 = \|y\|_2^2 + \|e\|_2^2$
+  - key: B
+    text: 因为正规方程最小化了残差平方和，即使设计矩阵 $X$ 不包含常数截距列 $\mathbf{1}$，残差各分量之和 $\sum_{i=1}^n e_i$ 仍等于 $0$
+  - key: C
+    text: 残差与特征列及拟合值正交（$X^T e = 0,\; \hat{y}^T e = 0$），满足 $\|y\|_2^2 = \|\hat{y}\|_2^2 + \|e\|_2^2$ 且因含截距列有
+      $\sum_{i=1}^n e_i = 0$
+  - key: D
+    text: 在含截距项的回归模型中，样本决定系数 $R^2$ 几何上等价于残差向量 $e$ 与特征列空间 $\mathcal{C}(X)$ 夹角余弦的平方
+  answer:
+  - C
+  explanation: |-
+    最小二乘正规方程 $X^T(y - X\hat{\beta}) = 0$ 的几何语言就是：**残差 $e$ 垂直于列空间 $\mathcal{C}(X)$ 中的每一个向量**。
+    - 因为 $\hat{y} = X\hat{\beta} \in \mathcal{C}(X)$，立刻得 $\hat{y}^T e = \hat{\beta}^T X^T e = 0$；
+    - 由勾股定理得 $\|y\|_2^2 = \|\hat{y} + e\|_2^2 = \|\hat{y}\|_2^2 + \|e\|_2^2$（故 **A 错**，实际上 $e^T y = e^T(\hat{y} + e) = \|e\|_2^2 \ge 0$，并非零）；
+    - 因为截距列 $\mathbf{1} \in \mathcal{C}(X)$，正交性 $X^T e = 0$ 的第一行就是 $\mathbf{1}^T e = \sum_{i=1}^n e_i = 0$（若不含截距列则 $\mathbf{1}$ 未必在 $\mathcal{C}(X)$ 内，残差和不必为零，故 **B 错**）；
+    - **D 错**：残差 $e$ 与 $\mathcal{C}(X)$ 夹角恒为 $90^\circ$（余弦为 $0$）；中心化后 $R^2$ 是 $\tilde{y}$ 与 $\tilde{\hat{y}}$ 夹角余弦的平方。
+
+    综上选 **C**。
+- id: algebra_015
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - projection_matrix
+  - subspace
+  - factor_neutralization
+  difficulty: 2
+  title: 两个正交投影矩阵之和仍是正交投影矩阵的充要条件
+  prompt: 设 $P_1, P_2 \in \mathbb{R}^{n \times n}$ 为两个正交投影矩阵（即满足 $P_i^T = P_i$ 且 $P_i^2 = P_i$），分别投影到子空间 $V_1,
+    V_2 \subseteq \mathbb{R}^n$。则矩阵之和 $P = P_1 + P_2$ 仍然是一个正交投影矩阵的**充要条件**是：
+  options:
+  - key: A
+    text: $P_1 P_2 = 0$（等价于两个子空间互相正交，$V_1 \perp V_2$）
+  - key: B
+    text: $P_1 P_2 = P_2 P_1$（两投影矩阵满足乘法可交换性）
+  - key: C
+    text: $\operatorname{rank}(P_1) + \operatorname{rank}(P_2) \le n$
+  - key: D
+    text: $P_1$ 与 $P_2$ 的列空间交集仅包含零向量（$V_1 \cap V_2 = \{0\}$）
+  answer:
+  - A
+  explanation: |-
+    直接用正交投影矩阵的定义（对称 + 幂等）推导：
+    1. 对称性自动满足：$(P_1 + P_2)^T = P_1^T + P_2^T = P_1 + P_2$；
+    2. 检验幂等性 $(P_1 + P_2)^2 = P_1 + P_2$：
+
+    $$
+    (P_1 + P_2)^2 = P_1^2 + P_1 P_2 + P_2 P_1 + P_2^2 = P_1 + P_2 + (P_1 P_2 + P_2 P_1)
+    $$
+
+    因此充要条件是 $P_1 P_2 + P_2 P_1 = 0$。现左乘 $P_1$ 得 $P_1 P_2 + P_1 P_2 P_1 = 0$，右乘 $P_1$ 得 $P_1 P_2 P_1 + P_2 P_1 = 0$，两式相减得 $P_1 P_2 = P_2 P_1$，代回 $P_1 P_2 + P_2 P_1 = 0$ 立即推出：
+
+    $$
+    2 P_1 P_2 = 0 \iff P_1 P_2 = 0
+    $$
+
+    几何含义极其直观：只有当 $V_1 \perp V_2$ 时，投影到直和空间 $V_1 \oplus V_2$ 才等于分别投影再相加！
+    - **反例排错**：
+      - **B 错**：取 $P_1 = P_2 \neq 0$，显然可交换，但 $P_1 + P_2 = 2 P_1$ 特征值为 $2$，不再幂等；
+      - **C、D 错**：二维平面里两条夹角 $45^\circ$ 的直线满足维数之和 $\le 2$ 且交集为 $\{0\}$，但 $P_1 + P_2$ 并非投影矩阵（这也正是量化因子中性化中，行业与市值列空间不互相正交，故不能简单把两次单独回归的拟合值直接相加减的线代原因！）。
+
+    综上选 **A**。
+- id: algebra_016
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_rank_proj
+  tags:
+  - linear_algebra
+  - subspaces
+  - projection_matrix
+  - least_squares
+  difficulty: 2
+  title: 基本子空间、正交投影与幂等矩阵辨析
+  prompt: 关于线性空间分解、幂等矩阵与最小二乘正交投影，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 任意实矩阵 $A \in \mathbb{R}^{m \times n}$ 的列空间 $\mathcal{C}(A)$ 与左零空间 $\mathcal{N}(A^T)$ 构成 $\mathbb{R}^m$
+      的正交直和分解，即 $\mathbb{R}^m = \mathcal{C}(A) \oplus \mathcal{N}(A^T)$
+  - key: B
+    text: 若实矩阵 $P$ 仅满足幂等条件 $P^2 = P$ 而不对称（$P^T \ne P$），它仍然是沿着某个方向投影的斜投影矩阵，其特征值仍只可能是 $0$ 或 $1$，且仍有 $\operatorname{tr}(P)
+      = \operatorname{rank}(P)$
+  - key: C
+    text: 对任意列满秩矩阵 $X$ 与其列空间的任意一组不同基（即令 $\tilde{X} = X C$，其中 $C$ 为可逆方阵），正交投影矩阵满足 $\tilde{P} = \tilde{X}(\tilde{X}^T
+      \tilde{X})^{-1}\tilde{X}^T = X(X^T X)^{-1} X^T = P$，只取决于列空间本身而与基的选取无关
+  - key: D
+    text: 对任意矩阵 $A \in \mathbb{R}^{m \times n}$ 与 $B \in \mathbb{R}^{n \times k}$，恒成立 $\operatorname{rank}(A
+      + B) = \operatorname{rank}(A) + \operatorname{rank}(B)$（假设同型）
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：这是四个基本子空间的核心结构，确保任何 $b \in \mathbb{R}^m$ 都能唯一拆成 $b = b_{\parallel} + b_{\perp}$（$b_{\parallel} \in \mathcal{C}(A),\; b_{\perp} \in \mathcal{N}(A^T)$），正是最小二乘存在唯一投影的根基。
+    - **B 正确**：幂等矩阵 $P^2 = P$ 的极小多项式整除 $\lambda(\lambda - 1)$，因此无重根、必可对角化，特征值仅取 $0$ 或 $1$，从而 $\operatorname{tr}(P) = \text{特征值 } 1 \text{ 的重数} = \operatorname{rank}(P)$；区别仅在于非对称时列空间与零空间不正交（斜投影，可能导致 $\|Px\|_2 > \|x\|_2$）。
+    - **C 正确**：代入 $\tilde{X} = XC$（$C$ 可逆）直接化简：
+      $$\tilde{P} = X C (C^T X^T X C)^{-1} C^T X^T = X C C^{-1}(X^T X)^{-1} (C^T)^{-1} C^T X^T = X(X^T X)^{-1} X^T = P$$
+      这也是为什么把特征做任意可逆线性变换（或用 QR 正交基 $Q$ 替换 $X$ 得到 $P = Q Q^T$），OLS 拟合值 $\hat{y}$ 与残差 $e$ 丝毫不变！
+    - **D 错误**：矩阵加法的秩只满足次可加不等式 $\operatorname{rank}(A + B) \le \operatorname{rank}(A) + \operatorname{rank}(B)$（例如 $B = -A \neq 0$ 时 $\operatorname{rank}(A + B) = 0$）。
+
+    综上，正确选项为 **A、B、C**。
+- id: algebra_017
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - linear_algebra
+  - eigenvalues
+  - trace
+  - determinant
+  - spectral_theorem
+  difficulty: 2
+  title: 利用迹、二次迹与行列式速算逆矩阵的迹
+  prompt: 设 $A \in \mathbb{R}^{3 \times 3}$ 为实对称矩阵，已知 $\operatorname{tr}(A) = 6$，$\operatorname{tr}(A^2) =
+    14$，$\det(A) = 6$。则逆矩阵 $A^{-1}$ 的迹 $\operatorname{tr}(A^{-1})$ 等于多少？
+  options:
+  - key: A
+    text: $\dfrac{7}{3}$
+  - key: B
+    text: $\dfrac{5}{3}$
+  - key: C
+    text: $\dfrac{11}{6}$
+  - key: D
+    text: $\dfrac{14}{6}$
+  answer:
+  - C
+  explanation: |-
+    设实对称矩阵 $A$ 的三个实特征值为 $\lambda_1, \lambda_2, \lambda_3$（因 $\det(A) = 6 \neq 0$，所有特征值非零且 $A^{-1}$ 的特征值为 $\lambda_1^{-1}, \lambda_2^{-1}, \lambda_3^{-1}$）。
+
+    由迹和行列式的特征值恒等式：
+    - $\lambda_1 + \lambda_2 + \lambda_3 = \operatorname{tr}(A) = 6$；
+    - $\lambda_1^2 + \lambda_2^2 + \lambda_3^2 = \operatorname{tr}(A^2) = 14$；
+    - $\lambda_1 \lambda_2 \lambda_3 = \det(A) = 6$。
+
+    利用完全平方恒等式求两两乘积之和：
+
+    $$
+    \lambda_1\lambda_2 + \lambda_2\lambda_3 + \lambda_3\lambda_1
+    = \frac{(\lambda_1 + \lambda_2 + \lambda_3)^2 - (\lambda_1^2 + \lambda_2^2 + \lambda_3^2)}{2}
+    = \frac{36 - 14}{2} = 11
+    $$
+
+    于是立刻得到 $\operatorname{tr}(A^{-1})$：
+
+    $$
+    \operatorname{tr}(A^{-1}) = \frac{1}{\lambda_1} + \frac{1}{\lambda_2} + \frac{1}{\lambda_3}
+    = \frac{\lambda_1\lambda_2 + \lambda_2\lambda_3 + \lambda_3\lambda_1}{\lambda_1\lambda_2\lambda_3}
+    = \frac{11}{6}
+    $$
+
+    （顺带验算：本例三个特征值恰好就是 $1, 2, 3$，$1 + \frac{1}{2} + \frac{1}{3} = \frac{11}{6}$！）故正确选项为 **C**。
+- id: algebra_018
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_eigen_psd
+  tags:
+  - linear_algebra
+  - spectral_theorem
+  - rayleigh_quotient
+  - eigenvalues
+  difficulty: 2
+  title: 实对称矩阵谱定理、Rayleigh 商极值与相似变换性质
+  prompt: 关于方阵的特征值分解、实对称矩阵谱定理及 Rayleigh 商，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 实对称矩阵 $A \in \mathbb{R}^{n \times n}$ 的全部特征值均为实数，且对应于不同特征值的特征向量必然互相正交
+  - key: B
+    text: 若实方阵 $A \in \mathbb{R}^{n \times n}$ 的全部特征值均为实数，则存在正交矩阵 $Q$ 使其正交对角化为 $A = Q \Lambda Q^T$
+  - key: C
+    text: 对实对称矩阵 $A$，任意非零向量 $x \in \mathbb{R}^n$ 的 Rayleigh 商均满足 $\lambda_{\min}(A) \le \frac{x^T A x}{x^T
+      x} \le \lambda_{\max}(A)$，上下界分别在最小和最大特征向量处取到
+  - key: D
+    text: 若 $A$ 为对称正定矩阵（SPD），则其逆矩阵 $A^{-1}$ 同样为对称正定矩阵，且特征值恰为 $A$ 的特征值的倒数
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    逐项分析：
+    - **A 正确**：实对称矩阵谱定理的核心结论；若 $Av_1 = \lambda_1 v_1,\; Av_2 = \lambda_2 v_2$（$\lambda_1 \ne \lambda_2$），则 $\lambda_1 v_1^T v_2 = (Av_1)^T v_2 = v_1^T A v_2 = \lambda_2 v_1^T v_2 \implies v_1^T v_2 = 0$。
+    - **B 错误**：反例取非对称剪切矩阵 $A = \begin{pmatrix} 1 & 1 \\ 0 & 1 \end{pmatrix}$，特征值全为实数 $1$，但它甚至不可对角化（只有 $1$ 个线性无关特征向量）；即使可对角化，若 $A$ 不对称（更一般地，非正规矩阵 $A^T A \ne A A^T$），其特征向量也未必互相正交。
+    - **C 正确**：在正交特征基下令 $y = Q^T x$，则 $\frac{x^T A x}{x^T x} = \frac{\sum \lambda_i y_i^2}{\sum y_i^2}$，是特征值的凸加权平均，必然夹在 $[\lambda_{\min}, \lambda_{\max}]$ 之间。
+    - **D 正确**：由 $A = Q\Lambda Q^T$（$\Lambda$ 对角元全 $> 0$），立刻得 $A^{-1} = Q \Lambda^{-1} Q^T$，对称且全部特征值 $\lambda_i^{-1} > 0$，仍为 SPD。
+
+    综上，正确选项为 **A、C、D**。
+- id: algebra_019
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - svd
+  - eckart_young
+  - low_rank
+  difficulty: 2
+  title: Eckart-Young 定理与最优秩-k 近似的精确误差
+  prompt: |-
+    某 $100 \times 50$ 的因子载荷矩阵 $A$ 仅有 $4$ 个非零奇异值，按降序排列为：
+
+    $$
+    \sigma_1 = 10, \quad \sigma_2 = 6, \quad \sigma_3 = 4, \quad \sigma_4 = 3
+    $$
+
+    现构造截断 SVD 的秩-$2$ 近似矩阵 $A_2 = \sigma_1 u_1 v_1^T + \sigma_2 u_2 v_2^T$。由 Eckart–Young–Mirsky 定理，在所有秩不超过 $2$ 的矩阵中，$A_2$ 达到的最小谱范数误差 $\|A - A_2\|_2$ 与最小 Frobenius 范数误差 $\|A - A_2\|_F$ 分别为：
+  options:
+  - key: A
+    text: $\|A - A_2\|_2 = 3$，$\|A - A_2\|_F = 7$
+  - key: B
+    text: $\|A - A_2\|_2 = 5$，$\|A - A_2\|_F = 25$
+  - key: C
+    text: $\|A - A_2\|_2 = 4$，$\|A - A_2\|_F = 7$
+  - key: D
+    text: $\|A - A_2\|_2 = 4$，$\|A - A_2\|_F = 5$
+  answer:
+  - D
+  explanation: |-
+    由 Eckart–Young–Mirsky 定理，截断前 $k$ 个奇异值得到的 $A_k = \sum_{i=1}^k \sigma_i u_i v_i^T$ 是所有 $\operatorname{rank}(B) \le k$ 的矩阵中，在谱范数（2-范数）与 Frobenius 范数意义下的全局最优近似，其残差矩阵为 $A - A_k = \sum_{i=k+1}^r \sigma_i u_i v_i^T$：
+    - **谱范数误差**等于被丢弃的最大奇异值：
+
+    $$
+    \|A - A_2\|_2 = \sigma_3 = 4
+    $$
+
+    - **Frobenius 范数误差**等于被丢弃奇异值的平方和开根号（因为正交变换保持 Frobenius 范数不变）：
+
+    $$
+    \|A - A_2\|_F = \sqrt{\sigma_3^2 + \sigma_4^2} = \sqrt{4^2 + 3^2} = \sqrt{25} = 5
+    $$
+
+    **易错排查**：**C** 忘了平方再开根号而直接加成了 $4 + 3 = 7$；**B** 算成了 $\|A - A_2\|_F^2 = 25$。故正确选项为 **D**。
+- id: algebra_020
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - svd
+  - pseudoinverse
+  - minimum_norm
+  difficulty: 2
+  title: Moore-Penrose 伪逆与欠定线性系统的最小范数解
+  prompt: 设特征矩阵 $X \in \mathbb{R}^{T \times p}$ 在小样本高维场景下满足 $T < p$（行满秩，方程 $X\beta = y$ 存在无穷多组零残差精确解），其 SVD
+    为 $X = U \Sigma V^T$，Moore–Penrose 伪逆定义为 $X^+ = V \Sigma^+ U^T$。则利用伪逆给出的解 $\hat{\beta} = X^+ y$ 具有什么核心几何与优化性质？
+  options:
+  - key: A
+    text: 在所有满足 $X\beta = y$ 的精确解中，$\hat{\beta} = X^+ y$ 唯一最小化欧氏范数 $\|\beta\|_2$，且严格落在行空间 $\mathcal{C}(X^T)$
+      内
+  - key: B
+    text: 在所有满足 $X\beta = y$ 的解中，$\hat{\beta} = X^+ y$ 唯一最小化 $\ell_1$ 范数 $\|\beta\|_1$，因此自动产生高度稀疏的因子权重
+  - key: C
+    text: 构造伪逆奇异值矩阵 $\Sigma^+$ 时，应将 $\Sigma$ 对角线上的零奇异值替换为极大正数 $1/\epsilon$，而将其余非零奇异值保持原值不变
+  - key: D
+    text: 伪逆解 $\hat{\beta} = X^+ y$ 等价于把正则化系数 $\lambda \to \infty$ 时的 Ridge 回归极限
+  answer:
+  - A
+  explanation: |-
+    理解 Moore–Penrose 伪逆在超参数插值回归（Over-parameterized Linear Regression）中的作用：
+    - **A 正确**：任意满足 $X\beta = y$ 的解都可以写成 $\beta = \beta_{\text{row}} + \beta_{\text{null}}$，其中 $\beta_{\text{row}} \in \mathcal{C}(X^T)$ 且 $\beta_{\text{null}} \in \mathcal{N}(X)$。由于两子空间正交，$\|\beta\|_2^2 = \|\beta_{\text{row}}\|_2^2 + \|\beta_{\text{null}}\|_2^2$。因为 $X^+ y = V \Sigma^+ U^T y = \sum_{i=1}^r \frac{u_i^T y}{\sigma_i} v_i$ 仅由前 $r$ 个右奇异向量（即 $\mathcal{C}(X^T)$ 的基）线性组合而成，其零空间分量 $\beta_{\text{null}} = 0$，故在所有最小二乘解中**唯一最小化 $\|\beta\|_2$**！
+    - **B 错误**：最小化 $\ell_1$ 范数对应 Basis Pursuit / Lasso，不能由线性算子 $X^+ y$ 给出。
+    - **C 错误**：$\Sigma^+$ 的构造规则是把**非零奇异值**取倒数 $1/\sigma_i$，**零奇异值仍保持为 $0$**，然后转置。
+    - **D 错误**：恰好相反！伪逆解是 **$\lambda \to 0^+$** 时的 Ridge 回归极限：$\lim_{\lambda \to 0^+} (X^T X + \lambda I)^{-1} X^T y = \sum_{i=1}^r \lim_{\lambda \to 0^+} \frac{\sigma_i}{\sigma_i^2 + \lambda}(u_i^T y) v_i = X^+ y$（当 $\lambda \to \infty$ 时 Ridge 解趋于 $0$）。
+
+    综上选 **A**。
+- id: algebra_021
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - condition_number
+  - numerical_stability
+  - svd
+  difficulty: 2
+  title: 条件数平方灾难：为何 QR/SVD 数值精度远胜正规方程
+  prompt: 某多因子回归设计矩阵 $X \in \mathbb{R}^{500 \times 20}$ 的 2-范数条件数为 $\kappa_2(X) = \frac{\sigma_{\max}(X)}{\sigma_{\min}(X)}
+    = 10^6$。在 IEEE-754 双精度浮点（float64，机器精度 $\epsilon_{\text{mach}} \approx 2.2 \times 10^{-16}$，约 $16$ 位十进制有效数字）下，比较“直接解正规方程
+    $(X^T X)\beta = X^T y$”与“用 QR/SVD 直接分解 $X$ 求解”的数值误差量级，以下说法**最准确**的是：
+  options:
+  - key: A
+    text: 正规方程与 QR/SVD 求解的是同一凸二次目标的数学精确解，因此在 float64 精度下两者的相对误差均由 $\kappa_2(X)$ 决定，同为约 $10$ 位有效数字
+  - key: B
+    text: 正规方程先通过 $X^T X$ 对样本维度做内积聚合，可将条件数开方压降至 $\sqrt{\kappa_2(X)} = 10^3$，在 float64 下反而比 SVD 保留更多有效数字
+  - key: C
+    text: 正规方程显式构造 $X^T X$ 使条件数平方至 $\kappa_2(X^T X) = 10^{12}$，仅剩约 $4$ 位有效数字；QR/SVD 保持条件数 $10^6$，可保留约 $10$
+      位有效数字
+  - key: D
+    text: 当设计矩阵 $X$ 列满秩且满足 $\sigma_{\min}(X) > 0$ 时，线性系统存在唯一精确解，条件数仅影响迭代法收敛速度而不影响直接法的浮点精度
+  answer:
+  - C
+  explanation: |-
+    这是数值线性代数最核心的工程原则之一：
+    - 因为 $X^T X$ 的特征值等于 $X$ 奇异值的平方 $\sigma_i^2$，所以其条件数精确满足平方关系：
+
+    $$
+    \kappa_2(X^T X) = \frac{\sigma_{\max}^2(X)}{\sigma_{\min}^2(X)} = \big(\kappa_2(X)\big)^2 = (10^6)^2 = 10^{12}
+    $$
+
+    - 在机器精度 $\epsilon_{\text{mach}} \approx 10^{-16}$ 的 float64 环境下，粗略经验法则是“条件数为 $10^k$ 约损失 $k$ 位十进制有效数字”：
+      - **正规方程法**：损失约 $12$ 位，仅剩 $16 - 12 \approx 4$ 位有效数字（若 $\kappa_2(X) = 10^8$，正规方程 $\kappa = 10^{16}$ 会彻底吞光精度、甚至把正定矩阵算奇异！）；
+      - **Householder QR / SVD**：直接作用于 $X$，误差放大受 $\kappa_2(X) = 10^6$ 控制（在零残差或小残差情形下），仍能稳定保留约 $10$ 位有效数字。
+
+    这正是 `numpy.linalg.lstsq` 与 `scipy.linalg.lstsq` 底层默认采用 SVD/QR 而绝不直接求 `(X.T @ X)^(-1) @ X.T @ y` 的原因。综上选 **C**。
+- id: algebra_022
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - cholesky
+  - complexity
+  - numerical_methods
+  difficulty: 2
+  title: Cholesky 分解的计算复杂度、数值稳定性与退化边界
+  prompt: 对 $n \times n$ 对称正定（SPD）协方差矩阵 $\Sigma$ 做 Cholesky 分解 $\Sigma = L L^T$（用于求解线性系统或蒙特卡洛相关采样）。关于 Cholesky
+    分解的计算特性与边界条件，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 运算量约 $\frac{1}{3} n^3$（约为 LU 分解的一半），对 SPD 矩阵无需选主元即数值稳定；但若 $\Sigma$ 仅半正定含零特征值，标准 Cholesky 会因零主元失败
+  - key: B
+    text: 由于利用了对称下三角结构，Cholesky 分解的浮点运算量降至 $O(n^2)$，与分解后的单次前代回代同阶，面对 $N = 3000$ 稠密协方差阵可线性扩展
+  - key: C
+    text: 对任意非奇异实对称矩阵 $\Sigma$（即使包含负特征值），均可通过正负主元开方构造实下三角矩阵 $L$，使其满足 $\Sigma = L L^T$
+  - key: D
+    text: 对严格正定矩阵 $\Sigma$，即使不限制下三角因子 $L$ 的主对角元符号（允许主对角元为负），满足 $\Sigma = L L^T$ 的实下三角分解在矩阵意义下依然唯一
+  answer:
+  - A
+  explanation: |-
+    逐项验证 Cholesky 分解的核心工程与数学细节：
+    - **A 正确**：
+      1. **复杂度**：利用对称性只计算下三角，标准 Cholesky 需 $\approx \frac{1}{3} n^3$ flops（LU 需 $\approx \frac{2}{3} n^3$ flops）；
+      2. **稳定性**：SPD 矩阵满足 $L_{ii}^2 = \Sigma_{ii} - \sum_{k < i} L_{ik}^2 > 0$，所有元素平方和受 $\Sigma$ 对角元严格约束（$\|L\|_F^2 = \operatorname{tr}(\Sigma)$），因此**无需选主元**即可无条件后向稳定；
+      3. **退化边界**：一旦 $\Sigma$ 奇异半正定（如 $T < N$ 样本协方差），算法在某步会算得 $L_{ii}^2 \le 0$（遇到零或微小负主元）从而开方失败，此时应改用带主元 Cholesky（Pivoted Cholesky）或谱分解 $\Sigma^{1/2} = Q \Lambda_+^{1/2}$。
+    - **B 错误**：Cholesky 仍是三次方复杂度 $\frac{1}{3} n^3$，并非 $O(n^2)$（$O(n^2)$ 是分解好 $L$ 之后单次前代/回代解 $L L^T x = b$ 的代价）。
+    - **C 错误**：若存在实矩阵 $L$ 使 $\Sigma = L L^T$，则对任意 $x$ 必有 $x^T \Sigma x = \|L^T x\|_2^2 \ge 0$，含负特征值的矩阵不可能有实 Cholesky 分解。
+    - **D 错误**：仅当强制要求**主对角元全严格为正**（$L_{ii} > 0$）时 $L$ 才唯一；若允许负对角元，给任意一列乘 $-1$（即 $L D$，其中 $D_{ii} \in \{\pm 1\}$）都有 $(LD)(LD)^T = L L^T$，共有 $2^n$ 个解！
+
+    综上选 **A**。
+- id: algebra_023
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - svd
+  - pseudoinverse
+  - fundamental_subspaces
+  difficulty: 2
+  title: SVD 与四个基本子空间、范数及伪逆的综合性质
+  prompt: 设秩为 $r$ 的实矩阵 $A \in \mathbb{R}^{m \times n}$ 的完整奇异值分解为 $A = U \Sigma V^T$，奇异值为 $\sigma_1 \ge \dots
+    \ge \sigma_r > 0$。以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 左奇异矩阵 $U$ 的前 $r$ 列构成列空间 $\mathcal{C}(A)$ 的标准正交基，后 $m - r$ 列构成左零空间 $\mathcal{N}(A^T)$ 的标准正交基
+  - key: B
+    text: 右奇异矩阵 $V$ 的前 $r$ 列构成行空间 $\mathcal{C}(A^T)$ 的标准正交基，后 $n - r$ 列构成零空间 $\mathcal{N}(A)$ 的标准正交基
+  - key: C
+    text: 矩阵的谱范数 $\|A\|_2 = \sigma_1$，Frobenius 范数满足 $\|A\|_F = \sqrt{\sum_{i=1}^r \sigma_i^2}$
+  - key: D
+    text: 对于一般秩亏矩阵 $A$（$r < \min(m, n)$），其 Moore–Penrose 伪逆 $A^+ = V \Sigma^+ U^T$ 通过对非零奇异值取倒数构造，可同时满足 $A^+
+      A = I_n$ 与 $A A^+ = I_m$
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项解析：
+    - **A、B 正确**：SVD 一次性为四个基本子空间同时提供了标准正交基——这也是 Strang 称 SVD 为“线性代数巅峰定理”的原因。
+    - **C 正确**：因正交矩阵 $U, V$ 保持欧氏范数不变，故 $\|A\|_2 = \max_{\|x\|_2=1} \|U\Sigma V^T x\|_2 = \max_{\|y\|_2=1} \|\Sigma y\|_2 = \sigma_1$，且 $\|A\|_F^2 = \operatorname{tr}(A^T A) = \operatorname{tr}(\Sigma^T \Sigma) = \sum_{i=1}^r \sigma_i^2$。
+    - **D 错误**：$A^+ A = V (\Sigma^+ \Sigma) V^T$ 是向行空间 $\mathcal{C}(A^T)$ 的**正交投影矩阵**，仅当 $A$ 列满秩（$r = n$）时才等于 $I_n$；$A A^+ = U (\Sigma \Sigma^+) U^T$ 是向列空间 $\mathcal{C}(A)$ 的**正交投影矩阵**，仅当 $A$ 行满秩（$r = m$）时才等于 $I_m$。一般情形下它们只满足 Moore–Penrose 四条件：$A A^+ A = A,\; A^+ A A^+ = A^+,\; (A A^+)^T = A A^+,\; (A^+ A)^T = A^+ A$。
+
+    综上，正确选项为 **A、B、C**。
+- id: algebra_024
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_svd_cholesky
+  tags:
+  - linear_algebra
+  - pca
+  - svd
+  - cholesky
+  difficulty: 3
+  title: PCA（协方差 vs 相关矩阵）与 SVD/Cholesky 实战辨析
+  prompt: 在量化多因子降维（PCA）与蒙特卡洛风险模拟（Cholesky）的工程实践中，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对去均值数据矩阵 $\tilde{X} \in \mathbb{R}^{T \times p}$ 直接做 SVD（$\tilde{X} = U S V^T$），右奇异矩阵 $V$ 的各列即为协方差矩阵
+      $\hat{\Sigma} = \frac{1}{T-1}\tilde{X}^T \tilde{X}$ 的主成分方向，且第 $k$ 主成分方差为 $\frac{s_k^2}{T - 1}$，全程避免了显式计算
+      $\tilde{X}^T \tilde{X}$
+  - key: B
+    text: 对 $p$ 个先做过 Z-Score 标准化（均值为 $0$、方差为 $1$）的特征做 PCA，等价于对其相关系数矩阵 $R$ 做特征值分解，且全部特征值之和严格等于 $p$
+  - key: C
+    text: 在统计套利中，对股票收益率矩阵做 PCA 提取的前 $k$ 个最大方差主成分浓缩了截面最主要的信息结构，因此对应于对未来股票超额收益预测力（IC）最强的 $k$ 个 Alpha 因子
+  - key: D
+    text: 给定对称正定协方差矩阵 $\Sigma = L L^T$ 与独立标准正态向量 $z \sim \mathcal{N}(0, I_n)$，线性变换 $r = \mu + L z$ 精确服从多元正态分布
+      $\mathcal{N}(\mu, \Sigma)$
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：$\hat{\Sigma} = \frac{1}{T-1}\tilde{X}^T \tilde{X} = V \left(\frac{1}{T-1} S^T S\right) V^T$，这就是 `sklearn.decomposition.PCA` 默认使用 SVD 而非先算协方差矩阵再做 EVD 的数学与数值依据。
+    - **B 正确**：标准化后每个特征方差均为 $1$，协方差矩阵即相关系数矩阵 $R$，对角元全为 $1$，故 $\sum_{i=1}^p \lambda_i = \operatorname{tr}(R) = p$。
+    - **C 错误（量化实战高发误区！）**：PCA 是**无监督**方差最大化方法，它只看特征/收益矩阵自身的方差结构（$X$ 的方差），完全不看预测目标 $y$！在股票收益矩阵里，PC1～PC5 往往是市场 Beta、大小盘、行业轮动等**共同风险因子（Risk Factors）**，方差极大但未必有正 Alpha；许多真正赚钱的统计套利 Alpha 反而藏在剔除前 $k$ 个主成分之后的**低方差残差空间**里！
+    - **D 正确**：正态分布的仿射变换仍服从正态分布，均值 $\mathbb{E}[\mu + Lz] = \mu$，协方差 $\operatorname{Cov}(\mu + Lz) = L I_n L^T = \Sigma$。
+
+    综上，正确选项为 **A、B、D**。
+- id: algebra_025
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - matrix_calculus
+  - quadratic_form
+  - gradient
+  difficulty: 1
+  title: 非对称矩阵二次型的梯度与 Hessian 陷阱
+  prompt: |-
+    设 $A \in \mathbb{R}^{n \times n}$ 为**不一定对称**的实方阵，$b \in \mathbb{R}^n$ 为常向量。定义标量函数：
+
+    $$
+    f(x) = x^T A x + b^T x
+    $$
+
+    在标准分母布局（梯度与 $x$ 同为 $n \times 1$ 列向量）下，$f(x)$ 的梯度 $\nabla_x f(x)$ 与 Hessian 矩阵 $\nabla_x^2 f(x)$ 分别为：
+  options:
+  - key: A
+    text: $\nabla_x f(x) = 2 A x + b$，$\nabla_x^2 f(x) = 2 A$
+  - key: B
+    text: $\nabla_x f(x) = A x + b$，$\nabla_x^2 f(x) = A$
+  - key: C
+    text: $\nabla_x f(x) = (A - A^T) x + b$，$\nabla_x^2 f(x) = A - A^T$
+  - key: D
+    text: $\nabla_x f(x) = (A + A^T) x + b$，$\nabla_x^2 f(x) = A + A^T$
+  answer:
+  - D
+  explanation: |-
+    用一阶微分法三行搞定，永不记错：
+
+    $$
+    \begin{aligned}
+    df &= (dx)^T A x + x^T A\, dx + b^T dx \\
+    &= x^T A^T dx + x^T A\, dx + b^T dx \qquad (\text{标量转置等于自身}) \\
+    &= \big((A + A^T)x + b\big)^T dx
+    \end{aligned}
+    $$
+
+    由此立刻读出梯度与 Hessian：
+
+    $$
+    \nabla_x f(x) = (A + A^T) x + b, \qquad \nabla_x^2 f(x) = A + A^T
+    $$
+
+    **核心直觉**：二次型 $x^T A x = x^T \left(\frac{A + A^T}{2}\right) x$ 只依赖矩阵 $A$ 的**对称部分** $\frac{A + A^T}{2}$（反对称部分 $\frac{A - A^T}{2}$ 满足 $x^T S x \equiv 0$ 恒为零！）。只有当 $A$ 本身对称（$A = A^T$）时，$(A + A^T)x$ 才退化为 $2Ax$。直接写 $2Ax$（选项 **A**）是矩阵求导最经典的新手失误。故正确选项为 **D**。
+- id: algebra_026
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - matrix_calculus
+  - trace_trick
+  difficulty: 2
+  title: 迹技巧（Trace Trick）与多目标矩阵回归闭式求导
+  prompt: |-
+    设 $\Sigma \in \mathbb{R}^{p \times p}$ 为对称正定矩阵，$M \in \mathbb{R}^{p \times k}$ 为给定矩阵。为求解矩阵变量 $W \in \mathbb{R}^{p \times k}$ 的最小化问题：
+
+    $$
+    \min_{W \in \mathbb{R}^{p \times k}} \; L(W) = \operatorname{tr}(W^T \Sigma W) - 2 \operatorname{tr}(M^T W)
+    $$
+
+    利用矩阵迹求导法则，其梯度 $\nabla_W L(W)$ 与全局最优解 $W^*$ 分别为：
+  options:
+  - key: A
+    text: $\nabla_W L(W) = \Sigma W - 2 M$，$W^* = 2 \Sigma^{-1} M$
+  - key: B
+    text: $\nabla_W L(W) = 2 \Sigma W - 2 M$，$W^* = \Sigma^{-1} M$
+  - key: C
+    text: $\nabla_W L(W) = 2 W \Sigma - 2 M$，$W^* = M \Sigma^{-1}$
+  - key: D
+    text: $\nabla_W L(W) = 2 \Sigma W - 2 M^T$，$W^* = \Sigma^{-1} M^T$
+  answer:
+  - B
+  explanation: |-
+    利用矩阵微分与迹的循环不变性（且 $\operatorname{tr}(Z^T) = \operatorname{tr}(Z)$）：
+
+    $$
+    \begin{aligned}
+    dL &= \operatorname{tr}\big((dW)^T \Sigma W + W^T \Sigma\, dW\big) - 2 \operatorname{tr}(M^T dW) \\
+    &= \operatorname{tr}(W^T \Sigma^T dW) + \operatorname{tr}(W^T \Sigma\, dW) - 2 \operatorname{tr}(M^T dW) \\
+    &= \operatorname{tr}\big((2\Sigma W - 2M)^T dW\big) \qquad (\text{利用 } \Sigma = \Sigma^T)
+    \end{aligned}
+    $$
+
+    由标准恒等式 $dL = \operatorname{tr}\big((\nabla_W L)^T dW\big)$，立刻读出：
+
+    $$
+    \nabla_W L(W) = 2\Sigma W - 2M
+    $$
+
+    令梯度为零并左乘 $\Sigma^{-1}$，得全局最优解 $W^* = \Sigma^{-1} M$。（也可逐列拆解验证：设 $W = [w_1, \dots, w_k]$、$M = [m_1, \dots, m_k]$，目标函数恰为 $\sum_{j=1}^k (w_j^T \Sigma w_j - 2 m_j^T w_j)$，每列最优解均为 $w_j^* = \Sigma^{-1} m_j$，立刻排除维度都不匹配的 **C、D**！）
+
+    故正确选项为 **B**。
+- id: algebra_027
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - matrix_calculus
+  - log_det
+  - mle
+  difficulty: 3
+  title: 对数行列式求导与多元正态协方差 MLE 推导
+  prompt: |-
+    设 $x_1, \dots, x_T \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(\mu, \Sigma)$（$\Sigma \succ 0$），记样本散布矩阵 $S = \sum_{t=1}^T (x_t - \hat{\mu})(x_t - \hat{\mu})^T$，并记精度矩阵 $\Theta = \Sigma^{-1}$。忽略常数项后，关于 $\Theta$ 的负对数似然可利用迹技巧写为：
+
+    $$
+    \ell(\Theta) = -\frac{T}{2} \ln\det(\Theta) + \frac{1}{2}\operatorname{tr}(S \Theta)
+    $$
+
+    已知一般可逆矩阵对数行列式的梯度公式为 $\nabla_X \ln\det(X) = X^{-T}$，据此求得 $\nabla_\Theta \ell(\Theta)$ 与协方差矩阵的 MLE 估计量 $\hat{\Sigma}_{\text{MLE}}$ 为：
+  options:
+  - key: A
+    text: $\nabla_\Theta \ell(\Theta) = -\dfrac{T}{2}\Theta^{-1} + \dfrac{1}{2} S$，$\hat{\Sigma}_{\text{MLE}}
+      = \dfrac{1}{T} S$
+  - key: B
+    text: $\nabla_\Theta \ell(\Theta) = -\dfrac{T}{2}\Theta^{-1} + \dfrac{1}{2} S$，$\hat{\Sigma}_{\text{MLE}}
+      = \dfrac{1}{T - 1} S$
+  - key: C
+    text: $\nabla_\Theta \ell(\Theta) = -\dfrac{T}{2}\Theta + \dfrac{1}{2} S$，$\hat{\Sigma}_{\text{MLE}} =
+      \dfrac{1}{T} S^{-1}$
+  - key: D
+    text: $\nabla_\Theta \ell(\Theta) = \dfrac{T}{2}\Theta^{-1} + \dfrac{1}{2} S$，$\hat{\Sigma}_{\text{MLE}}
+      = \dfrac{1}{T} S$
+  answer:
+  - A
+  explanation: |-
+    记住矩阵微积分两大王牌公式：
+    1. $\nabla_X \ln\det(X) = X^{-T}$（当 $X = \Theta$ 对称正定时，$\Theta^{-T} = \Theta^{-1}$）；
+    2. $\nabla_X \operatorname{tr}(A^T X) = A$（因 $S$ 对称，$\operatorname{tr}(S\Theta) = \operatorname{tr}(S^T \Theta)$，故梯度为 $S$）。
+
+    将两项求导直接相加：
+
+    $$
+    \nabla_\Theta \ell(\Theta) = -\frac{T}{2}\Theta^{-1} + \frac{1}{2} S = 0 \implies \Theta^{-1} = \frac{1}{T} S
+    $$
+
+    因为 $\Sigma = \Theta^{-1}$，立刻得到多元正态协方差的极大似然估计：
+
+    $$
+    \hat{\Sigma}_{\text{MLE}} = \frac{1}{T}\sum_{t=1}^{T}(x_t - \bar{x})(x_t - \bar{x})^T = \frac{1}{T} S
+    $$
+
+    **易错排查**：**B** 把无偏样本协方差的分母 $T - 1$ 与 MLE 的分母 $T$ 混为一谈！MLE 分母严格是 $T$（存在微小负偏差），除以 $T - 1$ 是 Bessel 无偏修正后的估计量。故正确选项为 **A**。
+- id: algebra_028
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - sherman_morrison
+  - online_rls
+  difficulty: 2
+  title: Sherman-Morrison 秩-1 逆更新与在线递推最小二乘加速
+  prompt: 设 $A \in \mathbb{R}^{p \times p}$ 可逆，$u, v \in \mathbb{R}^p$ 为列向量，已知 $A^{-1}$ 已提前算好。在高频在线递推最小二乘（RLS）中，每到达一条新样本
+    $x_t$ 需将 $A_{t-1} = X_{t-1}^T X_{t-1}$ 更新为 $A_t = A_{t-1} + x_t x_t^T$ 并更新其逆矩阵。根据 Sherman–Morrison 公式，$(A
+    + u v^T)^{-1}$ 的精确表达式及在线单步更新复杂度为：
+  options:
+  - key: A
+    text: $(A + uv^T)^{-1} = A^{-1} + \dfrac{A^{-1} u v^T A^{-1}}{1 + v^T A^{-1} u}$（需 $1 + v^T A^{-1} u \ne
+      0$），单步更新复杂度 $O(p^2)$
+  - key: B
+    text: $(A + uv^T)^{-1} = A^{-1} - \dfrac{A^{-1} u v^T A^{-1}}{1 - v^T A^{-1} u}$（需 $1 - v^T A^{-1} u \ne
+      0$），单步更新复杂度 $O(p^2)$
+  - key: C
+    text: $(A + uv^T)^{-1} = A^{-1} - \dfrac{A^{-1} u v^T A^{-1}}{1 + v^T A^{-1} u}$（需 $1 + v^T A^{-1} u \ne
+      0$），单步更新复杂度 $O(p^2)$
+  - key: D
+    text: $(A + uv^T)^{-1} = A^{-1} - \dfrac{A^{-1} u v^T A^{-1}}{v^T A^{-1} u}$（需 $v^T A^{-1} u \ne 0$），单步更新复杂度
+      $O(p)$
+  answer:
+  - C
+  explanation: |-
+    用“一维退化验证法”一秒核对符号，永远不会背反：
+    取 $p = 1$ 标量情形 $A = a, u = b, v = 1$，应满足：
+
+    $$
+    \frac{1}{a + b} = \frac{1}{a} - \frac{\frac{1}{a} \cdot b \cdot \frac{1}{a}}{1 + \frac{b}{a}} = \frac{1}{a} - \frac{b}{a(a + b)} = \frac{a + b - b}{a(a + b)} = \frac{1}{a + b}
+    $$
+
+    立刻看出公式中间必须是**减号**、分母必须是 **$1 + v^T A^{-1} u$**（瞬间秒杀 **A、B、D**）！
+
+    再核对严格矩阵验证：
+
+    $$
+    (A + u v^T)\left(A^{-1} - \frac{A^{-1} u v^T A^{-1}}{1 + v^T A^{-1} u}\right)
+    = I + u v^T A^{-1} - \frac{u v^T A^{-1} + u (v^T A^{-1} u) v^T A^{-1}}{1 + v^T A^{-1} u}
+    = I + u v^T A^{-1} - u v^T A^{-1} = I
+    $$
+
+    且由矩阵行列式引理 $\det(A + uv^T) = \det(A)(1 + v^T A^{-1} u)$，矩阵可逆当且仅当 $1 + v^T A^{-1} u \neq 0$。计算时只需两次矩阵向量乘（$A^{-1} u$ 与 $v^T A^{-1}$）加一次外积减法，时间复杂度严格为 **$O(p^2)$**，远快于每次重做矩阵求逆/Cholesky 的 $O(p^3)$。故正确选项为 **C**。
+- id: algebra_029
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - woodbury
+  - barra
+  - covariance
+  difficulty: 3
+  title: Woodbury 矩阵恒等式加速 Barra 多因子协方差求逆
+  prompt: |-
+    在 Barra 多因子风险模型中，$N = 3000$ 只股票的协方差矩阵表示为低秩因子项加对角特质风险项：
+
+    $$
+    \Sigma = D + B F B^T
+    $$
+
+    其中 $D \in \mathbb{R}^{N \times N}$ 为正对角特质方差矩阵，$B \in \mathbb{R}^{N \times K}$ 为因子暴露矩阵，$F \in \mathbb{R}^{K \times K}$ 为严格正定因子协方差矩阵（因子数 $K = 30 \ll N$）。利用 Woodbury 矩阵恒等式计算 $\Sigma^{-1}$ 或求解 $\Sigma^{-1}\mu$ 时，其精确逆矩阵表达式与主导时间复杂度为：
+  options:
+  - key: A
+    text: $\Sigma^{-1} = D^{-1} + D^{-1} B (F^{-1} + B^T D^{-1} B)^{-1} B^T D^{-1}$，求解 $\Sigma^{-1}\mu$ 主导复杂度为
+      $O(N^2 K)$
+  - key: B
+    text: $\Sigma^{-1} = D^{-1} - D^{-1} B (F + B^T D B)^{-1} B^T D^{-1}$，求解 $\Sigma^{-1}\mu$ 主导复杂度为 $O(N K^2
+      + K^3)$
+  - key: C
+    text: $\Sigma^{-1} = D^{-1} - B (F^{-1} + B^T B)^{-1} B^T$，求解 $\Sigma^{-1}\mu$ 主导复杂度为 $O(N K + K^3)$
+  - key: D
+    text: $\Sigma^{-1} = D^{-1} - D^{-1} B (F^{-1} + B^T D^{-1} B)^{-1} B^T D^{-1}$，求解 $\Sigma^{-1}\mu$ 主导复杂度为
+      $O(N K^2 + K^3)$
+  answer:
+  - D
+  explanation: |-
+    套用一般 Woodbury 矩阵恒等式：
+
+    $$
+    (A + U C V)^{-1} = A^{-1} - A^{-1} U \big(C^{-1} + V A^{-1} U\big)^{-1} V A^{-1}
+    $$
+
+    令 $A = D,\; U = B,\; C = F,\; V = B^T$，直接代入得：
+
+    $$
+    \Sigma^{-1} = (D + B F B^T)^{-1} = D^{-1} - D^{-1} B \big(F^{-1} + B^T D^{-1} B\big)^{-1} B^T D^{-1}
+    $$
+
+    **复杂度拆解（算 $\Sigma^{-1} \mu$ 时注意不要把 $N \times N$ 稠密逆显式乘出来，而是从右往左做矩阵-向量乘！）**：
+    1. 对角矩阵求逆 $D^{-1}$：$O(N)$；
+    2. 计算 $K \times K$ 矩阵 $M = F^{-1} + B^T D^{-1} B$：计算 $B^T D^{-1} B$ 需 $O(N K^2)$，$F^{-1}$ 与 $M^{-1}$ 仅需 $O(K^3)$；
+    3. 从右到左求 $\Sigma^{-1}\mu = D^{-1}\mu - D^{-1} B \big(M^{-1} (B^T D^{-1}\mu)\big)$：只需 $O(NK + K^2)$。
+
+    因此总主导复杂度为 **$O(N K^2 + K^3)$**！对 $N = 3000, K = 30$，$N^3 = 2.7 \times 10^{10}$，而 $NK^2 + K^3 \approx 2.7 \times 10^6$，足足提速 **10,000 倍**！
+
+    **易错排查**：**A** 符号错写成加号；**B** 括号内漏了 $F^{-1}$ 与 $D^{-1}$；**C** 漏掉了外侧的 $D^{-1}$ 与内侧的 $D^{-1}$。故正确选项为 **D**。
+- id: algebra_030
+  type: single_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - ridge
+  - svd
+  - degrees_of_freedom
+  difficulty: 2
+  title: Ridge 回归的奇异值阻尼系数与有效自由度精确计算
+  prompt: |-
+    设去中心化后的设计矩阵 $X \in \mathbb{R}^{100 \times 3}$ 的全部奇异值为 $\sigma_1 = 4,\; \sigma_2 = 2,\; \sigma_3 = 1$。在 Ridge 回归 $\min_\beta \|y - X\beta\|_2^2 + \lambda \|\beta\|_2^2$ 中取正则化参数 $\lambda = 4$。
+
+    已知 Ridge 解析解可写作 $\hat{\beta}_{\text{ridge}} = \sum_{i=1}^3 \frac{\sigma_i}{\sigma_i^2 + \lambda}(u_i^T y) v_i$，其平滑矩阵 $H_\lambda = X(X^T X + \lambda I)^{-1} X^T$ 的迹定义为**有效自由度** $\operatorname{df}(\lambda) = \operatorname{tr}(H_\lambda)$。则当 $\lambda = 4$ 时，该 Ridge 模型的有效自由度 $\operatorname{df}(4)$ 为多少？
+  options:
+  - key: A
+    text: $3.0$
+  - key: B
+    text: $1.5$
+  - key: C
+    text: $1.2$
+  - key: D
+    text: $2.0$
+  answer:
+  - B
+  explanation: |-
+    将 $X = U \Sigma V^T$ 代入 Ridge 平滑矩阵 $H_\lambda$：
+
+    $$
+    H_\lambda = U \Sigma V^T \big(V(\Sigma^T \Sigma + \lambda I)V^T\big)^{-1} V \Sigma^T U^T
+    = U\,\operatorname{diag}\!\left(\frac{\sigma_1^2}{\sigma_1^2 + \lambda},\, \frac{\sigma_2^2}{\sigma_2^2 + \lambda},\, \frac{\sigma_3^2}{\sigma_3^2 + \lambda},\, 0, \dots, 0\right) U^T
+    $$
+
+    因此有效自由度等于各奇异值方向收缩比例之和：
+
+    $$
+    \operatorname{df}(\lambda) = \operatorname{tr}(H_\lambda) = \sum_{i=1}^{3} \frac{\sigma_i^2}{\sigma_i^2 + \lambda}
+    $$
+
+    代入 $\sigma_1^2 = 16,\; \sigma_2^2 = 4,\; \sigma_3^2 = 1$ 及 $\lambda = 4$：
+
+    $$
+    \operatorname{df}(4) = \frac{16}{16 + 4} + \frac{4}{4 + 4} + \frac{1}{1 + 4} = \frac{16}{20} + \frac{4}{8} + \frac{1}{5} = 0.8 + 0.5 + 0.2 = 1.5
+    $$
+
+    顺带体会 Ridge 的定向阻尼威力：最大奇异值方向仅收缩了 $20\%$（保留 $0.8$ 自由度），而最小噪声方向被狠狠压掉了 $80\%$（只剩 $0.2$ 自由度）！故正确选项为 **B**。
+- id: algebra_031
+  type: multi_choice
+  module: algebra
+  tracks:
+  - math
+  chapter: la_matrix_calc
+  tags:
+  - linear_algebra
+  - matrix_calculus
+  - trace_trick
+  - matrix_inverse_derivative
+  difficulty: 2
+  title: 矩阵微积分恒等式、迹循环性与逆矩阵求导辨析
+  prompt: 关于常用矩阵微积分与迹运算恒等式（分母布局），以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对任意相容维度的矩阵 $A, B, C$，迹满足循环不变性 $\operatorname{tr}(ABC) = \operatorname{tr}(CAB) = \operatorname{tr}(BCA)$，但一般不满足任意置换（通常
+      $\operatorname{tr}(ABC) \ne \operatorname{tr}(BAC)$）
+  - key: B
+    text: 对标量参数 $t$ 依赖的可逆矩阵函数 $A(t)$，其逆矩阵导数恒满足 $\dfrac{d}{dt}\big(A(t)^{-1}\big) = -A(t)^{-1}\dfrac{dA(t)}{dt}A(t)^{-1}$
+  - key: C
+    text: 对任意矩阵 $A, X \in \mathbb{R}^{m \times n}$，恒有 $\nabla_X \operatorname{tr}(A^T X) = A$ 与 $\nabla_X \operatorname{tr}(A
+      X^T) = A$
+  - key: D
+    text: 对任意（不必对称的）可逆方阵 $X \in \mathbb{R}^{n \times n}$，恒有 $\nabla_X \ln|\det(X)| = X^{-1}$
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项验证：
+    - **A 正确**：循环移位成立，但任意交换一般不成立（例如构造非对称 $3 \times 3$ 矩阵很容易得到 $\operatorname{tr}(ABC) \neq \operatorname{tr}(BAC)$；仅当矩阵全对称时 $\operatorname{tr}(BAC) = \operatorname{tr}((BAC)^T) = \operatorname{tr}(CAB) = \operatorname{tr}(ABC)$）。
+    - **B 正确**：对恒等式 $A(t) A(t)^{-1} = I$ 两边关于 $t$ 求导得 $\frac{dA}{dt} A^{-1} + A \frac{d(A^{-1})}{dt} = 0$，左乘 $A^{-1}$ 即得 $-A^{-1}\frac{dA}{dt}A^{-1}$。
+    - **C 正确**：$\operatorname{tr}(A^T X) = \operatorname{tr}(A X^T) = \sum_{i,j} A_{ij} X_{ij}$，对每个元素 $X_{ij}$ 求偏导显然等于 $A_{ij}$，故梯度为 $A$。
+    - **D 错误（经典转置陷阱）**：由 Jacobi 公式 $d\ln|\det(X)| = \operatorname{tr}(X^{-1} dX) = \operatorname{tr}\big((X^{-T})^T dX\big)$，正确梯度是 **$X^{-T}$** 而非 $X^{-1}$！只有当 $X$ 是对称矩阵时两者才重合。
+
+    综上，正确选项为 **A、B、C**。

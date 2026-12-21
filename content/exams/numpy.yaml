@@ -1,0 +1,16 @@
+id: numpy_basics
+title: NumPy 数组自测
+description: 根据数组布局、索引和广播规则判断计算结果。
+track: data
+guide_ref: numpy
+duration_minutes: 15
+shuffle_options_default: true
+sections:
+  - id: single
+    title: 单选题
+    question_ids: [numpy_007, numpy_008, numpy_009, numpy_010, numpy_011, numpy_012]
+    points_per_question: 10
+  - id: multiple
+    title: 多选题
+    question_ids: [numpy_002, numpy_003]
+    points_per_question: 20

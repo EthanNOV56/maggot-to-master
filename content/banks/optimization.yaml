@@ -1,0 +1,2087 @@
+module: optimization
+version: 1
+questions:
+- id: optimization_001
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - kelly_criterion
+  - portfolio_sizing
+  - log_utility
+  - overbetting
+  difficulty: 2
+  title: 凯利准则最优下注比例与过度下注（Over-betting）风险
+  prompt: |-
+    某量化策略简化为独立重复的二元下注博弈：每轮胜率 $p = 0.6$（败率 $q = 0.4$），净赔率 $b = 1$（赢则按本轮下注额净赚 $1:1$，输则亏光本轮下注额）。交易员每轮固定投入当前总资金的比例 $f \in [0, 1)$，目标是最大化长期对数财富增长率：
+
+    $$
+    g(f) = \mathbb{E}\!\left[\ln\frac{W_t}{W_{t-1}}\right] = p \ln(1 + b f) + q \ln(1 - f)
+    $$
+
+    关于该博弈的凯利最优比例 $f^*$ 以及过度下注（Over-betting）对长期复合增长的影响，下列哪项**正确**？
+  options:
+  - key: A
+    text: $f^* = 60\%$（等于胜率 $p$），且只要不押上全部本金（$f < 100\%$），长期对数增长率 $g(f)$ 始终严格为正
+  - key: B
+    text: $f^* = 20\%$，且若采用双倍凯利（$f = 40\%$），长期对数增长率会翻倍，只是短期净值波动变大
+  - key: C
+    text: $f^* = 40\%$，且采用半凯利（$f = 20\%$）时长期对数增长率恰好降至最优值的一半
+  - key: D
+    text: $f^* = 20\%$，且当过度下注至 $f \ge 2f^* = 40\%$ 时，长期对数增长率 $g(f)$ 已转为负值（长期财富几乎必然趋近于 $0$）
+  answer:
+  - D
+  explanation: |-
+    **1. 凯利最优比例 $f^*$ 推导**
+    对严格凹函数 $g(f) = p \ln(1 + bf) + q \ln(1 - f)$ 求导并令一阶条件为零：
+
+    $$
+    g'(f) = \frac{p b}{1 + bf} - \frac{q}{1 - f} = 0 \implies f^* = \frac{p b - q}{b} = p - \frac{q}{b}
+    $$
+
+    代入 $p = 0.6,\; q = 0.4,\; b = 1$ 得：
+
+    $$
+    f^* = 0.6 - 0.4 = 0.20 = 20\%
+    $$
+
+    对应最优单轮对数增长率 $g(0.2) = 0.6 \ln(1.2) + 0.4 \ln(0.8) \approx +0.0201 > 0$。
+
+    **2. 过度下注（Over-betting）的致命悬崖**
+    检验双倍凯利 $f = 2f^* = 0.40$ 处的对数增长率（无需计算器即可精确判号）：
+
+    $$
+    g(0.4) = 0.6\ln(1.4) + 0.4\ln(0.6) = \frac{1}{5}\ln\!\left(1.4^3 \times 0.6^2\right) = \frac{1}{5}\ln(2.744 \times 0.36) = \frac{1}{5}\ln(0.98784) < 0
+    $$
+
+    因为 $g(f)$ 在 $[0.2, 1)$ 上严格单调递减，所以对所有 $f \ge 0.40$ 均有 $g(f) \le g(0.4) < 0$！由强大数定律，$\frac{1}{T}\ln(W_T / W_0) \xrightarrow{\text{a.s.}} g(f) < 0$，即财富 $W_T \xrightarrow{\text{a.s.}} 0$（哪怕你手握 $60\%$ 胜率的正期望策略，过度加杠杆照样几乎必然破产！）。
+
+    **连续时间对比与实盘实践（Half-Kelly）**：
+    - 在连续时间 GBM 近似下，$g(f) \approx f\mu - \frac{1}{2}f^2\sigma^2$ 为开口向下的抛物线：顶点在 $f^* = \frac{\mu}{\sigma^2}$，$g(2f^*) = 0$，$f > 2f^*$ 时 $g(f) < 0$（离散二元下注因 $\ln(1-f)$ 左尾更陡，在 $2f^*$ 处就已经小于 $0$）。
+    - 在 **半凯利（Half-Kelly，$f = 0.5 f^*$）** 处，抛物线二次近似给出 $g(0.5 f^*) = \frac{3}{4} g(f^*)$（本题精确验证：$g(0.1) \approx 0.01504$，保留了约 $74.7\%$ 的最高增速，同时将方差砍掉 $75\%$、大幅降低最大回撤！）。这也是为什么实盘 Quant 宁可保守用半凯利（防参数估计误差导致的隐性 Over-betting），也绝不轻易超配 Full Kelly。
+
+    综上，正确答案选 **D**。
+- id: optimization_002
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - multivariate_calculus
+  - hessian
+  - saddle_point
+  - second_order_conditions
+  difficulty: 2
+  title: 多元函数 Hessian 矩阵、二阶充分条件与鞍点（Saddle Point）分类
+  prompt: |-
+    考虑二元光滑目标函数 $f: \mathbb{R}^2 \to \mathbb{R}$：
+
+    $$
+    f(x, y) = x^3 + y^3 - 3xy
+    $$
+
+    先求出该函数在 $\mathbb{R}^2$ 上的全部实数驻点（$\nabla f(x, y) = \mathbf{0}$），再利用 Hessian 矩阵 $\nabla^2 f(x, y)$ 的特征值符号对各驻点进行二阶分类，下列结论**正确**的是：
+  options:
+  - key: A
+    text: 共有 $(0, 0)$ 与 $(1, 1)$ 两个驻点：$(0, 0)$ 处 Hessian 特征值为 $\pm 3$（严格鞍点），$(1, 1)$ 处特征值为 $3, 9$（严格局部极小点但非全局极小）
+  - key: B
+    text: 共有 $(0, 0)$ 与 $(1, 1)$ 两个驻点：$(0, 0)$ 处 Hessian 行列式为 $+9$（局部极大点），$(1, 1)$ 处特征值为 $3, 9$（全局唯一极小点）
+  - key: C
+    text: 共有 $(0, 0)$、$(1, 1)$ 与 $(-1, -1)$ 三个驻点：$(0, 0)$ 为退化拐点，$(1, 1)$ 为局部极小点，$(-1, -1)$ 为局部极大点
+  - key: D
+    text: 共有 $(0, 0)$ 与 $(1, 1)$ 两个驻点：$(0, 0)$ 处 Hessian 主对角元素全为零故为半正定极小点，$(1, 1)$ 处因非对角元为负而呈鞍点结构
+  answer:
+  - A
+  explanation: |-
+    **1. 求解一阶驻点（$\nabla f = \mathbf{0}$）**
+    计算梯度并令其为零：
+    $$
+    \nabla f(x, y) = \begin{pmatrix} 3x^2 - 3y \\ 3y^2 - 3x \end{pmatrix} = \begin{pmatrix} 0 \\ 0 \end{pmatrix}
+    \implies \begin{cases} y = x^2 \\ x = y^2 \end{cases}
+    $$
+    将 $y = x^2$ 代入第二式得 $x^4 - x = x(x - 1)(x^2 + x + 1) = 0$。在实数域上仅有 $x = 0$ 与 $x = 1$ 两解（$x = -1$ 并不满足 $y = x^2 = 1 \ne -1$，排除 C），对应全部实驻点为 **$(0, 0)$** 与 **$(1, 1)$**。
+
+    **2. 计算 Hessian 矩阵并做二阶分类**
+    $$
+    H(x, y) = \nabla^2 f(x, y) = \begin{pmatrix} 6x & -3 \\ -3 & 6y \end{pmatrix}
+    $$
+    - **在驻点 $(0, 0)$ 处**：
+      $$
+      H(0, 0) = \begin{pmatrix} 0 & -3 \\ -3 & 0 \end{pmatrix}
+      $$
+      行列式 $\det H = 0 - (-3)^2 = -9 < 0$，迹 $\text{tr}(H) = 0$，两个特征值分别为 $\lambda_1 = +3 > 0$ 与 $\lambda_2 = -3 < 0$（特征向量分别为 $(1, -1)^\top$ 与 $(1, 1)^\top$）。Hessian **不定（Indefinite）**，因此 $(0, 0)$ 是**严格鞍点**（沿 $y = x$ 方向 $f(x,x) = 2x^3 - 3x^2$ 向下弯，沿 $y = -x$ 方向 $f(x,-x) = 3x^2$ 向上弯；排除误判主对角元为零即半正定的 D，以及算错行列式符号的 B）。
+    - **在驻点 $(1, 1)$ 处**：
+      $$
+      H(1, 1) = \begin{pmatrix} 6 & -3 \\ -3 & 6 \end{pmatrix}
+      $$
+      一阶顺序主子式 $6 > 0$、行列式 $\det H = 36 - 9 = 27 > 0$，特征值为 $6 - 3 = 3 > 0$ 与 $6 + 3 = 9 > 0$。Hessian **严格正定**，故 $(1, 1)$ 是**严格局部极小点**（局部极小值 $f(1, 1) = -1$）。
+    - **为何非全局极小**：沿直线 $y = x \to -\infty$，有 $f(x, x) = 2x^3 - 3x^2 \to -\infty$，函数在 $\mathbb{R}^2$ 上无下界，故 $(1, 1)$ 并非全局极小点！
+
+    综上，正确答案选 **A**。
+- id: optimization_003
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - lagrange_multiplier
+  - shadow_price
+  - envelope_theorem
+  - sensitivity_analysis
+  difficulty: 2
+  title: 拉格朗日乘子影子价格与包络定理（∂f*/∂b = -λ*）的显式验证
+  prompt: |-
+    考虑带参数化等式预算约束的严格凸二次优化问题：
+
+    $$
+    f^*(b) = \min_{x, y \in \mathbb{R}} \left\{ \frac{1}{2} x^2 + y^2 \right\} \qquad \text{s.t.} \quad x + y = b
+    $$
+
+    按标准形式构造拉格朗日函数 $L(x, y, \lambda) = \frac{1}{2} x^2 + y^2 + \lambda (x + y - b)$。求出在约束右端 $b = 6$ 处的最优解 $(x^*, y^*)$、最优拉格朗日乘子 $\lambda^*(6)$ 以及最优值函数对右端参数的灵敏度 $\left.\frac{df^*(b)}{db}\right|_{b=6}$，下列结果完全匹配的是：
+  options:
+  - key: A
+    text: $(x^*, y^*) = (3, 3)$，$\lambda^*(6) = -3$，$\left.\frac{df^*}{db}\right|_{b=6} = +3 = -\lambda^*(6)$
+  - key: B
+    text: $(x^*, y^*) = (4, 2)$，$\lambda^*(6) = -4$，$\left.\frac{df^*}{db}\right|_{b=6} = +4 = -\lambda^*(6)$
+  - key: C
+    text: $(x^*, y^*) = (4, 2)$，$\lambda^*(6) = +4$，$\left.\frac{df^*}{db}\right|_{b=6} = +4 = +\lambda^*(6)$
+  - key: D
+    text: $(x^*, y^*) = (2, 4)$，$\lambda^*(6) = -4$，$\left.\frac{df^*}{db}\right|_{b=6} = -4 = +\lambda^*(6)$
+  answer:
+  - B
+  explanation: |-
+    本题通过显式解析解直接验证优化理论中极其核心的**包络定理（Envelope Theorem）与影子价格灵敏度关系**。
+
+    **1. 求解拉格朗日一阶条件**
+    对 $L(x, y, \lambda) = \frac{1}{2}x^2 + y^2 + \lambda(x + y - b)$ 分别关于 $x, y, \lambda$ 求偏导并令其为零：
+    $$
+    \begin{cases}
+    \frac{\partial L}{\partial x} = x + \lambda = 0 \implies x^* = -\lambda \\
+    \frac{\partial L}{\partial y} = 2y + \lambda = 0 \implies y^* = -\frac{\lambda}{2} \\
+    \frac{\partial L}{\partial \lambda} = x + y - b = 0
+    \end{cases}
+    $$
+    将前两式代入约束得 $-\frac{3}{2}\lambda = b$，从而解出：
+    $$
+    \lambda^*(b) = -\frac{2}{3}b, \qquad x^*(b) = \frac{2}{3}b, \qquad y^*(b) = \frac{1}{3}b
+    $$
+    在 $b = 6$ 处：$x^* = 4,\; y^* = 2,\; \lambda^*(6) = -4$（直觉上 $x$ 的二次成本系数 $\frac{1}{2}$ 仅为 $y$ 的一半，故分配给 $x$ 的份额恰好是 $y$ 的两倍，排除 A、D）。
+
+    **2. 显式求导验证包络定理 $\frac{df^*(b)}{db} = -\lambda^*(b)$**
+    将 $(x^*(b), y^*(b))$ 代回目标函数得到最优值函数：
+    $$
+    f^*(b) = \frac{1}{2}\left(\frac{2}{3}b\right)^2 + \left(\frac{1}{3}b\right)^2 = \frac{2}{9}b^2 + \frac{1}{9}b^2 = \frac{1}{3}b^2
+    $$
+    直接关于 $b$ 求导：
+    $$
+    \frac{df^*(b)}{db} = \frac{2}{3}b = -\lambda^*(b)
+    $$
+    在 $b = 6$ 处，$\left.\frac{df^*}{db}\right|_{b=6} = +4 = -\lambda^*(6)$！
+    - **包络定理一步直出**：不必算出 $f^*(b)$ 的显式形式，由于 $f^*(b) = L(x^*(b), y^*(b), \lambda^*(b); b)$ 且在最优点处 $\nabla_{x,y} L = \mathbf{0}$、$x^* + y^* - b = 0$，链式法则中所有间接偏导项恰好抵消，只剩显式偏导项：
+      $$
+      \frac{df^*(b)}{db} = \left.\frac{\partial L(x, y, \lambda; b)}{\partial b}\right|^* = -\lambda^*(b)
+      $$
+    - **符号约定提示（排除 C）**：若拉格朗日函数写成 $f + \lambda(g(x) - b)$，则 $\frac{\partial L}{\partial b} = -\lambda$，本题在 $b = 6$ 处 $\lambda^* = -4$ 而 $\frac{df^*}{db} = +4$（增加正约束目标 $b$ 使最小成本上升）；若改写为 $f + \nu(b - g(x))$，乘子符号反转满足 $\nu^* = -\lambda^* = +4$。读题时务必核对拉格朗日函数的符号定义！
+
+    综上，正确答案选 **B**。
+- id: optimization_004
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convexity
+  - hessian
+  - log_sum_exp
+  - quadratic_over_linear
+  difficulty: 3
+  title: 量化典型多元函数的显式 Hessian 与凸性深度判定（x²/y、Log-Sum-Exp 与 xy）
+  prompt: |-
+    在凸优化与量化建模中，经常需要直接计算多元函数的 Hessian 矩阵以判断其凸性、严格凸性或非凸性。考察以下三个光滑函数：
+    1. 二次除以线性函数（Quadratic-over-Linear）：$g(x, y) = \frac{x^2}{y}$，定义域 $\{(x, y) \in \mathbb{R}^2 : y > 0\}$；
+    2. 对数指数和函数（Log-Sum-Exp，即 $\max_i x_i$ 的光滑凸逼近）：$f(x) = \ln\!\left(\sum_{i=1}^{n} e^{x_i}\right)$，定义域 $\mathbb{R}^n$（记 Softmax 概率向量 $p_i = \frac{e^{x_i}}{\sum_j e^{x_j}}$）；
+    3. 双线性乘积函数：$h(x, y) = x y$，定义域 $\mathbb{R}_{++}^2$。
+
+    关于上述三个函数的显式 Hessian 结构与凸性结论，下列哪项**正确**？
+  options:
+  - key: A
+    text: $g(x, y) = x^2/y$ 因分母含变量 $y$ 而呈非凸曲面；$f(x) = \ln\sum e^{x_i}$ 的 Hessian 简化为对角正定矩阵 $\text{diag}(p)$
+      故严格凸；$h(x, y) = xy$ 在第一象限为凸函数
+  - key: B
+    text: $g(x, y) = x^2/y$ 在 $y > 0$ 上 Hessian 严格正定故严格凸；$f(x) = \ln\sum e^{x_i}$ 的 Hessian 为 $\text{diag}(p)
+      - p p^\top$ 且满秩正定；$h(x, y) = xy$ 在第一象限为凹函数
+  - key: C
+    text: $g(x, y) = x^2/y$ 的 Hessian 秩为 $1$ 半正定（凸非严格凸）；$f(x)$ 的 Hessian 为 $\text{diag}(p) - p p^\top \succeq
+      0$（沿 $\mathbf{1}$ 零曲率，凸非严格凸）；$h(x, y) = xy$ Hessian 不定
+  - key: D
+    text: $g(x, y) = x^2/y$ 在 $y > 0$ 上凸但非严格凸；$f(x) = \ln\sum e^{x_i}$ 的 Hessian 为 $p p^\top - \text{diag}(p)
+      \preceq 0$ 故为凹函数；$h(x, y) = xy$ 在第一象限为拟凸函数
+  answer:
+  - C
+  explanation: |-
+    逐一推导三个经典函数的显式 Hessian 矩阵与二次型符号：
+
+    **1. 二次除以线性 $g(x, y) = \frac{x^2}{y}$（$y > 0$）**
+    一阶与二阶偏导为：
+    $$
+    \nabla g = \begin{pmatrix} \frac{2x}{y} \\ -\frac{x^2}{y^2} \end{pmatrix}, \qquad
+    \nabla^2 g(x, y) = \begin{pmatrix} \frac{2}{y} & -\frac{2x}{y^2} \\ -\frac{2x}{y^2} & \frac{2x^2}{y^3} \end{pmatrix}
+    = \frac{2}{y^3}\begin{pmatrix} y \\ -x \end{pmatrix}\begin{pmatrix} y & -x \end{pmatrix} \succeq 0
+    $$
+    - 这是一个**秩为 $1$ 的半正定外积矩阵**（$\det(\nabla^2 g) = 0$，迹 $\frac{2}{y} + \frac{2x^2}{y^3} > 0$），特征值为 $0$ 与正数；
+    - 因此 $g(x, y)$ 在 $y > 0$ 上是**凸函数**，但由于沿射线 $(tx, ty)$ 有 $g(tx, ty) = t \cdot \frac{x^2}{y}$ 呈线性（方向 $(x, y)^\top$ 在 Hessian 零空间中），它**不是严格凸函数**（排除 A、B）。推广到矩阵形式即 $x^\top Y^{-1} x$ 对 $(x, Y \succ 0)$ 联合凸（Schur 补刻画，广泛用于鲁棒优化与协方差建模）。
+
+    **2. Log-Sum-Exp $f(x) = \ln\left(\sum_{i=1}^n e^{x_i}\right)$**
+    梯度为 Softmax 概率向量 $\nabla f(x) = p$（其中 $p_i = \frac{e^{x_i}}{\sum_j e^{x_j}} > 0,\; \sum_i p_i = 1$）。再求导得 Hessian：
+    $$
+    \frac{\partial^2 f}{\partial x_i \partial x_j} = p_i \delta_{ij} - p_i p_j
+    \implies \nabla^2 f(x) = \text{diag}(p) - p p^\top
+    $$
+    对任意向量 $v \in \mathbb{R}^n$，二次型恰好等于以 $p$ 为概率测度下随机变量 $V$ 的**方差**：
+    $$
+    v^\top \nabla^2 f(x) v = \sum_{i=1}^n p_i v_i^2 - \left(\sum_{i=1}^n p_i v_i\right)^2 = \text{Var}_p(V) \ge 0
+    $$
+    因此 $\nabla^2 f(x) \succeq 0$ 处处半正定，$f(x)$ 为**凸函数**（排除把符号写反判成凹函数的 D）；又因为沿全 $1$ 方向 $v = \mathbf{1}$ 时 $\mathbf{1}^\top \nabla^2 f(x) \mathbf{1} = 0$（对应平移恒等式 $f(x + c\mathbf{1}) = f(x) + c$ 呈线性），故 Hessian 奇异、**非严格凸**（排除 B）。
+
+    **3. 双线性函数 $h(x, y) = xy$**
+    其 Hessian 为常矩阵：
+    $$
+    \nabla^2 h(x, y) = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}
+    $$
+    特征值恒为 $+1$ 与 $-1$，在任意开域（包括第一象限 $\mathbb{R}_{++}^2$）上均**不定**，既非凸也非凹（例如沿 $y = x$ 向上凸，沿 $y = -x$ 向下凹；注：它在第一象限上虽为拟凹 Quasiconcave 但非拟凸，排除 A、B、D）。
+
+    综上，正确答案选 **C**。
+- id: optimization_005
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - risk_parity
+  - erc
+  - convex_reformulation
+  - portfolio_optimization
+  difficulty: 3
+  title: 风险平价（ERC）凸重述与两资产 vs 三资产相关集群的精确权重解
+  prompt: |-
+    在等风险贡献（Risk Parity / ERC）组合构建中，可通过求解严格凸优化问题：
+
+    $$
+    \min_{y \in \mathbb{R}_{++}^N} \left\{ \frac{1}{2} y^\top \Sigma y - c \sum_{i=1}^{N} \ln y_i \right\} \qquad (c > 0)
+    $$
+
+    再做归一化 $w^* = \frac{y^*}{\mathbf{1}^\top y^*}$ 来唯一求得纯多头 ERC 权重（满足各资产风险贡献 $w_i^* (\Sigma w^*)_i$ 全部相等）。
+
+    现考察三只年化波动率完全相同的资产（$\sigma_1 = \sigma_2 = \sigma_3 = 20\%$），相关系数矩阵为 $\rho_{12} = 0.8$、$\rho_{13} = \rho_{23} = 0$（即资产 $1, 2$ 高度正相关，资产 $3$ 与前两者独立）。同时对比「仅含两只资产（$N = 2$、任意 $\rho \in (-1, 1)$）时的 ERC 权重」。下列精确结论**正确**的是：
+  options:
+  - key: A
+    text: 在 $N = 2$ 与 $N = 3$ 情形下，ERC 权重均等价于逆波动率加权 $w_i \propto 1/\sigma_i$；因本题三资产波动率一致，故解得等权 $w_1^* = w_2^*
+      = w_3^* \approx 33.33\%$，与相关性矩阵无关
+  - key: B
+    text: 两资产情形下 ERC 权重会随相关系数 $\rho$ 升高向高波动资产偏移；本题三资产线性削减相关集群，解得 $w_1^* = w_2^* = \frac{1}{3.8} \approx 26.32\%,\;
+      w_3^* = \frac{1.8}{3.8} \approx 47.37\%$
+  - key: C
+    text: 两资产情形下 ERC 退化为逆方差权重 $w_i \propto 1/\sigma_i^2$；本题三资产中正相关集群 $(1, 2)$ 获更高配置，解得 $w_1^* = w_2^* \approx
+      36.20\%,\; w_3^* \approx 27.60\%$
+  - key: D
+    text: 两资产情形交叉协方差相消，ERC 恰为逆波动率 $w_i \propto 1/\sigma_i$；本题三资产解得 $w_1^* = w_2^* = \frac{1}{2 + \sqrt{1.8}}
+      \approx 29.93\%,\; w_3^* \approx 40.15\%$，自动压低相关集群
+  answer:
+  - D
+  explanation: |-
+    本题通过解析求解凸重述 KKT 条件，揭示了 Risk Parity（ERC）与朴素「逆波动率加权（Inverse-Vol）」之间最关键的分水岭（$N = 2$ vs $N \ge 3$）！
+
+    **1. 凸重述的一阶 KKT 条件**
+    对严格凸目标 $F(y) = \frac{1}{2} y^\top \Sigma y - c\sum_{i=1}^N \ln y_i$（$y > 0$）求梯度令为零：
+    $$
+    (\Sigma y)_i - \frac{c}{y_i} = 0 \iff y_i (\Sigma y)_i = c \qquad (i = 1, \dots, N)
+    $$
+    可见最优解 $y^*$ 使各资产的边际风险贡献乘以权重全部相等（同等于 $c$），归一化 $w^* = y^*/(\mathbf{1}^\top y^*)$ 即满足等风险贡献 $w_i^* (\Sigma w^*)_i = \text{const}$。
+
+    **2. 为何两资产（$N = 2$）时 ERC 严格等于逆波动率加权**
+    对 $N = 2$，令 $w_1(\Sigma w)_1 = w_2(\Sigma w)_2$：
+    $$
+    w_1(w_1\sigma_1^2 + w_2\rho\sigma_1\sigma_2) = w_2(w_1\rho\sigma_1\sigma_2 + w_2\sigma_2^2)
+    $$
+    两边交叉项 $w_1 w_2 \rho \sigma_1 \sigma_2$ **精确抵消**！仅剩 $w_1^2 \sigma_1^2 = w_2^2 \sigma_2^2 \implies w_1 \sigma_1 = w_2 \sigma_2$，因此对**任意 $\rho \in (-1, 1)$**，$N = 2$ 的 ERC 均严格等价于 $w_i \propto 1/\sigma_i$。
+
+    **3. 三资产（$N = 3$）高度相关集群的精确求解**
+    由资产 $1, 2$ 的完全对称性，设 $y_1 = y_2 = a > 0$，$y_3 = b > 0$。代入协方差结构 $\Sigma = \sigma^2 \begin{pmatrix} 1 & 0.8 & 0 \\ 0.8 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}$ 与 KKT 条件 $y_i (\Sigma y)_i = c$：
+    - 对资产 $1$（及资产 $2$）：$a \cdot \sigma^2 (a + 0.8a) = 1.8 \sigma^2 a^2 = c$；
+    - 对资产 $3$：$b \cdot \sigma^2 b = \sigma^2 b^2 = c$。
+
+    联立消去 $c$ 与 $\sigma^2$：
+    $$
+    b^2 = 1.8 a^2 \implies \frac{b}{a} = \sqrt{1.8} \approx 1.34164
+    $$
+    归一化得到精确纯多头 ERC 权重：
+    $$
+    w_1^* = w_2^* = \frac{1}{2 + \sqrt{1.8}} \approx 29.93\%, \qquad
+    w_3^* = \frac{\sqrt{1.8}}{2 + \sqrt{1.8}} \approx 40.15\%
+    $$
+    - **直观量化意义**：资产 $1, 2$ 相关系数高达 $0.8$，合在一起近似「重复下注同一个风险因子」，朴素逆波动率（A 项）会给这对相关集群配 $66.7\%$ 权重，而 ERC 自动将相关集群压降至 $59.85\%$、将独立分散资产 $3$ 抬升至 $40.15\%$！（干扰项 B 忘记开平方，错写成 $b/a = 1.8$。）
+
+    综上，正确答案选 **D**。
+- id: optimization_006
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - dynamic_programming
+  - bellman_equation
+  - transaction_costs
+  - multi_period_portfolio
+  difficulty: 3
+  title: 含二次交易成本的两期动态规划（Bellman 方程）与前瞻预调仓
+  prompt: |-
+    考虑一个简化的两期单资产动态组合执行问题（$t = 1, 2$），初始持仓 $w_0 = 0$。每期在选定持仓 $w_t \in \mathbb{R}$ 后，获得期望 Alpha 收益 $\mu_t w_t$，并承担归一化风险惩罚 $\frac{1}{2} w_t^2$ 以及二次市场冲击成本 $\frac{1}{2}(w_t - w_{t-1})^2$。总目标是最大化两期累计净效用：
+
+    $$
+    J(w_1, w_2) = \sum_{t=1}^{2} \left[ \mu_t w_t - \frac{1}{2} w_t^2 - \frac{1}{2}(w_t - w_{t-1})^2 \right]
+    $$
+
+    假设未来两期信号完全可预测：第 $1$ 期尚无当期 Alpha（$\mu_1 = 0$），第 $2$ 期将出现强 Alpha（$\mu_2 = 10$）。利用逆向动态规划（Bellman 最优性原理），求最优两期持仓路径 $(w_1^*, w_2^*)$ 及最大累计效用 $J^*$，并与每期只看当期的短视（Myopic）策略对比：
+  options:
+  - key: A
+    text: 最优路径为 $(w_1^*, w_2^*) = (2,\; 6)$、$J^* = 30$；即便 $\mu_1 = 0$，第 $1$ 期仍提前建仓 $w_1^* = 2$ 以摊薄两期二次冲击成本，高于短视策略
+      $(0, 5)$ 的总效用 $25$
+  - key: B
+    text: 最优路径为 $(w_1^*, w_2^*) = (0,\; 5)$、$J^* = 25$；因第 $1$ 期无任何 Alpha 收益，提前建仓只会白白承受风险与冲击损失，故短视策略已达全局最优
+  - key: C
+    text: 最优路径为 $(w_1^*, w_2^*) = (5,\; 5)$、$J^* = 25$；为使二次冲击成本之和最小，两期应等额建仓并在第 $1$ 期直接一步到位持有目标仓位
+  - key: D
+    text: 最优路径为 $(w_1^*, w_2^*) = (3,\; 7)$、$J^* = 28$；第 $1$ 期先预建未来目标仓位的 $30\%$，第 $2$ 期再完成剩余 $70\%$ 建仓以平衡风险惩罚
+  answer:
+  - A
+  explanation: |-
+    本题是 **Gârleanu & Pedersen (2013) 多期动态交易模型**的核心缩微版，用两步逆向 Bellman 方程即可得到精确整数解！
+
+    **1. 第 $2$ 期子问题（给定进入第 $2$ 期的期初持仓 $w_1$）**
+    定义第 $2$ 期值函数：
+    $$
+    V_2(w_1) = \max_{w_2 \in \mathbb{R}} \left\{ 10 w_2 - \frac{1}{2} w_2^2 - \frac{1}{2}(w_2 - w_1)^2 \right\}
+    $$
+    对 $w_2$ 求一阶导数令为零：
+    $$
+    10 - w_2 - (w_2 - w_1) = 0 \implies w_2^*(w_1) = \frac{10 + w_1}{2} = 5 + \frac{1}{2} w_1
+    $$
+    利用包络定理直接写出值函数对状态变量 $w_1$ 的边际价值（期初多持 $1$ 单位头寸在第 $2$ 期节省的边际冲击成本）：
+    $$
+    V_2'(w_1) = \frac{\partial}{\partial w_1}\left[-\frac{1}{2}(w_2 - w_1)^2\right]_{w_2 = w_2^*} = w_2^*(w_1) - w_1 = 5 - \frac{1}{2} w_1
+    $$
+
+    **2. 第 $1$ 期 Bellman 方程（逆向归纳）**
+    将 $V_2(w_1)$ 代入第 $1$ 期目标（$\mu_1 = 0,\; w_0 = 0$）：
+    $$
+    V_1(0) = \max_{w_1 \in \mathbb{R}} \left\{ -\frac{1}{2} w_1^2 - \frac{1}{2} w_1^2 + V_2(w_1) \right\} = \max_{w_1} \Big\{ -w_1^2 + V_2(w_1) \Big\}
+    $$
+    对 $w_1$ 求一阶导数令为零：
+    $$
+    -2w_1 + V_2'(w_1) = -2w_1 + \left(5 - \frac{1}{2}w_1\right) = 0 \implies \frac{5}{2} w_1 = 5 \implies w_1^* = 2
+    $$
+    回代第 $2$ 期最优反馈律：$w_2^* = 5 + \frac{1}{2}\times 2 = 6$！
+
+    **3. 总效用对比（前瞻 DP vs 短视 Myopic）**
+    - **最优动态规划路径 $(2, 6)$**：
+      - 第 $1$ 期效用：$0 - \frac{1}{2}(2^2) - \frac{1}{2}(2^2) = -4$；
+      - 第 $2$ 期效用：$10 \times 6 - \frac{1}{2}(6^2) - \frac{1}{2}(6 - 2)^2 = 60 - 18 - 8 = 34$；
+      - 两期总效用：$J^* = -4 + 34 = \mathbf{30}$。
+    - **短视策略 $(0, 5)$**（每期只优化当期）：第 $1$ 期见 $\mu_1 = 0$ 按兵不动（$w_1 = 0$），第 $2$ 期被迫一次性跳仓至 $w_2 = 5$，总效用仅 $0 + (50 - 12.5 - 12.5) = \mathbf{25}$！
+
+    **实盘直觉**：二次冲击成本是严格凸函数（拆成 $2 + 4$ 的冲击平方和 $2^2 + 4^2 = 20$ 远小于一次性交易 $6^2 = 36$），因此动态规划的最优解会**朝着未来可预测 Alpha 构成的「目标组合（Aim Portfolio）」提前分步预建仓**，用第 $1$ 期可控的小幅持仓风险换取第 $2$ 期大幅下降的冲击成本与更高净仓位。
+
+    综上，正确答案选 **A**。
+- id: optimization_007
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - newton_raphson
+  - bisection
+  - root_finding
+  - implied_volatility
+  difficulty: 2
+  title: Newton-Raphson 与二分法求根收敛阶及重根/初值失效机制
+  prompt: |-
+    在通过期权市场价格数值反解隐含波动率（求解 $f(\sigma) = C_{\text{BSM}}(\sigma) - C_{\text{mkt}} = 0$）或一般光滑标量方程求根 $f(x) = 0$ 时，常将二分法（Bisection）与牛顿-拉夫逊法（Newton-Raphson：$x_{k+1} = x_k - \frac{f(x_k)}{f'(x_k)}$）做对比。
+
+    关于两者的收敛速度阶与典型失效场景，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 二分法对变号区间 $[a, b]$ 具全局超线性收敛（每步精度翻倍）；牛顿法在光滑函数的单根与重根处均保持局部二次收敛，且对初值位置不敏感
+  - key: B
+    text: 二分法在变号区间线性收敛（误差减半）；牛顿法单根处局部二次收敛，二重根（$f'(x^*)=0,\; f''(x^*)\ne 0$）退化为线性 $\frac{1}{2}$，近零导数可发散
+  - key: C
+    text: 牛顿法遇到二重根（$f(x^*) = f'(x^*) = 0$）时会因分母导数趋零而在邻域初值下发散远离真解，无法保持收敛，实务中需改用纯二分法
+  - key: D
+    text: 对深度虚值期权反解隐含波动率时，由于 Vega（$f'(\sigma)$）极大导致牛顿步长被极度压缩，使得纯牛顿法比二分法收敛更慢且需数百步迭代
+  answer:
+  - B
+  explanation: |-
+    本题全面考察量化数值计算中的标量求根基础（隐含波动率求解器如 Brent / Jaeckel 的设计动机）：
+
+    **1. 收敛阶精确对比**
+    - **二分法（Bisection）**：只要连续函数满足 $f(a)f(b) < 0$，每步区间严格减半，绝对误差上界满足 $|e_k| \le \frac{b-a}{2^{k+1}}$，属于**全局稳健的线性收敛**（收敛因子 $\frac{1}{2}$，每增加 $1$ 位十进制精度约需 $\log_2 10 \approx 3.32$ 步；排除误称超线性的 A）。
+    - **牛顿-拉夫逊法（Newton-Raphson）**：在**单根**（$f(x^*) = 0,\; f'(x^*) \ne 0$）附近展开泰勒级数：
+      $$
+      e_{k+1} = x_{k+1} - x^* = e_k - \frac{f'(x^*) e_k + \frac{1}{2}f''(x^*) e_k^2 + O(e_k^3)}{f'(x^*) + f''(x^*) e_k + O(e_k^2)}
+      \approx \frac{f''(x^*)}{2 f'(x^*)} e_k^2
+      $$
+      因此具备**局部二次收敛**（有效数字位数几乎每步翻倍，从 $10^{-2} \to 10^{-4} \to 10^{-8} \to 10^{-16}$ 仅需 $3\text{--}4$ 步！）。
+
+    **2. 牛顿法的两大经典失效模式**
+    - **重根退化（排除 C）**：若 $x^*$ 为 $m$ 重根（$f(x) = (x - x^*)^m g(x),\; g(x^*) \ne 0$），则牛顿更新化为 $e_{k+1} \approx \frac{m - 1}{m} e_k$！对于二重根（$m = 2$，如 $f(x) = x^2$），迭代为 $x_{k+1} = x_k - \frac{x_k^2}{2x_k} = \frac{1}{2}x_k$——它**并非发散，而是从二次收敛退化为速率 $\frac{1}{2}$ 的线性收敛**（若已知重数 $m$，修正牛顿法 $x_{k+1} = x_k - m\frac{f(x_k)}{f'(x_k)}$ 可恢复二次收敛）。
+    - **初值不当与导数近零失控（排除 D）**：
+      - **周期震荡反例**：对 $f(x) = x^3 - 2x + 2$ 取初值 $x_0 = 0$，得 $x_1 = 0 - \frac{2}{-2} = 1$，$x_2 = 1 - \frac{1}{3 - 2} = 0$，陷入 $0 \leftrightarrow 1$ 死循环！
+      - **深度虚值期权（Deep OTM）隐波坑**：深度虚值期权的 Vega $f'(\sigma) = \frac{\partial C}{\partial \sigma}$ **极小趋近于 $0$**（而非 D 项所说的极大！），导致牛顿步长 $-\frac{f(\sigma)}{f'(\sigma)}$ **剧烈过冲（Overshoot）**甚至跳出 $\sigma > 0$ 的合法定义域。工业界隐波引擎因此常采用「从 BSM 拐点 $\sigma_{\text{inflect}} = \sqrt{\frac{2|\ln(F/K)|}{T}}$ 出发 + 二分法保护的安全牛顿法（Safeguarded Newton-Bisection）」。
+
+    综上，正确答案选 **B**。
+- id: optimization_008
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - proximal_operator
+  - soft_thresholding
+  - subgradient
+  - turnover_penalty
+  difficulty: 2
+  title: 含 ℓ₁ 换手惩罚的近端梯度步（平移软阈值算子）精确计算
+  prompt: |-
+    在用近端梯度法（ISTA / FISTA）求解带 $\ell_1$ 换手成本惩罚的组合再平衡问题时，单步近端更新需求解如下复合非光滑子问题：
+
+    $$
+    w^{(k+1)} = \arg\min_{w \in \mathbb{R}^3} \left\{ \frac{1}{2}\|w - z\|_2^2 + \lambda \|w - w_0\|_1 \right\}
+    $$
+
+    其中 $z = (0.35,\; 0.14,\; -0.25)^\top$ 为无约束梯度步给出的临时目标权重，$w_0 = (0.10,\; 0.20,\; 0.05)^\top$ 为当前期初持仓权重，$\lambda = 0.10$ 为步长缩放后的单边线性换手惩罚系数。
+
+    利用次微分最优性条件与平移软阈值算子（Shifted Soft-Thresholding），精确计算 $w^{(k+1)}$ 等于：
+  options:
+  - key: A
+    text: $(0.25,\; 0.04,\; -0.15)^\top$
+  - key: B
+    text: $(0.25,\; 0.14,\; -0.15)^\top$
+  - key: C
+    text: $(0.35,\; 0.20,\; -0.25)^\top$
+  - key: D
+    text: $(0.25,\; 0.20,\; -0.15)^\top$
+  answer:
+  - D
+  explanation: |-
+    **1. 换元化归标准软阈值近端算子**
+    令调仓增量向量 $\Delta = w - w_0$，目标偏差向量 $d = z - w_0$。原问题按坐标完全可分，等价于：
+    $$
+    \Delta^* = \arg\min_{\Delta \in \mathbb{R}^3} \left\{ \frac{1}{2}\|\Delta - d\|_2^2 + \lambda \|\Delta\|_1 \right\}
+    $$
+    写出第 $i$ 个坐标的次微分最优性条件：
+    $$
+    0 \in (\Delta_i^* - d_i) + \lambda\,\partial|\Delta_i^*|
+    \implies \Delta_i^* = \mathcal{S}_\lambda(d_i) = \text{sign}(d_i)\max\big(|d_i| - \lambda,\; 0\big)
+    $$
+    从而平移软阈值更新公式为：
+    $$
+    w_i^{(k+1)} = w_{0,i} + \mathcal{S}_\lambda(z_i - w_{0,i})
+    $$
+
+    **2. 逐坐标精确代入（$\lambda = 0.10$）**
+    先计算期望调仓方向 $d = z - w_0$：
+    $$
+    d = (0.35 - 0.10,\; 0.14 - 0.20,\; -0.25 - 0.05)^\top = (+0.25,\; -0.06,\; -0.30)^\top
+    $$
+    逐维执行软阈值 $\mathcal{S}_{0.10}(d_i)$ 并加回 $w_{0,i}$：
+    - **第 $1$ 维（超阈值加仓）**：$d_1 = +0.25 > 0.10 \implies \Delta_1^* = +0.15 \implies w_1^{(k+1)} = 0.10 + 0.15 = \mathbf{0.25}$；
+    - **第 $2$ 维（落入无交易区冻结！）**：$|d_2| = |-0.06| = 0.06 \le 0.10 \implies \Delta_2^* = 0 \implies w_2^{(k+1)} = w_{0,2} = \mathbf{0.20}$（保持期初持仓纹丝不动！）；
+    - **第 $3$ 维（超阈值反向减仓）**：$d_3 = -0.30 < -0.10 \implies \Delta_3^* = -0.20 \implies w_3^{(k+1)} = 0.05 - 0.20 = \mathbf{-0.15}$。
+
+    故精确输出为 $w^{(k+1)} = (0.25,\; 0.20,\; -0.15)^\top$。
+
+    **高频实务陷阱对比（排除 A / B / C）**：
+    - **选项 A $(0.25, 0.04, -0.15)^\top$** 是直接对 $z$ 做普通 Lasso 软阈值 $\mathcal{S}_{0.10}(z)$（把惩罚中心误当成 $0$ 而非 $w_0$，这对应「持仓稀疏度」而非「换手率稀疏度」）；
+    - **选项 B** 忘记把第 $2$ 维锚定在 $w_{0,2} = 0.20$ 而保留了 $z_2 = 0.14$；
+    - **选项 C** 误以为一旦突破阈值就一步到位不做收缩（硬阈值 Hard-Thresholding），忽略了 $\ell_1$ 次梯度的恒定摩擦损耗 $\lambda$。
+
+    综上，正确答案选 **D**。
+- id: optimization_009
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - robust_optimization
+  - socp
+  - ellipsoidal_uncertainty
+  - mvo_shrinkage
+  difficulty: 3
+  title: 椭球不确定集（Ω = Σ）下的鲁棒 MVO：SOCP 收缩与全现金退出阈值
+  prompt: |-
+    在含无风险现金的多资产均值-方差模型中，为对抗样本均值估计误差，假设真实期望超额收益向量 $\mu$ 落在与收益协方差矩阵 $\Sigma \succ 0$ 同构的**椭球不确定集**内：
+
+    $$
+    \mathcal{U} = \Big\{ \mu = \hat{\mu} + \delta : \|\delta\|_{\Sigma^{-1}} = \sqrt{\delta^\top \Sigma^{-1} \delta} \le \kappa \Big\} \qquad (\kappa > 0)
+    $$
+
+    优化最坏情形鲁棒组合问题：
+
+    $$
+    \max_{w \in \mathbb{R}^N} \min_{\mu \in \mathcal{U}} \left\{ \mu^\top w - \frac{\gamma}{2} w^\top \Sigma w \right\} \qquad (\gamma > 0)
+    $$
+
+    已知无鲁棒修正时的最大理论夏普比率 $\text{SR}_{\max} = \sqrt{\hat{\mu}^\top \Sigma^{-1} \hat{\mu}} = 1.20$，不确定椭球半径 $\kappa = 0.30$，标准无约束 MVO 权重记为 $w_{\text{MVO}}^* = \frac{1}{\gamma}\Sigma^{-1}\hat{\mu}$。关于该鲁棒问题的等价二阶锥规划（SOCP）形式及最优权重 $w_{\text{rob}}^*$，下列结论**正确**的是：
+  options:
+  - key: A
+    text: 内层导出 SOCP 惩罚 $-\kappa\sqrt{w^\top \Sigma w}$；最优权重为 $w_{\text{rob}}^* = \left(1 - \frac{\kappa}{\text{SR}_{\max}}\right)w_{\text{MVO}}^*
+      = 0.75\,w_{\text{MVO}}^*$，当 $\text{SR}_{\max} \le \kappa$ 时退化为全现金 $\mathbf{0}$
+  - key: B
+    text: 内层导出二次惩罚 $-\frac{\kappa^2}{2} w^\top \Sigma w$；问题退化为将风险厌恶抬升至 $\gamma + \kappa^2$ 的普通 QP，最优权重为 $\frac{\gamma}{\gamma
+      + 0.09} w_{\text{MVO}}^*$ 且在 $\hat{\mu} \ne \mathbf{0}$ 时保持非零仓位
+  - key: C
+    text: 内层导出范数惩罚 $-\kappa \sqrt{w^\top \Sigma^{-1} w}$；最优权重相对 $w_{\text{MVO}}^*$ 向等权组合旋转 $25\%$，风险预算按 $\frac{\kappa}{\text{SR}_{\max}}
+      = 0.25$ 线性缩减但不会清空风险敞口
+  - key: D
+    text: 内层导出 SOCP 惩罚 $-\kappa \sqrt{w^\top \Sigma w}$；最优权重按平方比收缩为 $w_{\text{rob}}^* = \left(1 - \frac{\kappa^2}{\text{SR}_{\max}^2}\right)w_{\text{MVO}}^*
+      = 0.9375\,w_{\text{MVO}}^*$，且持续保留正风险暴露
+  answer:
+  - A
+  explanation: |-
+    当均值估计误差的协方差结构与资产收益协方差同构（例如 $\hat{\mu}$ 由 $T$ 期独立同分布样本均值估计，自然有 $\text{Cov}(\hat{\mu}) = \frac{1}{T}\Sigma$）时，椭球鲁棒 MVO 拥有令人拍案叫绝的**闭式几何解析解**！
+
+    **1. 内层最坏情形求解（Cauchy-Schwarz 不等式与 SOCP 转化）**
+    令白化变量 $u = \Sigma^{-1/2}\delta$ 与 $v = \Sigma^{1/2}w$，则不确定集变为单位缩放欧氏球 $\|u\|_2 \le \kappa$，而 $\delta^\top w = u^\top v$。由 Cauchy-Schwarz 不等式：
+    $$
+    \min_{\|u\|_2 \le \kappa} u^\top v = -\kappa \|v\|_2 = -\kappa \sqrt{w^\top \Sigma w}
+    $$
+    原极小极大问题严格等价于如下**二阶锥规划（SOCP）**（排除写成二次项的 B 与错用 $\Sigma^{-1}$ 的 C）：
+    $$
+    \max_{w \in \mathbb{R}^N} \left\{ \hat{\mu}^\top w - \kappa \sqrt{w^\top \Sigma w} - \frac{\gamma}{2} w^\top \Sigma w \right\}
+    $$
+
+    **2. 闭式求解最优权重与全现金零阈值**
+    记组合波动率 $\sigma_p = \sqrt{w^\top \Sigma w} \ge 0$。对任意给定波动率水平 $\sigma_p$，由广义 Cauchy-Schwarz 不等式，线性收益项 $\hat{\mu}^\top w \le \sqrt{\hat{\mu}^\top \Sigma^{-1}\hat{\mu}} \cdot \sigma_p = \text{SR}_{\max} \cdot \sigma_p$，取等条件恰为权重指向切点方向 $w \propto \Sigma^{-1}\hat{\mu}$！
+
+    将目标化归关于标量 $\sigma_p \ge 0$ 的一维优化：
+    $$
+    \max_{\sigma_p \ge 0} \left\{ (\text{SR}_{\max} - \kappa)\,\sigma_p - \frac{\gamma}{2}\sigma_p^2 \right\}
+    $$
+    结果立刻呈现优美的**软阈值风控机制**：
+    - **若 $\text{SR}_{\max} \le \kappa$**：估计信号的最大夏普比率甚至覆盖不了统计置信椭球半径 $\kappa$（最坏情形收益 $\le 0$），最优动作是**彻底空仓持有全现金** $\sigma_p^* = 0 \implies w_{\text{rob}}^* = \mathbf{0}$！
+    - **若 $\text{SR}_{\max} > \kappa$**：最优波动率为 $\sigma_p^* = \frac{\text{SR}_{\max} - \kappa}{\gamma}$，相比标准 MVO 波动率 $\sigma_{\text{MVO}} = \frac{\text{SR}_{\max}}{\gamma}$ 精确收缩了 $\left(1 - \frac{\kappa}{\text{SR}_{\max}}\right)$ 倍（排除误用平方比的 D）：
+      $$
+      w_{\text{rob}}^* = \left(1 - \frac{\kappa}{\text{SR}_{\max}}\right) w_{\text{MVO}}^* = \left(1 - \frac{0.30}{1.20}\right) w_{\text{MVO}}^* = 0.75\,w_{\text{MVO}}^*
+      $$
+
+    **统计直觉**：在 $T$ 期样本下若取 $95\%$ 置信半径 $\kappa \propto \sqrt{N/T}$，该公式定量解释了为何**维度 $N$ 越大、样本 $T$ 越短，组合优化就越需要主动大幅降杠杆，乃至在信噪比不足时干脆不交易**！
+
+    综上，正确答案选 **A**。
+- id: optimization_010
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - kelly_criterion
+  - fractional_kelly
+  - drawdown_probability
+  - log_growth
+  difficulty: 3
+  title: 分数凯利增速-方差精确权衡与连续时间永久最大回撤尾概率
+  prompt: |-
+    在连续时间几何布朗运动（无风险利率 $r_f = 0$，年化漂移率 $\mu > 0$，年化波动率 $\sigma > 0$）下，记满仓凯利最优杠杆为 $f^* = \frac{\mu}{\sigma^2}$，对应最大长期对数增长率 $g^* = \frac{\mu^2}{2\sigma^2}$ 与满仓收益瞬时方差 $V^* = (f^*\sigma)^2$。
+
+    若资金管理人改用固定比例的**分数凯利（Fractional Kelly）**杠杆 $f = c\,f^*$（$c \in (0, 2)$），考察净值过程 $W_t$ 的长期对数增长率占比 $\frac{g(f)}{g^*}$、瞬时方差占比 $\frac{V(f)}{V^*}$，以及未来无限时域内净值**曾经从初始本金 $W_0$ 回撤至少 $50\%$**（即 $\inf_{t \ge 0} \frac{W_t}{W_0} \le 0.5$）的精确概率。将**半凯利（$c = 0.5$）**与**满凯利（$c = 1$）**对比，下列数值完全匹配的是：
+  options:
+  - key: A
+    text: 半凯利保留 $75\%$ 最大对数增长率、将方差砍掉 $50\%$；历史上触发 $50\%$ 以上回撤的概率由满凯利的 $50\%$ 降至半凯利的 $25\%$
+  - key: B
+    text: 半凯利保留 $75\%$ 最大对数增长率、将方差砍掉 $75\%$；历史上触发 $50\%$ 以上回撤的概率由满凯利的 $50\%$ 骤降至半凯利的 $12.5\%$
+  - key: C
+    text: 半凯利保留 $50\%$ 最大对数增长率、将方差砍掉 $75\%$；历史上触发 $50\%$ 以上回撤的概率由满凯利的 $25\%$ 降至半凯利的 $12.5\%$
+  - key: D
+    text: 半凯利保留 $75\%$ 最大对数增长率、将方差砍掉 $75\%$；由于策略漂移率严格为正，满凯利与半凯利触发 $50\%$ 回撤的概率均随时间收敛至零
+  answer:
+  - B
+  explanation: |-
+    本题串联了连续时间分数凯利最著名的三大精确结论（Ed Thorp & MacLean-Ziemba 定理）：
+
+    **1. 增速保留比例与方差压缩比例**
+    在杠杆 $f = c\,f^* = c\frac{\mu}{\sigma^2}$ 下，组合对数财富满足：
+    $$
+    \ln\!\left(\frac{W_t}{W_0}\right) = \left(f\mu - \frac{1}{2}f^2\sigma^2\right)t + f\sigma B_t
+    = g(f)\,t + \sigma_p B_t
+    $$
+    代入 $f = c\,f^*$ 化简得：
+    $$
+    g(c f^*) = \frac{\mu^2}{\sigma^2}\left(c - \frac{1}{2}c^2\right) = (2c - c^2)\,g^*, \qquad
+    V(c f^*) = (c f^* \sigma)^2 = c^2\,V^*
+    $$
+    代入**半凯利 $c = 0.5$**：
+    - 对数增长率保留：$2(0.5) - 0.5^2 = 1 - 0.25 = \mathbf{75\%}$（仅牺牲 $25\%$ 复利增速，排除 C）；
+    - 方差降至满凯利的 $0.5^2 = 25\%$，即**将方差整整砍掉 $75\%$**（波动率减半，排除 A）。
+
+    **2. 连续时间永久最大回撤尾概率精确公式（指数鞅证明）**
+    记对数财富漂移 $m = g(f) = \frac{\mu^2}{\sigma^2}\left(c - \frac{c^2}{2}\right) > 0$，扩散系数 $s = f\sigma = c\frac{\mu}{\sigma}$。对带正漂移布朗运动 $X_t = m t + s B_t$，由指数鞅 $\exp\!\left(-\frac{2m}{s^2} X_t\right)$ 与可选停时定理，对任意下行水平 $a = \ln \alpha < 0$（$\alpha \in (0, 1)$），历史触及该底线的概率精确等于：
+    $$
+    P\!\left(\inf_{t \ge 0} \frac{W_t}{W_0} \le \alpha\right)
+    = P\!\left(\inf_{t \ge 0} X_t \le \ln\alpha\right)
+    = \exp\!\left(\frac{2m}{s^2}\ln\alpha\right) = \alpha^{\frac{2m}{s^2}}
+    $$
+    计算关键指数 $\frac{2m}{s^2}$——奇迹般地，$\mu$ 和 $\sigma$ **完全消去**，只剩分数凯利倍数 $c$！
+    $$
+    \frac{2m}{s^2} = \frac{2\left(c - \frac{1}{2}c^2\right)}{c^2} = \frac{2}{c} - 1
+    \implies P\!\left(\inf_{t \ge 0} \frac{W_t}{W_0} \le \alpha\right) = \alpha^{\frac{2}{c} - 1}
+    $$
+    代入 $\alpha = 0.5$（从起点腰斩 $50\%$）：
+    - **满凯利（$c = 1$）**：$\frac{2}{1} - 1 = 1 \implies P(\text{触及 } 0.5 W_0) = 0.5^1 = \mathbf{50\%}$！（每两条满凯利净值路径里就有一条曾遭遇腰斩，哪怕你的策略夏普高达 $3.0$！）
+    - **半凯利（$c = 0.5$）**：$\frac{2}{0.5} - 1 = 3 \implies P(\text{触及 } 0.5 W_0) = 0.5^3 = \mathbf{12.5\%}$！（风险直降为满凯利的 $\frac{1}{4}$，同时保留了 $75\%$ 的长期复利增速！）
+
+    （干扰项 D 混淆了「$t \to \infty$ 时财富趋于 $+\infty$」与「过程中曾经触及过腰斩线的历史最大回撤概率」。）
+
+    综上，正确答案选 **B**。
+- id: optimization_011
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - hessian
+  - envelope_theorem
+  - global_minimum
+  - perturbation_convexity
+  difficulty: 3
+  title: 多元极值、包络定理灵敏度边界与凸扰动值函数综合辨析
+  prompt: 在多元微积分与凸优化理论中，关于二阶充分条件、局部与全局极值的关系以及约束扰动灵敏度分析，以下命题**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 若光滑函数在驻点处的 Hessian 矩阵既含严格正特征值又含严格负特征值，则该驻点为严格鞍点；若 Hessian 半正定且奇异，则二阶判据失效，需借助三阶或更高阶泰勒项判别极值性质
+  - key: B
+    text: '对于参数扰动凸规划 $p^*(b) = \min\{f_0(x) : g_i(x) \le b_i\}$，在强对偶与可行域非空条件下，最优值函数 $p^*(b)$ 是关于右端扰动向量 $b$
+      的凸函数，体现放宽约束的边际收益递减特征'
+  - key: C
+    text: '若二阶连续可微函数 $f: \mathbb{R}^n \to \mathbb{R}$ 在全空间上存在唯一驻点 $x^*$，且该点处 Hessian 矩阵严格正定（$\nabla^2 f(x^*)
+      \succ 0$），则 $x^*$ 构成 $f$ 在 $\mathbb{R}^n$ 上的全局唯一极小点'
+  - key: D
+    text: 当约束右端扰动处于活跃约束集合切换的折点（此时最优对偶乘子 $\lambda^*$ 不唯一）时，$p^*(b)$ 在该处不可微，包络定理中的 $-\lambda^*$ 对应 $p^*(b)$ 在该点的次梯度而非经典导数
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：特征值有正有负说明沿正特征向量方向局部上升、沿负特征向量方向局部下降，确为严格鞍点；若最小特征值为 $0$（半正定奇异），则二阶项沿零空间方向退化，无法判定（例如 $f_1(x,y) = x^2 + y^4$ 在原点极小，$f_2(x,y) = x^2 - y^4$ 与 $f_3(x,y) = x^2 + y^3$ 在原点为鞍点，但三者在原点的 Hessian 均为 $\text{diag}(2, 0)$！）。
+    - **B 正确**：由凸优化扰动定理，$p^*(b)$ 是联合凸函数（利用约束与目标的凸性可一步证得 $p^*(\theta b_1 + (1-\theta)b_2) \le \theta p^*(b_1) + (1-\theta) p^*(b_2)$）。这意味着放宽风控上限 $b_i$ 虽然能降低最小风险（或提升收益），但边际改善幅度随放宽程度递减。
+    - **C 错误（多元微积分顶级经典反例！）**：在一维实轴 $\mathbb{R}$ 上，「唯一驻点且二阶导为正 $\implies$ 全局极小」确实成立（因为若另有更低点，由连续性与介值定理必在中间出现局部极大点即第二驻点）；但在二维及以上 $\mathbb{R}^n$（$n \ge 2$）该结论**完全失效**！
+      - **显式反例**：取 $f(x, y) = x^2 + y^2(1 - x)^3$！
+        求梯度：$\nabla f = \big(2x - 3y^2(1 - x)^2,\; 2y(1 - x)^3\big) = (0, 0)$。若 $x = 1$ 则第一分量得 $2 = 0$ 矛盾，故必有 $y = 0 \implies x = 0$。可见 $(0, 0)$ 是全空间**唯一驻点**，且 $H(0, 0) = \text{diag}(2, 2) \succ 0$ 严格正定（严格局部极小，值 $0$）；然而取 $x = 2,\; y \to \infty$ 时，$f(2, y) = 4 - y^2 \to -\infty$，根本没有全局极小！
+    - **D 正确**：对凸问题强对偶给出全局下界不等式 $p^*(b) \ge p^*(b_0) - (\lambda^*)^\top (b - b_0)$（对任意扰动 $b$ 与任意最优对偶解 $\lambda^*$）。可见任意最优乘子的相反数 $-\lambda^*$ 均是 $p^*$ 在 $b_0$ 处的次梯度；当且仅当最优对偶解 $\lambda^*$ 唯一时，次微分集合退化为单点，$p^*(b)$ 可微且 $\nabla p^*(b_0) = -\lambda^*$。
+
+    综上，正确选项为 **A、B、D**。
+- id: optimization_012
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - admm
+  - risk_parity
+  - garleanu_pedersen
+  - portfolio_solver
+  difficulty: 3
+  title: ADMM 分裂优化、风险平价尺度不变性与多期目标组合综合辨析
+  prompt: 针对工业级量化组合优化求解器（如基于 ADMM 的 OSQP 引擎）、风险平价（ERC）凸重述以及含二次交易成本的多期动态组合优化，以下陈述**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 交替方向乘子法（ADMM）通过引入拷贝变量 $w = z$ 与增广拉格朗日惩罚项，将含非光滑盒约束或 $\ell_1$ 换手惩罚的组合 QP 拆分为「缓存 KKT 分解的线性方程组求解」与「$O(n)$
+      闭式投影 / 软阈值步」交替迭代
+  - key: B
+    text: ADMM 属于二阶内点牛顿类求解算法，能在 $5\text{--}10$ 次迭代内稳定达到 $10^{-12}$ 级别高精度对偶间隙，且收敛速度对增广拉格朗日罚参数 $\rho$ 及特征量纲缩放均不敏感
+  - key: C
+    text: 在 Gârleanu-Pedersen 多期二次交易成本模型中，最优执行策略不会一步跳向单期 Markowitz 目标，而是沿线性比例向融合当期与折现未来预期 Alpha 的「目标组合（Aim
+      Portfolio）」逐步逼近
+  - key: D
+    text: 风险平价凸重述 $\min_{y > 0}\frac{1}{2}y^\top \Sigma y - c\sum_{i=1}^N \ln y_i$ 的归一化权重 $w^* = y^*/(\mathbf{1}^\top
+      y^*)$ 不随正常数 $c > 0$ 改变，且在 $N \ge 3$ 存在相关性差异时会自动压低高相关集群权重
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确（ADMM / OSQP 的工业成功密码）**：
+      标准量化组合问题形如 $\min_w \frac{1}{2} w^\top \Sigma w - \mu^\top w + \lambda\|w - w_0\|_1$ s.t. $Aw = b,\; l \le w \le u$。ADMM 引入分裂约束 $w = z$，在增广拉格朗日 $\mathcal{L}_\rho(w, z, u) = f(w) + g(z) + \frac{\rho}{2}\|w - z + u\|_2^2$ 上交替更新：
+      1. **$w$-步**：仅含光滑二次项与线性等式约束，归结为求解一个**系数矩阵在固定 $\rho$ 下恒定不变的 KKT 线性系统**！只需在初始化时做一次稀疏 $LDL^\top$ 分解并缓存因子，后续每步仅需极快的前后代求解；
+      2. **$z$-步**：解耦为逐坐标 $O(n)$ 闭式操作（盒约束截断 `clip` 或换手 $\ell_1$ 平移软阈值）；
+      3. **对偶步**：$u \leftarrow u + w - z$。且跨日调仓时支持**热启动（Warm Start）**，毫秒级即可求解数千只股票组合！
+    - **B 错误（ADMM 的一阶本质与调参敏感性）**：
+      ADMM 是**一阶算子分裂法**（而非二阶内点牛顿法）：它的典型特点是在几十到几百步内以极低单步开销迅速达到 $10^{-3}\text{--}10^{-4}$ 中等精度（对日频组合权重已绰绰有余），但若强求 $10^{-12}$ 机器精度则拖尾很长、需要上万步迭代；而且其收敛速率高度依赖罚参数 $\rho$（实务须借助原始/对偶残差比做自适应 $\rho$ 调整，以及对问题做 Ruiz 矩阵均衡化缩放）。
+    - **C 正确**：在含二次冲击成本的动态 Bellman 解中，最优交易律具有优美闭式结构 $w_t^* = (1 - \alpha) w_{t-1} + \alpha \cdot \text{Aim}_t$，其中「目标组合 $\text{Aim}_t$」是未来各期预测 Alpha 按衰减速度加权的平均，交易速度 $\alpha$ 随冲击成本增大而减小、随风险厌恶增大而增大。
+    - **D 正确**：在 KKT 条件 $y_i(\Sigma y)_i = c$ 中，若将 $c$ 缩放为 $k c$（$k > 0$），只需令 $\tilde{y} = \sqrt{k}\,y$ 即满足 $\tilde{y}_i(\Sigma \tilde{y})_i = k c$，归一化后 $\tilde{y}/(\mathbf{1}^\top\tilde{y}) \equiv y/(\mathbf{1}^\top y)$ 严格不变！且正如 $3$ 资产实例所见，ERC 在 $N \ge 3$ 时会系统性削减高度正相关集群的权重。
+
+    综上，正确选项为 **A、C、D**。
+- id: optimization_013
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - conjugate_gradient
+  - subgradient
+  - newton_raphson
+  - proximal_gradient
+  difficulty: 3
+  title: 数值求根、共轭梯度、次梯度法与近端分裂算法收敛特性辨析
+  prompt: 对比一阶梯度加速、共轭梯度法（CG）、非光滑次梯度法、近端梯度法（ISTA / FISTA）与标量牛顿求根法在数值实现中的收敛规律，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对 $L$-光滑且 $\mu$-强凸（条件数 $\kappa = L/\mu$）的二次目标，共轭梯度法与 Nesterov 加速梯度法达到精度 $\varepsilon$ 的迭代次数阶均为 $O(\sqrt{\kappa}\ln(1/\varepsilon))$，优于标准梯度下降的
+      $O(\kappa\ln(1/\varepsilon))$
+  - key: B
+    text: 标准次梯度法求解非光滑凸优化时，单步迭代不保证目标函数严格单调下降（需记录历史最优解），且须采用衰减步长，收敛阶为较慢的 $O(1/\sqrt{k})$；而利用复合结构的近端梯度法可恢复 $O(1/k)$
+      乃至 $O(1/k^2)$ 速率
+  - key: C
+    text: 使用标量 Newton-Raphson 法求解 $f(x) = 0$ 时，若根 $x^*$ 满足 $f'(x^*) = 0$ 且 $f''(x^*) \ne 0$（二重根），则其局部邻域内的初值迭代序列会逐步发散远离真解而无法收敛
+  - key: D
+    text: 在有限精度浮点运算中，共轭梯度法生成的搜索方向会因舍入误差逐渐丧失严格的 $A$-共轭正交性，因此工程中通常施加预处理子 $M \approx A$（PCG）以显著降低有效条件数 $\kappa(M^{-1}A)$
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+
+    - **A 正确**：标准最速梯度下降在强凸光滑问题上每步误差收缩因子为 $\frac{\kappa - 1}{\kappa + 1} \approx 1 - \frac{2}{\kappa}$，达到精度 $\varepsilon$ 需 $O(\kappa\ln(1/\varepsilon))$ 步；而 Nesterov 动量加速与二次问题上的共轭梯度法均能达到一阶黑盒最优下界 $O(\sqrt{\kappa}\ln(1/\varepsilon))$。
+    - **B 正确**：非光滑凸函数在折点处的负次梯度方向并不一定是下降方向（经典例子：对 $f(x_1, x_2) = |x_1| + 2|x_2|$ 在折线附近迈步可能抬高函数值），因此次梯度法必须跟踪 $f_{\text{best}}^{(k)} = \min_{t \le k} f(x_t)$ 并用满足 $\sum \eta_k = \infty, \sum \eta_k^2 < \infty$（或 $\eta_k \propto 1/\sqrt{k}$）的衰减步长，全局收敛阶仅 $O(1/\sqrt{k})$。对于「光滑凸 $f$ + 简单非光滑 $\ell_1$」复合结构，近端梯度 ISTA 达到 $O(1/k)$，加 Nesterov 外推的 FISTA 更是达到 $O(1/k^2)$！
+    - **C 错误**：正如 $f(x) = x^2$（$x^* = 0$ 为二重根）所展示的，Newton-Raphson 迭代公式为 $x_{k+1} = x_k - \frac{x_k^2}{2x_k} = \frac{1}{2}x_k$，在二重根附近依然**收敛至 $x^*$**，只是收敛阶从二次退化为线性（渐近误差因子 $\frac{m-1}{m} = \frac{1}{2}$）。
+    - **D 正确**：理论上 CG 在精确算术下至多 $n$ 步必得精确解，但 IEEE-754 浮点舍入误差会破坏 Krylov 残差正交性（不再保证 $n$ 步终止），实际中把 CG 当作迭代法而非直接法看待；引入对称正定预处理子 $M$（如不完全 Cholesky 分解或 Jacobi 对角预处理）求解等价系统 $M^{-1}Ax = M^{-1}b$，能把特征值高度聚集在 $1$ 附近、大幅压缩有效条件数并成倍减少迭代次数。
+
+    综上，正确选项为 **A、B、D**。
+- id: optimization_014
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - convexity
+  - hessian
+  - preserving_operations
+  difficulty: 1
+  title: 凸函数二阶判据与保凸运算辨析
+  prompt: 设 $f_1(x), f_2(x)$ 均为定义在 $\mathbb{R}^n$ 上的凸函数。依据凸函数的二阶判定条件与保凸运算规则，以下四个函数中**不一定是凸函数**的是：
+  options:
+  - key: A
+    text: $h_1(x) = \max\big(f_1(x),\, f_2(x)\big)$（两个凸函数的逐点最大值）
+  - key: B
+    text: $h_2(x) = \min\big(f_1(x),\, f_2(x)\big)$（两个凸函数的逐点最小值）
+  - key: C
+    text: $h_3(x) = 3 f_1(A x + b) + 5 f_2(x)$（仿射复合与非负加权和）
+  - key: D
+    text: $h_4(x) = \ln\!\left(\sum_{i=1}^{n} e^{x_i}\right)$（Log-Sum-Exp 函数）
+  answer:
+  - B
+  explanation: |-
+    逐项检查凸性：
+    - **A 必为凸**：逐点最大值（上确界）永远保凸。几何上，上方图（epigraph）满足 $\operatorname{epi}(\max(f_1, f_2)) = \operatorname{epi}(f_1) \cap \operatorname{epi}(f_2)$，两个凸集的交集仍是凸集！
+    - **B 未必为凸（反例秒杀）**：取两个最简单的凸函数 $f_1(x) = x^2$ 与 $f_2(x) = (x - 2)^2$，它们的逐点最小值 $h_2(x) = \min(x^2, (x-2)^2)$ 在 $x = 1$ 处呈“M 型”尖峰凹陷（$h_2(0)=0,\; h_2(2)=0$，但中点 $h_2(1) = 1 > \frac{0+0}{2}$），显然**非凸**！（上方图是两个凸集的**并集**，并集不保凸。）
+    - **C 必为凸**：仿射变量替换 $x \mapsto Ax + b$ 与非负权重线性组合均严格保凸。
+    - **D 必为凸**：Log-Sum-Exp 的 Hessian 矩阵为 $\nabla^2 h_4(x) = \operatorname{diag}(p) - p p^T$（其中 $p_i = \frac{e^{x_i}}{\sum_j e^{x_j}}$ 是 Softmax 概率分布）。对任意向量 $v$，由 Cauchy–Schwarz 不等式有 $v^T \nabla^2 h_4(x) v = \sum_i p_i v_i^2 - (\sum_i p_i v_i)^2 = \operatorname{Var}_{I \sim p}(v_I) \ge 0$，恒半正定，故必为凸函数！
+
+    本题选不一定是凸函数的项，故为 **B**。
+- id: optimization_015
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - global_optimum
+  - strict_convexity
+  difficulty: 2
+  title: 凸优化的局部极小即全局极小与最优解集边界
+  prompt: '考虑标准凸优化问题 $\min_{x \in \mathcal{C}} f(x)$，其中可行域 $\mathcal{C} \subseteq \mathbb{R}^n$ 为非空凸集，目标函数
+    $f: \mathcal{C} \to \mathbb{R}$ 为凸函数。以下说法**一定成立**的是：'
+  options:
+  - key: A
+    text: 任意局部极小点必然是全局极小点；全局最优解的集合 $\mathcal{X}^*$ 是凸集；且若 $f$ 为严格凸函数，则全局最优解至多只有一个
+  - key: B
+    text: 在定义域非空的凸优化问题中，由于凸函数具备良好的下界连续性，目标函数在可行域 $\mathcal{C}$ 内至少存在一个有限的全局最优解 $x^*$
+  - key: C
+    text: 若 $x^*$ 是可微凸函数 $f$ 在闭凸集 $\mathcal{C}$ 上的全局最优解，则该点满足无约束一阶平稳条件 $\nabla f(x^*) = 0$
+  - key: D
+    text: 若凸目标函数 $f$ 满足严格凸性条件，则其在可行域内各点处二阶可微，且 Hessian 矩阵 $\nabla^2 f(x)$ 严格正定
+  answer:
+  - A
+  explanation: |-
+    逐项验证并牢记三个经典反例：
+    - **A 正确**：反证法一行证完“局部 = 全局”：若 $x$ 是局部极小但存在 $y \in \mathcal{C}$ 使 $f(y) < f(x)$，沿连线段 $z_\theta = (1-\theta)x + \theta y \in \mathcal{C}$ 在 $\theta \to 0^+$ 时有 $f(z_\theta) \le (1-\theta)f(x) + \theta f(y) < f(x)$，与 $x$ 为局部极小矛盾！若 $x_1, x_2 \in \mathcal{X}^*$，由凸性 $f(\theta x_1 + (1-\theta)x_2) \le p^*$，故 $\mathcal{X}^*$ 为凸集；若严格凸且 $x_1 \neq x_2$，则中点严格更优，矛盾，故至多唯一。
+    - **B 错误（反例）**：$f(x) = e^x$ 在 $\mathcal{C} = \mathbb{R}$ 上严格凸，下确界为 $0$，但不存在任何有限点取到最小值！
+    - **C 错误（边界点反例）**：在约束集 $\mathcal{C} = [1, +\infty)$ 上最小化 $f(x) = x^2$，最优解在边界 $x^* = 1$，但 $f'(1) = 2 \neq 0$。带约束凸优化的一阶最优性条件是变分不等式 $\nabla f(x^*)^T (y - x^*) \ge 0,\; \forall y \in \mathcal{C}$。
+    - **D 错误（反例）**：$f(x) = x^4$ 在 $\mathbb{R}$ 上严格凸，但在 $x = 0$ 处二阶导 $f''(0) = 0$ 并非严格正定；而 $f(x) = |x| + x^2$ 严格凸却在 $0$ 处根本不可微！
+
+    综上选 **A**。
+- id: optimization_016
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - lagrangian_duality
+  - slater_condition
+  difficulty: 2
+  title: 拉格朗日对偶函数凹性、弱对偶与 Slater 强对偶条件
+  prompt: |-
+    考虑一般优化问题（**原问题未必是凸优化**）：
+
+    $$
+    p^* = \min_x f_0(x) \qquad \text{s.t.} \quad g_i(x) \le 0 \;(i=1,\dots,m), \quad h_j(x) = 0 \;(j=1,\dots,p)
+    $$
+
+    其拉格朗日对偶函数定义为 $d(\lambda, \nu) = \inf_x \big(f_0(x) + \sum_i \lambda_i g_i(x) + \sum_j \nu_j h_j(x)\big)$，对偶最优值为 $d^* = \max_{\lambda \ge 0, \nu} d(\lambda, \nu)$。以下说法**正确**的是：
+  options:
+  - key: A
+    text: 只有当原问题目标与约束均为凸函数时，拉格朗日对偶函数 $d(\lambda, \nu)$ 才保持凹性，且弱对偶不等式 $d^* \le p^*$ 才在全局成立
+  - key: B
+    text: 当原问题是标准凸优化问题（$f_0, g_i$ 凸且 $h_j$ 仿射）且最优值有限时，强对偶关系 $d^* = p^*$ 自动成立而无需额外约束规范
+  - key: C
+    text: 凸优化中保证强对偶的 Slater 条件要求存在相对内点 $\bar{x}$，使全部不等式约束 $g_i(\bar{x}) < 0$ 与等式约束 $h_j(\bar{x}) < 0$ 严格成立
+  - key: D
+    text: 对任意原问题，$d(\lambda, \nu)$ 均为凹函数且弱对偶 $d^* \le p^*$ 成立；对凸问题，若满足 Slater 条件（存在相对内点严格满足非线性不等式），则强对偶 $d^*
+      = p^*$ 成立
+  answer:
+  - D
+  explanation: |-
+    Boyd《Convex Optimization》Ch.5 的核心骨架：
+    - **D 正确**：
+      1. 对固定 $x$，$L(x, \lambda, \nu)$ 是关于 $(\lambda, \nu)$ 的仿射（从而凹）函数；对偶函数 $d(\lambda, \nu) = \inf_x L(x, \lambda, \nu)$ 是一族仿射函数的逐点下确界，因此**永远是凹函数**（与原问题是否凸无关！）；
+      2. 对任意可行点 $x$ 及 $\lambda \ge 0$，$d(\lambda, \nu) \le L(x, \lambda, \nu) \le f_0(x)$，两边分别取上、下确界即得弱对偶 $d^* \le p^*$ 恒成立；
+      3. 对凸问题，**Slater 条件**（存在可行点 $\bar{x} \in \operatorname{relint}(\mathcal{D})$ 满足全部非线性不等式 $g_i(\bar{x}) < 0$ 及全部仿射约束可行）是保证强对偶 $d^* = p^*$ 成立的经典充分条件。
+    - **排除 A**：弱对偶与对偶函数凹性对任意非凸问题均无条件成立。
+    - **排除 B**：存在少数不满足 Slater 条件的病态凸优化问题会出现非零对偶间隙（$d^* < p^*$）。
+    - **排除 C**：等式约束 $h_j(\bar{x}) = 0$ 当然必须等于 $0$ 而非小于 $0$，且仿射不等式约束也只需满足 $\le 0$ 即可。
+
+    综上选 **D**。
+- id: optimization_017
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - kkt
+  - complementary_slackness
+  difficulty: 2
+  title: 利用 KKT 条件与互补松弛性精确求解不等式约束二次规划
+  prompt: |-
+    利用 KKT 条件求解如下凸优化问题：
+
+    $$
+    \min_{x_1, x_2 \in \mathbb{R}} \; \frac{1}{2}\big(x_1^2 + x_2^2\big) \qquad \text{s.t.} \quad x_1 + x_2 \ge 4, \quad x_1 \ge 3
+    $$
+
+    记不等式约束标准化为 $g_1(x) = 4 - x_1 - x_2 \le 0$（乘子 $\lambda_1 \ge 0$）和 $g_2(x) = 3 - x_1 \le 0$（乘子 $\lambda_2 \ge 0$）。则最优解 $x^* = (x_1^*, x_2^*)^T$ 与最优对偶乘子 $(\lambda_1^*, \lambda_2^*)$ 为：
+  options:
+  - key: A
+    text: $x^* = (2,\, 2)^T$，$\lambda_1^* = 2,\; \lambda_2^* = 0$
+  - key: B
+    text: $x^* = (3,\, 0)^T$，$\lambda_1^* = 0,\; \lambda_2^* = 3$
+  - key: C
+    text: $x^* = (3,\, 1)^T$，$\lambda_1^* = 1,\; \lambda_2^* = 2$
+  - key: D
+    text: $x^* = (3,\, 1)^T$，$\lambda_1^* = 2,\; \lambda_2^* = 1$
+  answer:
+  - C
+  explanation: |-
+    原问题目标严格凸、约束仿射且存在严格可行内点（如 $(4, 4)$），Slater 条件成立，KKT 是全局唯一最优解的充要条件。
+
+    构造拉格朗日函数：
+
+    $$
+    L(x_1, x_2, \lambda_1, \lambda_2) = \frac{1}{2}(x_1^2 + x_2^2) + \lambda_1(4 - x_1 - x_2) + \lambda_2(3 - x_1)
+    $$
+
+    写出 KKT 平稳性方程：
+
+    $$
+    \begin{cases}
+    \dfrac{\partial L}{\partial x_1} = x_1 - \lambda_1 - \lambda_2 = 0 \\[6pt]
+    \dfrac{\partial L}{\partial x_2} = x_2 - \lambda_1 = 0
+    \end{cases}
+    $$
+
+    结合互补松弛性分情形检验：
+    - 若仅 $g_1$ 紧（$\lambda_2 = 0$），解得 $x_1 = x_2 = \lambda_1 = 2$，违反 $x_1 \ge 3$（排除 **A**）；
+    - 若仅 $g_2$ 紧（$\lambda_1 = 0$），解得 $x_2 = 0,\; x_1 = 3$，违反 $x_1 + x_2 \ge 4$（排除 **B**）；
+    - 两约束同时起作用：$x_1^* = 3,\; x_1^* + x_2^* = 4 \implies x_2^* = 1$。代回平稳性方程：
+      - 由第二式得 $\lambda_1^* = x_2^* = 1 > 0$；
+      - 由第一式得 $\lambda_2^* = x_1^* - \lambda_1^* = 3 - 1 = 2 > 0$。
+
+    原始可行、对偶可行（$\lambda_1^*, \lambda_2^* \ge 0$）与互补松弛全部满足，故唯一全局最优解为 $x^* = (3, 1)^T$、$(\lambda_1^*, \lambda_2^*) = (1, 2)$。综上选 **C**。
+- id: optimization_018
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - kkt
+  - shadow_price
+  - sensitivity_analysis
+  difficulty: 2
+  title: 拉格朗日乘子的影子价格（Shadow Price）与风控灵敏度直觉
+  prompt: |-
+    考虑参数扰动凸优化问题（如组合优化中的风险预算与单票权重约束）：
+
+    $$
+    p^*(u) = \min_x f_0(x) \qquad \text{s.t.} \quad g_i(x) \le u_i \quad (i = 1, \dots, m)
+    $$
+
+    假设在基准点 $u = 0$ 处强对偶成立、$p^*(u)$ 可微，且求得最优拉格朗日乘子为 $\lambda_1^* = 0$（对应约束松弛 $g_1(x^*) < 0$）和 $\lambda_2^* = 4$（对应约束紧绑定 $g_2(x^*) = 0$）。若将约束右端微幅放宽 $\Delta u_2 = +0.01$（或微幅放宽 $\Delta u_1 = +0.01$），关于最优目标值 $p^*(u)$ 的一阶变化，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 由 $\dfrac{\partial p^*(0)}{\partial u_i} = -\lambda_i^*$，放宽紧约束 $\Delta u_2 = +0.01$ 使 $p^*$ 下降约 $0.04$；微调松弛约束
+      $g_1$ 无一阶改善
+  - key: B
+    text: 由 $\dfrac{\partial p^*(0)}{\partial u_i} = +\lambda_i^*$，放宽紧约束 $\Delta u_2 = +0.01$ 会使最小目标值 $p^*$
+      上升约 $0.04$；微调松弛约束 $g_1$ 无一阶影响
+  - key: C
+    text: 由于互补松弛条件给出 $\lambda_1^* = 0$，说明第 $1$ 条约束在当前体系中处于非活跃状态，即使将其大幅收紧至 $u_1 = -100$ 也不会改变原最优解 $x^*$
+  - key: D
+    text: 拉格朗日乘子 $\lambda_i^*$ 仅决定 KKT 互补松弛下约束是否紧绑定，其具体数值受对偶变量缩放影响，并不对应目标函数值随右端扰动的边际变化率
+  answer:
+  - A
+  explanation: |-
+    这是 Boyd Ch.5.6 灵敏度分析与经济学「影子价格（Shadow Price）」的核心结论：
+    - 对标准最小化问题 $\min f_0(x)\;\text{s.t.}\; g_i(x) \le u_i$，强对偶给出全局下界不等式：
+
+    $$
+    p^*(u) \ge p^*(0) - (\lambda^*)^T u
+    $$
+
+    当 $p^*(u)$ 在 $u = 0$ 处可微时，精确满足：
+
+    $$
+    \frac{\partial p^*(0)}{\partial u_i} = -\lambda_i^* \le 0
+    $$
+
+    - **直觉验算**：增大 $u_2$（从 $0$ 放到 $+0.01$）相当于**扩大可行域**，最小化目标值只可能更小（更好），下降量约为 $\lambda_2^* \Delta u_2 = 4 \times 0.01 = 0.04$（即 $\Delta p^* \approx -0.04$），故 **A 正确、B 符号反了**；
+    - 第 $1$ 条约束原本就没顶满（$g_1(x^*) < 0$），微调其右端不会触碰当前最优解，一阶导数为 $0$；但如果**大幅收紧**到 $u_1 < g_1(x^*)$（选项 **C**），原本最优解变得不可行，最优值自然会恶化！
+    - **量化实务**：在每日组合优化日志里输出各风控约束的 $\lambda_i^*$，乘子飙高的约束就是当前最限制 Alpha 发挥的瓶颈（Shadow Price 最高）。
+
+    综上选 **A**。
+- id: optimization_019
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - convexity
+  - finance_functions
+  difficulty: 2
+  title: 量化常见目标函数与约束的凸性辨析
+  prompt: 在量化组合优化与机器学习建模中，判断问题能否用凸优化求解器全局求解是首要一步。以下关于函数或约束凸性的判断，**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对对称半正定协方差矩阵 $\Sigma \succeq 0$，组合方差 $w^T \Sigma w$ 与组合波动率 $\sqrt{w^T \Sigma w} = \|\Sigma^{1/2} w\|_2$
+      均是关于权重 $w$ 的凸函数
+  - key: B
+    text: 对称矩阵的最大特征值函数 $f(X) = \lambda_{\max}(X) = \sup_{\|v\|_2 = 1} v^T X v$ 是关于对称矩阵 $X$ 的凸函数
+  - key: C
+    text: 选股中的持仓股票数量上限约束（基数约束 $\|w\|_0 \le K$）是一个凸约束集合，可直接用标准凸 QP 求解器全局求解
+  - key: D
+    text: 夏普比率 $\text{SR}(w) = \dfrac{w^T \tilde{\mu}}{\sqrt{w^T \Sigma w}}$ 关于 $w$ 并非凹函数，但在 $w^T \tilde{\mu}
+      > 0$ 区域内是拟凹函数，可通过变量缩放归一化（Charnes–Cooper 变换）等价转化为标准凸 QP 全局求解
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：$w^T \Sigma w$ 的 Hessian 为 $2\Sigma \succeq 0$，显然凸；而 $\sqrt{w^T \Sigma w} = \|\Sigma^{1/2} w\|_2$ 是欧氏范数与线性映射的复合，同样为凸函数！
+    - **B 正确**：对每个固定的单位向量 $v$，$X \mapsto v^T X v = \operatorname{tr}(v v^T X)$ 是关于 $X$ 的线性（从而凸）函数，一族线性函数的逐点上确界必为凸函数！
+    - **C 错误**：基数约束 $\|w\|_0 \le K$ 是典型的**非凸组合集合**（例如 $w_1 = (1, 0)$ 和 $w_2 = (0, 1)$ 均满足 $\|w\|_0 \le 1$，但中点 $(0.5, 0.5)$ 却有 $2$ 个非零元！），求解它需要混合整数二次规划（MIQP）或用 $\ell_1$ 范数做凸松弛。
+    - **D 正确**：夏普比率具零次齐次性 $\text{SR}(tw) = \text{SR}(w)$（$t > 0$），因此严格不可能是凹函数（否则两倍点处凹性会破坏）；但它的上水平集 $\{w : w^T \tilde{\mu} \ge \alpha \|\Sigma^{1/2} w\|_2\}$ 对 $\alpha > 0$ 是二阶锥凸集（拟凹），令 $y = \frac{w}{w^T \tilde{\mu}}$ 固定分子为 $1$ 后只需最小化凸二次目标 $y^T \Sigma y$ 即可精确全局求解！
+
+    综上，正确选项为 **A、B、D**。
+- id: optimization_020
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - kkt
+  - duality
+  difficulty: 3
+  title: KKT 条件充要性、对偶乘子符号与互补松弛细节辨析
+  prompt: 关于标准形式约束优化 $\min f_0(x)\;\text{s.t.}\; g_i(x) \le 0,\; h_j(x) = 0$ 的拉格朗日对偶与 KKT 条件，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 等式约束 $h_j(x) = 0$ 对应的拉格朗日乘子 $\nu_j$ 没有正负号限制（可正、可负、可为零），而不等式约束 $g_i(x) \le 0$ 对应的乘子必须满足 $\lambda_i
+      \ge 0$
+  - key: B
+    text: 互补松弛条件 $\lambda_i^* g_i(x^*) = 0$ 允许在退化情形下同时出现 $\lambda_i^* = 0$ 且 $g_i(x^*) = 0$（即非严格互补）
+  - key: C
+    text: 对于一般的非凸光滑优化问题，只要满足约束规范条件（如 LICQ），局部最优解必然满足 KKT 条件，但满足 KKT 条件的点未必是全局甚至未必是局部最优解
+  - key: D
+    text: 若在迭代求解过程中检测到某个原问题可行解 $\tilde{x}$ 满足 $f_0(\tilde{x}) = d^*$，则说明原对偶问题出现退化，无法据此判断 $\tilde{x}$ 是否为全局最优解
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：等式约束相当于 $h_j(x) \le 0$ 与 $-h_j(x) \le 0$ 两条不等式的叠加，合并乘子 $\nu_j = \lambda_j^+ - \lambda_j^- \in \mathbb{R}$ 无符号限制；而不等式约束 $g_i(x) \le 0$ 为保证 $L(x, \lambda, \nu) \le f_0(x)$ 对可行点成立，必须要求 $\lambda_i \ge 0$。
+    - **B 正确**：互补松弛只要求乘积为零，完全可能出现“约束刚好擦边但本身无约束最优点就在边界上”的退化情形（例如 $\min x^2\;\text{s.t.}\; x \le 0$，最优解 $x^* = 0$，同时有 $g(x^*) = 0$ 且 $\lambda^* = 0$！）。
+    - **C 正确**：非凸问题中 KKT 只是局部最优的一阶必要条件（在约束规范下），鞍点或局部极大点同样可能满足 KKT！只有在凸问题（加 Slater 等规范条件）下，KKT 才升级为全局最优的**充要条件**。
+    - **D 错误**：恰恰相反！由弱对偶 $d^* \le p^* \le f_0(\tilde{x})$，如果发现 $d^* = f_0(\tilde{x})$，夹逼直接给出 **$f_0(\tilde{x}) = p^* = d^*$**，这构成了一张铁证如山的**全局最优性证书（Optimality Certificate）**，可直接断定 $\tilde{x}$ 为全局最优解而非退化！（内点法求解器判断收敛终止的核心依据正是原对偶间隙 $f_0(x) - d(\lambda, \nu) < \epsilon$！）
+
+    综上，正确选项为 **A、B、C**。
+- id: optimization_021
+  type: short_answer
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_convex_kkt
+  tags:
+  - convex_optimization
+  - kkt
+  - duality
+  - slater_condition
+  - shadow_price
+  difficulty: 3
+  title: KKT 四大条件、弱强对偶证明与组合约束影子价格阐释
+  prompt: |-
+    考虑标准光滑优化问题：
+
+    $$
+    p^* = \min_x f_0(x) \qquad \text{s.t.} \quad g_i(x) \le 0 \;(i = 1, \dots, m), \quad h_j(x) = 0 \;(j = 1, \dots, p)
+    $$
+
+    请系统作答以下三问：
+    1. 构造拉格朗日函数 $L(x, \lambda, \nu)$ 与对偶函数 $d(\lambda, \nu)$，严格证明弱对偶 $d^* \le p^*$ 对任意（哪怕非凸）问题恒成立，并陈述凸优化中保证强对偶 $d^* = p^*$ 的 Slater 条件；
+    2. 完整写出 KKT 四大条件，并说明为什么在凸问题且强对偶成立时，KKT 是全局最优解的充要条件；
+    3. 结合量化股票组合优化中的单票权重上限约束 $w_i \le 0.05$ 或行业暴露上限约束，阐述互补松弛性与拉格朗日乘子 $\lambda_i^*$ 的「影子价格」实盘诊断意义。
+  rubric_points:
+  - id: p1
+    text: 正确写出拉格朗日函数 L(x, λ, ν) 与对偶函数 d(λ, ν) = inf_x L(x, λ, ν)，并严格利用 λ >= 0、g_i(x) <= 0、h_j(x) = 0 证明 d(λ,
+      ν) <= f_0(x) 从而推出弱对偶 d* <= p*
+    weight: 25
+  - id: p2
+    text: 准确陈述凸优化强对偶的 Slater 条件：存在相对内点 x_bar 满足所有非线性不等式严格成立 g_i(x_bar) < 0 且所有仿射不等式与等式约束可行
+    weight: 20
+  - id: p3
+    text: 完整准确列出 KKT 四大条件：平稳性（梯度和为零）、原始可行性、对偶可行性（λ_i >= 0）与互补松弛性（λ_i g_i(x*) = 0），并说明凸性+强对偶下 KKT 为全局最优充要条件
+    weight: 30
+  - id: p4
+    text: 结合组合风控约束准确解释影子价格 ∂p*/∂u_i = -λ_i*：未触顶约束 λ_i* = 0 松绑无一阶收益，紧绑定约束 λ_i* > 0 量化单位放宽风控带来的边际目标改善，可用于定位卡脖子风控红线
+    weight: 25
+  model_answer: |-
+    ### 1. 拉格朗日对偶、弱对偶证明与 Slater 条件
+
+    定义拉格朗日函数（其中 $\lambda \in \mathbb{R}_+^m,\; \nu \in \mathbb{R}^p$）与对偶函数：
+
+    $$
+    L(x, \lambda, \nu) = f_0(x) + \sum_{i=1}^{m} \lambda_i g_i(x) + \sum_{j=1}^{p} \nu_j h_j(x), \qquad
+    d(\lambda, \nu) = \inf_x L(x, \lambda, \nu)
+    $$
+
+    **弱对偶证明**：任取原问题可行点 $\tilde{x}$（满足 $g_i(\tilde{x}) \le 0,\; h_j(\tilde{x}) = 0$）及任意 $\lambda \ge 0,\; \nu \in \mathbb{R}^p$，因每项 $\lambda_i g_i(\tilde{x}) \le 0$ 且 $\nu_j h_j(\tilde{x}) = 0$，必有：
+
+    $$
+    d(\lambda, \nu) = \inf_x L(x, \lambda, \nu) \le L(\tilde{x}, \lambda, \nu) = f_0(\tilde{x}) + \sum_{i=1}^m \lambda_i g_i(\tilde{x}) + 0 \le f_0(\tilde{x})
+    $$
+
+    对右边关于所有可行 $\tilde{x}$ 取下确界得 $d(\lambda, \nu) \le p^*$；再对左边关于 $\lambda \ge 0, \nu$ 取上确界，立即证得 **$d^* \le p^*$**（全程未用到任何凸性假设！）。
+
+    **Slater 强对偶条件**：若原问题为凸优化（$f_0, g_i$ 为凸函数，$h_j$ 为仿射函数），且存在定义域相对内点 $\bar{x}$ 使得全部非线性不等式严格成立 $g_i(\bar{x}) < 0$、仿射不等式满足 $g_i(\bar{x}) \le 0$ 及等式 $h_j(\bar{x}) = 0$，则强对偶 $d^* = p^*$ 必然成立。
+
+    ### 2. KKT 四大条件与充要性
+
+    1. **平稳性（Stationarity）**：$\nabla f_0(x^*) + \sum_{i=1}^m \lambda_i^* \nabla g_i(x^*) + \sum_{j=1}^p \nu_j^* \nabla h_j(x^*) = 0$；
+    2. **原始可行性（Primal Feasibility）**：$g_i(x^*) \le 0,\; h_j(x^*) = 0$；
+    3. **对偶可行性（Dual Feasibility）**：$\lambda_i^* \ge 0$；
+    4. **互补松弛性（Complementary Slackness）**：$\lambda_i^* g_i(x^*) = 0,\; \forall i$。
+
+    **充要性简证（凸问题）**：
+    - *充分性*：若 $(x^*, \lambda^*, \nu^*)$ 满足 KKT，因 $\lambda^* \ge 0$ 且 $f_0, g_i$ 凸、$h_j$ 仿射，故 $x \mapsto L(x, \lambda^*, \nu^*)$ 是关于 $x$ 的凸函数，平稳性直接意味着 $x^*$ 是其全局极小点，从而 $d(\lambda^*, \nu^*) = L(x^*, \lambda^*, \nu^*) = f_0(x^*) + 0 = f_0(x^*)$（利用互补松弛与原始可行），原对偶间隙为零，故 $x^*$ 必为全局最优！
+    - *必要性*：若强对偶成立且最优解可达，则 $f_0(x^*) = d(\lambda^*, \nu^*) \le L(x^*, \lambda^*, \nu^*) \le f_0(x^*)$ 迫使每一处不等号取等，从而直接推出互补松弛与 $x^*$ 极小化 $L(\cdot, \lambda^*, \nu^*)$（即平稳性）。
+
+    ### 3. 量化风控中的互补松弛与影子价格
+
+    将组合优化写作最小化风险减收益 $\min_w \frac{\gamma}{2} w^T \Sigma w - \mu^T w$，约束单票上限 $w_i - 0.05 \le u_i$ 或某行业暴露偏离 $|b_k^T w| - \delta_k \le u_k$。由灵敏度定理 $\frac{\partial p^*(0)}{\partial u_i} = -\lambda_i^*$：
+    - 若某只股票最优权重为 $w_i^* = 2\% < 5\%$（约束松弛），由互补松弛必有 $\lambda_i^* = 0$，说明把该票上限放到 $6\%$ 不会带来任何一阶组合效用提升；
+    - 若某高 Alpha 龙头股或某热门行业约束顶满（$w_i^* = 5\%$ 或行业偏离顶到 $\delta_k$）且 $\lambda_i^* > 0$，则 $\lambda_i^*$ 精确量化了**每放宽 $1\%$ 约束限额能换取多少边际风险调整收益**（即约束的影子价格）。实盘投研团队常通过横向比较各风格/行业/换手约束的 $\lambda_i^*$，定量评估“哪条风控红线吞掉了最多 Alpha”，从而做出科学的风险预算调整。
+  explanation: 这道题是凸优化最核心的理论大题：把弱对偶、Slater、KKT 充要证明和影子价格四者融会贯通后，几乎所有带约束组合优化题都能居高临下秒解。
+- id: optimization_022
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - convex_optimization
+  - qp
+  - kkt_system
+  difficulty: 2
+  title: 等式约束二次规划（QP）的 KKT 分块线性系统
+  prompt: |-
+    考虑仅含线性等式约束的凸二次规划问题（假设 $Q \succ 0$ 且 $A \in \mathbb{R}^{p \times n}$ 行满秩）：
+
+    $$
+    \min_{x \in \mathbb{R}^n} \; \frac{1}{2} x^T Q x + c^T x \qquad \text{s.t.} \quad A x = b
+    $$
+
+    记等式约束的拉格朗日乘子为 $\nu \in \mathbb{R}^p$（拉格朗日函数为 $L(x, \nu) = \frac{1}{2}x^T Q x + c^T x + \nu^T(Ax - b)$）。则决定全局唯一最优解 $(x^*, \nu^*)$ 的 KKT 线性方程组（鞍点系统）为：
+  options:
+  - key: A
+    text: $\begin{pmatrix} Q & A^T \\ A & I \end{pmatrix}\begin{pmatrix} x^* \\ \nu^* \end{pmatrix} = \begin{pmatrix}
+      -c \\ b \end{pmatrix}$
+  - key: B
+    text: $\begin{pmatrix} Q & -A^T \\ A & 0 \end{pmatrix}\begin{pmatrix} x^* \\ \nu^* \end{pmatrix} = \begin{pmatrix}
+      c \\ b \end{pmatrix}$
+  - key: C
+    text: $\begin{pmatrix} Q & A^T \\ A & 0 \end{pmatrix}\begin{pmatrix} x^* \\ \nu^* \end{pmatrix} = \begin{pmatrix}
+      -c \\ b \end{pmatrix}$
+  - key: D
+    text: $\begin{pmatrix} Q & A \\ A^T & 0 \end{pmatrix}\begin{pmatrix} x^* \\ \nu^* \end{pmatrix} = \begin{pmatrix}
+      -c \\ b \end{pmatrix}$
+  answer:
+  - C
+  explanation: |-
+    直接对拉格朗日函数 $L(x, \nu) = \frac{1}{2} x^T Q x + c^T x + \nu^T (Ax - b)$ 求偏导并令为零：
+    - **平稳性**：$\nabla_x L = Q x^* + c + A^T \nu^* = 0 \iff Q x^* + A^T \nu^* = -c$；
+    - **原始可行性**：$\nabla_\nu L = A x^* - b = 0 \iff A x^* = b$。
+
+    拼成分块矩阵形式即得经典 **KKT 鞍点系统**：
+
+    $$
+    \begin{pmatrix} Q & A^T \\ A & 0 \end{pmatrix}
+    \begin{pmatrix} x^* \\ \nu^* \end{pmatrix}
+    = \begin{pmatrix} -c \\ b \end{pmatrix}
+    $$
+
+    （验证维度：$A$ 为 $p \times n$，故 $A^T$ 为 $n \times p$，排除维度都错的 **D**；第二行没有 $\nu^*$ 项，排除 **A**；第一行移项右边为 $-c$，排除 **B**。）
+
+    **进阶直觉**：注意这个 KKT 矩阵虽然**对称**，但因为右下角是零块，它是一个**对称不定矩阵**（有 $n$ 个正特征值与 $p$ 个负特征值），因此不能对整个 KKT 矩阵直接做 Cholesky 分解，而是用 $LDL^T$ 分解或通过 Schur 补消去 $x^* = Q^{-1}(-c - A^T \nu^*)$ 求解正定系统 $(A Q^{-1} A^T)\nu^* = -(b + A Q^{-1} c)$！综上选 **C**。
+- id: optimization_023
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - gmvp
+  - qp
+  difficulty: 2
+  title: 多资产全额投资全局最小方差组合（GMVP）的闭式解与协方差性质
+  prompt: |-
+    设 $N$ 只风险资产的收益率协方差矩阵 $\Sigma \in \mathbb{R}^{N \times N}$ 严格对称正定，允许卖空，求解全额投资全局最小方差组合（GMVP）：
+
+    $$
+    \min_{w \in \mathbb{R}^N} \; \frac{1}{2} w^T \Sigma w \qquad \text{s.t.} \quad \mathbf{1}^T w = 1
+    $$
+
+    关于最优权重 $w_{\text{GMVP}}$、最小组合方差 $\sigma_{\text{GMVP}}^2$ 以及单个资产与 GMVP 组合收益率之间的协方差，以下说法**正确**的是：
+  options:
+  - key: A
+    text: $w_{\text{GMVP}} = \frac{\Sigma^{-1}\mathbf{1}}{\|\Sigma^{-1}\mathbf{1}\|_2}$，最小方差为 $\mathbf{1}^T
+      \Sigma^{-1} \mathbf{1}$，且各资产与 GMVP 的相关系数相等
+  - key: B
+    text: $w_{\text{GMVP}} = \frac{\Sigma^{-1}\mathbf{1}}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}$，最小方差为 $\frac{1}{\mathbf{1}^T
+      \Sigma^{-1}\mathbf{1}}$，且各资产与 GMVP 的协方差均等于 $\sigma_{\text{GMVP}}^2$
+  - key: C
+    text: 在 $\Sigma \succ 0$ 下，$w_{\text{GMVP}}$ 各权重均为正值且按方差倒数分配（$w_i \propto 1/\sigma_i^2$），各资产与组合的协方差与其自身方差
+      $\sigma_i^2$ 成正比
+  - key: D
+    text: $w_{\text{GMVP}}$ 沿协方差矩阵 $\Sigma$ 最小特征值 $\lambda_{\min}$ 对应的单位特征向量方向构造，组合最小方差等于 $\lambda_{\min}$
+      且与全额预算约束解一致
+  answer:
+  - B
+  explanation: |-
+    构造拉格朗日函数 $L(w, \nu) = \frac{1}{2} w^T \Sigma w - \nu(\mathbf{1}^T w - 1)$，求导令零：
+
+    $$
+    \Sigma w - \nu \mathbf{1} = 0 \implies w = \nu \Sigma^{-1} \mathbf{1}
+    $$
+
+    代入全额投资约束 $\mathbf{1}^T w = \nu (\mathbf{1}^T \Sigma^{-1} \mathbf{1}) = 1$，得乘子 $\nu = \frac{1}{\mathbf{1}^T \Sigma^{-1} \mathbf{1}}$，从而：
+
+    $$
+    w_{\text{GMVP}} = \frac{\Sigma^{-1}\mathbf{1}}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}, \qquad
+    \sigma_{\text{GMVP}}^2 = w_{\text{GMVP}}^T \Sigma w_{\text{GMVP}} = \frac{\mathbf{1}^T \Sigma^{-1} \Sigma \Sigma^{-1}\mathbf{1}}{(\mathbf{1}^T \Sigma^{-1}\mathbf{1})^2} = \frac{1}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}
+    $$
+
+    **极美的边际均衡性质**：向量 $\Sigma w_{\text{GMVP}}$ 的第 $i$ 个分量正是 $\operatorname{Cov}(r_i, r_{\text{GMVP}})$，代入闭式解直接看到：
+
+    $$
+    \Sigma w_{\text{GMVP}} = \frac{\mathbf{1}}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}} = \sigma_{\text{GMVP}}^2 \mathbf{1} \implies \operatorname{Cov}(r_i, r_{\text{GMVP}}) \equiv \sigma_{\text{GMVP}}^2 \quad (\forall i = 1, \dots, N)
+    $$
+
+    （直觉：如果某资产 $i$ 对组合的边际方差贡献比资产 $j$ 高，你总可以把 $i$ 减一点、$j$ 加一点来进一步压低总方差——唯有所有资产的边际方差贡献全相等时才达到极小值！）
+    - **排错**：**A** 分母归一化写成了 $\ell_2$ 范数且最小方差忘取倒数；**C** 仅当资产两两不相关时才退化为逆方差加权，高正相关时允许卖空高波资产；**D** 最小特征向量对应的是约束 $\|w\|_2 = 1$（而非 $\mathbf{1}^T w = 1$）下的最小方差方向！
+
+    综上选 **B**。
+- id: optimization_024
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - mvo
+  - dollar_neutral
+  - qp
+  difficulty: 2
+  title: 无约束均值-方差（MVO）与美元中性约束闭式解对比
+  prompt: |-
+    设 $N$ 只股票的预期收益向量为 $\mu \in \mathbb{R}^N$，协方差矩阵 $\Sigma \succ 0$，风险厌恶系数 $\gamma > 0$。对比以下两个二次规划的闭式解：
+    - 无约束 MVO：$\max_w \; \mu^T w - \frac{\gamma}{2} w^T \Sigma w$；
+    - 美元中性（市场中性）MVO：$\max_w \; \mu^T w - \frac{\gamma}{2} w^T \Sigma w \quad \text{s.t.}\; \mathbf{1}^T w = 0$。
+
+    以下关于两者最优解的表达式，**正确**的是：
+  options:
+  - key: A
+    text: 无约束解为 $w_{\text{free}}^* = \frac{1}{\gamma}\Sigma^{-1}\mu$；美元中性解是对 $\mu$ 减去截面等权均值 $\bar{\mu} = \frac{1}{N}\mathbf{1}^T
+      \mu$，得 $w_{\text{MN}}^* = \frac{1}{\gamma}\Sigma^{-1}(\mu - \bar{\mu}\mathbf{1})$
+  - key: B
+    text: 无约束解为 $w_{\text{free}}^* = \gamma\Sigma^{-1}\mu$；美元中性解可将 $w_{\text{free}}^*$ 直接截面去均值，即 $w_{\text{MN}}^*
+      = w_{\text{free}}^* - \frac{\mathbf{1}^T w_{\text{free}}^*}{N}\mathbf{1}$
+  - key: C
+    text: 施加美元中性约束 $\mathbf{1}^T w = 0$ 后，多空头寸的期望收益贡献在最优均衡点处相互抵消，使得最优权重与预期收益正交（$w_{\text{MN}}^* \perp \mu$），导致组合预期收益退化为
+      $0$ 而难以获取正 Alpha
+  - key: D
+    text: 无约束解为 $w_{\text{free}}^* = \frac{1}{\gamma}\Sigma^{-1}\mu$；美元中性解为 $w_{\text{MN}}^* = \frac{1}{\gamma}\Sigma^{-1}(\mu
+      - \bar{\mu}_g\mathbf{1})$，其中 $\bar{\mu}_g = \frac{\mathbf{1}^T \Sigma^{-1}\mu}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}$
+  answer:
+  - D
+  explanation: |-
+    1. **无约束 MVO**：令梯度 $\mu - \gamma \Sigma w = 0$，立得 $w_{\text{free}}^* = \frac{1}{\gamma}\Sigma^{-1}\mu$（风险厌恶 $\gamma$ 越大仓位越小，排除 **B**）。
+    2. **美元中性 MVO**：构造拉格朗日函数 $L(w, \nu) = \mu^T w - \frac{\gamma}{2} w^T \Sigma w - \nu \mathbf{1}^T w$，一阶条件：
+
+    $$
+    \mu - \gamma \Sigma w - \nu \mathbf{1} = 0 \implies w = \frac{1}{\gamma}\Sigma^{-1}(\mu - \nu \mathbf{1})
+    $$
+
+    代入美元中性约束 $\mathbf{1}^T w = 0$：
+
+    $$
+    \mathbf{1}^T \Sigma^{-1}\mu - \nu (\mathbf{1}^T \Sigma^{-1}\mathbf{1}) = 0 \implies \nu^* = \frac{\mathbf{1}^T \Sigma^{-1}\mu}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}} = w_{\text{GMVP}}^T \mu \equiv \bar{\mu}_{\text{GMVP}}
+    $$
+
+    回代即得：
+
+    $$
+    w_{\text{MN}}^* = \frac{1}{\gamma}\Sigma^{-1}\big(\mu - \bar{\mu}_{\text{GMVP}} \mathbf{1}\big)
+    $$
+
+    **绝妙的直觉排查（为何 A、B 都错！）**：如果只减去等权均值 $\bar{\mu}\mathbf{1}$ 再左乘 $\Sigma^{-1}$，那么 $\mathbf{1}^T w = \frac{1}{\gamma}(\mathbf{1}^T \Sigma^{-1}\mu - \bar{\mu}\mathbf{1}^T \Sigma^{-1}\mathbf{1})$ 一般根本不等于 $0$！必须减去以 **GMVP 权重**（即 $\Sigma^{-1}$ 精度加权）算出的基准收益 $\bar{\mu}_{\text{GMVP}}$，乘上 $\Sigma^{-1}$ 后权重和才精确为零！只要各资产的 $\mu_i$ 不全相等，美元中性组合的预期收益 $\mu^T w_{\text{MN}}^* = \gamma (w_{\text{MN}}^*)^T \Sigma w_{\text{MN}}^* > 0$（排除 **C**）。综上选 **D**。
+- id: optimization_025
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - long_only
+  - kkt
+  - active_set
+  difficulty: 3
+  title: 纯多头约束（w ≥ 0）下的 KKT 互补松弛与 Active-Set 经济均衡
+  prompt: |-
+    在 A 股多头量化选股中，求解带禁止卖空约束的均值-方差二次规划：
+
+    $$
+    \min_{w \in \mathbb{R}^N} \; \frac{\gamma}{2} w^T \Sigma w - \mu^T w \qquad \text{s.t.} \quad \mathbf{1}^T w = 1, \quad w_i \ge 0 \;(i = 1, \dots, N)
+    $$
+
+    记预算等式约束乘子为 $\nu^*$，非负不等式 $-w_i \le 0$ 对应的对偶乘子为 $\lambda_i^* \ge 0$。依据 KKT 条件，在最优纯多头组合 $w^*$ 中，对**严格持仓股票**（$w_i^* > 0$）与**零仓位股票**（$w_j^* = 0$），风险调整边际收益 $m_k = \mu_k - \gamma (\Sigma w^*)_k$ 必然满足什么关系？
+  options:
+  - key: A
+    text: 严格持仓股（$w_i^* > 0$）的边际净收益均等于门槛 $\nu^*$；零仓位股（$w_j^* = 0$）满足 $\mu_j - \gamma(\Sigma w^*)_j = \nu^* -
+      \lambda_j^* \le \nu^*$
+  - key: B
+    text: 由于拉格朗日平稳性对全部资产一阶偏导同时置零，所有 $N$ 只股票在最优点处均满足等式 $\mu_k - \gamma(\Sigma w^*)_k = \nu^*$，与权重是否为零无关
+  - key: C
+    text: 将无约束 MVO 解 $w_{\text{free}}^*$ 中的负权重截断归零并按比例重新归一化使权重和为 $1$，所得权重向量同样满足上述纯多头 QP 的 KKT 最优条件
+  - key: D
+    text: 由于纯多头组合排除了负预期收益标的，所有被优化器压至零仓位的股票（$w_j^* = 0$）均具有非正的预期收益率（$\mu_j \le 0$），正预期收益股票均获正配置
+  answer:
+  - A
+  explanation: |-
+    写出纯多头 QP 的拉格朗日函数（标准不等式为 $-w_i \le 0$）：
+
+    $$
+    L(w, \nu, \lambda) = \frac{\gamma}{2} w^T \Sigma w - \mu^T w + \nu(\mathbf{1}^T w - 1) - \lambda^T w
+    $$
+
+    KKT 平稳性与互补松弛条件给出：
+
+    $$
+    \gamma (\Sigma w^*)_k - \mu_k + \nu^* - \lambda_k^* = 0 \iff \mu_k - \gamma (\Sigma w^*)_k = \nu^* - \lambda_k^*,
+    \qquad \lambda_k^* \ge 0, \quad \lambda_k^* w_k^* = 0
+    $$
+
+    一目了然的经济均衡图景：
+    - **活跃集外（正仓位 $w_i^* > 0$）**：由互补松弛 $\lambda_i^* = 0$，因此所有入选股票的风险调整边际收益 $\mu_i - \gamma(\Sigma w^*)_i$ 严格相等，均为 $\nu^*$；
+    - **活跃集内（零仓位 $w_j^* = 0$）**：$\lambda_j^* \ge 0$，因此 $\mu_j - \gamma(\Sigma w^*)_j \le \nu^*$，说明它们的边际贡献够不着组合门槛（其中 $\lambda_j^*$ 正是强行配置该股票的边际效用损失！）。
+
+    **实盘高频坑排查**：
+    - **C 是致命错误**！把无约束解负权重直接截零并归一化，完全忽略了剔除空头资产后其余资产之间协方差项 $(\Sigma w)_i$ 的重新耦合，一般**不满足** KKT 条件，绝非最优解！
+    - **D 错**：即便某股票 $\mu_j > 0$，只要它波动太大或与高 Alpha 龙头高度正相关，使其 $\mu_j - \gamma(\Sigma w^*)_j < \nu^*$，优化器依然会把它压成零仓位。
+
+    综上选 **A**。
+- id: optimization_026
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - risk_parity
+  - erc
+  - convex_optimization
+  difficulty: 3
+  title: 风险平价（ERC）的 Euler 风险分解与对数屏障凸优化转化
+  prompt: |-
+    对于纯多头组合 $w \in \mathbb{R}_{++}^N$（$\mathbf{1}^T w = 1$），总波动率 $\sigma_p(w) = \sqrt{w^T \Sigma w}$ 是关于 $w$ 的一次齐次函数，由 Euler 定理可精确拆解为各资产风险贡献之和 $\sigma_p(w) = \sum_{i=1}^N \text{RC}_i$，其中 $\text{RC}_i = w_i \frac{(\Sigma w)_i}{\sigma_p(w)}$。
+
+    等风险贡献（Risk Parity / ERC）要求所有资产满足 $\text{RC}_1 = \dots = \text{RC}_N$。关于 ERC 的数学结构与凸求解方法，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 在对称正定协方差矩阵 $\Sigma$ 下，等风险贡献组合权重与相关系数结构无关，直接等价于按各资产波动率倒数加权，即 $w_i \propto 1/\sigma_i$
+  - key: B
+    text: 由于等风险贡献条件 $w_i (\Sigma w)_i = w_j (\Sigma w)_j$ 属于耦合双二次非凸方程，不存在等价凸优化重述，工业界通常依赖启发式全局搜索或网格近似求解
+  - key: C
+    text: 求解严格凸问题 $\min_{y > 0} \frac{1}{2} y^T \Sigma y - c \sum_i \ln y_i$（$c>0$），其唯一解满足 $y_i^*(\Sigma y^*)_i
+      = c$，归一化即得唯一纯多头 ERC 权重
+  - key: D
+    text: 风险平价模型通过等风险贡献约束隐式反推期望收益向量 $\mu$，相比传统 MVO 对高预期收益资产的权重分配更为集中且对 $\mu$ 估计精度高度依赖
+  answer:
+  - C
+  explanation: |-
+    Maillard–Roncalli–Teïletche (2010) 对 Risk Parity 的凸优化转化是量化资产配置界最漂亮的推导之一：
+    - 考虑目标函数 $\phi(y) = \frac{1}{2} y^T \Sigma y - c \sum_{i=1}^N \ln y_i$（$y \in \mathbb{R}_{++}^N,\; c > 0,\; \Sigma \succ 0$）：
+      - **严格凸性**：Hessian 矩阵为 $\nabla^2 \phi(y) = \Sigma + c\,\operatorname{diag}(y_1^{-2}, \dots, y_N^{-2}) \succ 0$，且当任一 $y_i \to 0^+$ 时 $-\ln y_i \to +\infty$（自动充当正象限内点屏障！），因此存在**唯一全局极小点** $y^* > 0$；
+      - **一阶最优性条件**：
+
+      $$
+      \frac{\partial \phi}{\partial y_i} = (\Sigma y^*)_i - \frac{c}{y_i^*} = 0 \iff y_i^* (\Sigma y^*)_i = c \quad (\forall i = 1, \dots, N)
+      $$
+
+      - 最后令 $w^* = \frac{y^*}{\mathbf{1}^T y^*}$，因缩放不改变各项风险贡献的比例，立刻满足 $w_i^* (\Sigma w^*)_i = \frac{c}{(\mathbf{1}^T y^*)^2}$ 处处相等，即 $\text{RC}_1 = \dots = \text{RC}_N = \frac{\sigma_p(w^*)}{N}$！
+    - **排错**：**A 错**，只有在所有资产两两相关系数相等（含零相关）时，ERC 才退化为反波动率加权 $w_i \propto 1/\sigma_i$；若组合里有 2 只高相关股票和 1 只不相关债券，ERC 会压低两只高相关股票的合计权重；**B 错**，上述对数屏障转化即标准凸优化，牛顿法几步即可高精度收敛；**D 错**，Risk Parity 根本**不使用** $\mu$，这正是它规避 MVO 均值估计误差的卖点！
+
+    综上选 **C**。
+- id: optimization_027
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - two_fund_separation
+  - qp
+  - risk_parity
+  difficulty: 2
+  title: Markowitz 有效前沿、两基金分离与 Risk Parity 综合辨析
+  prompt: 关于多资产均值-方差二次规划、两基金分离定理与风险平价组合，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在允许卖空且仅施加全额投资约束 $\mathbf{1}^T w = 1$ 与目标期望收益约束 $\mu^T w = \mu_p$ 时，任意有效前沿组合权重都可表示为 $\Sigma^{-1}\mathbf{1}$
+      与 $\Sigma^{-1}\mu$ 的线性组合（即 GMVP 与切点组合的两基金分离定理）
+  - key: B
+    text: 在风险-收益平面 $(\sigma_p, \mu_p)$ 上，上述仅含风险资产的最小方差前沿是一条向右开口的双曲线；加入无风险资产 $r_f$ 后，有效前沿变为从 $(0, r_f)$ 出发与双曲线相切的直线（资本市场线
+      CML）
+  - key: C
+    text: 当组合同时加入纯多头 $w_i \ge 0$、单票权重上限 $w_i \le 0.03$ 与行业中性约束后，问题不再具有简单闭式解，但依然是标准凸 QP，可用内点法、有效集法或 OSQP（ADMM）保证求得全局最优解
+  - key: D
+    text: 在严格对称正定的协方差矩阵下，因为风险平价（ERC）强制将风险均匀分散到每一只资产上，其组合总波动率低于全局最小方差组合（GMVP）的总波动率
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：写出双等式约束拉格朗日函数 $\frac{1}{2}w^T\Sigma w - \nu_1(\mathbf{1}^T w - 1) - \nu_2(\mu^T w - \mu_p)$，一阶条件立刻给出 $w^* = \nu_1 \Sigma^{-1}\mathbf{1} + \nu_2 \Sigma^{-1}\mu$，落在由 GMVP 与切点组合张成的二维子空间内（经典两基金分离定理）。
+    - **B 正确**：因为 $\sigma_p^2$ 是 $\mu_p$ 的开口向上二次函数，开根号后 $(\sigma_p, \mu_p)$ 呈双曲线；引入无风险资产后，任意组合都可写成现金加切点组合的线性混合，斜率为最大夏普比率 $\text{SR}_{\max}$。
+    - **C 正确**：所有线性等式与线性不等式约束围成凸多面体，目标函数 $\frac{\gamma}{2}w^T\Sigma w - \mu^T w$ 为凸二次函数，故仍是标准凸 QP，保证全局最优。
+    - **D 错误**：GMVP 顾名思义是**全局最小方差**组合，任何其他满足 $\mathbf{1}^T w = 1$ 的组合（包括 ERC、等权 $1/N$）的方差都不可能低于 GMVP！一般满足 $\sigma_{\text{GMVP}} \le \sigma_{\text{ERC}} \le \sigma_{1/N}$。
+
+    综上，正确选项为 **A、B、C**。
+- id: optimization_028
+  type: short_answer
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_qp_portfolio
+  tags:
+  - portfolio_optimization
+  - qp
+  - kkt
+  - risk_parity
+  difficulty: 3
+  title: 多资产 MVO 闭式解、纯多头 Active-Set 均衡与 Risk Parity 凸重述
+  prompt: |-
+    设 $N$ 只风险资产的期望收益向量为 $\mu \in \mathbb{R}^N$，协方差矩阵 $\Sigma \in \mathbb{R}^{N \times N}$ 严格对称正定。请完成以下三个核心推导：
+
+    1. 用拉格朗日乘子法推导全额投资 GMVP 闭式解 $w_{\text{GMVP}}$ 及最小方差 $\sigma_{\text{GMVP}}^2$，并说明若额外加入目标收益约束 $\mu^T w = \mu_p$，如何由一阶条件直接看出两基金分离结构；
+    2. 在均值-方差优化 $\min_w \frac{\gamma}{2} w^T \Sigma w - \mu^T w\;\text{s.t.}\;\mathbf{1}^T w = 1,\; w \ge 0$ 中写出 KKT 条件，阐明正持仓股票（$w_i^* > 0$）与零持仓股票（$w_j^* = 0$）的边际收益平衡含义；
+    3. 写出风险平价（ERC）组合中单资产风险贡献 $\text{RC}_i$ 的定义，并证明通过求解凸优化问题 $\min_{y > 0} \frac{1}{2} y^T \Sigma y - c \sum_{i=1}^N \ln y_i$（$c > 0$）再归一化即可精确求得唯一纯多头 ERC 组合。
+  rubric_points:
+  - id: p1
+    text: 正确推导 GMVP 闭式解 w_GMVP = Σ^(-1)1 / (1^T Σ^(-1)1) 与 σ_GMVP^2 = 1 / (1^T Σ^(-1)1)，并由双等式一阶条件 w* = ν_1
+      Σ^(-1)1 + ν_2 Σ^(-1)μ 说明两基金分离结构
+    weight: 30
+  - id: p2
+    text: 正确写出纯多头 QP 的 KKT 条件（γ(Σw*)_i - μ_i + ν* - λ_i* = 0，λ_i* >= 0，λ_i* w_i* = 0），解释正仓位股票边际净收益均等于 ν* 而零仓位股票边际净收益
+      <= ν*
+    weight: 35
+  - id: p3
+    text: 准确写出风险贡献 RC_i = w_i (Σw)_i / σ_p（验证求和等于 σ_p），通过计算对数屏障目标 Hessian 证明其严格凸性，由一阶条件 (Σy*)_i = c / y_i*
+      推出 y_i*(Σy*)_i = c 并说明归一化后得唯一 ERC 组合
+    weight: 35
+  model_answer: |-
+    ### 1. GMVP 闭式解与两基金分离结构
+
+    对 $\min \frac{1}{2} w^T \Sigma w\;\text{s.t.}\;\mathbf{1}^T w = 1$，构造 $L(w, \nu) = \frac{1}{2} w^T \Sigma w - \nu(\mathbf{1}^T w - 1)$：
+
+    $$
+    \nabla_w L = \Sigma w - \nu \mathbf{1} = 0 \implies w = \nu \Sigma^{-1}\mathbf{1}
+    $$
+
+    由 $\mathbf{1}^T w = 1$ 解得 $\nu = \frac{1}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}$，因此：
+
+    $$
+    w_{\text{GMVP}} = \frac{\Sigma^{-1}\mathbf{1}}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}, \qquad
+    \sigma_{\text{GMVP}}^2 = w_{\text{GMVP}}^T \Sigma w_{\text{GMVP}} = \frac{1}{\mathbf{1}^T \Sigma^{-1}\mathbf{1}}
+    $$
+
+    若再加目标收益约束 $\mu^T w = \mu_p$，拉格朗日函数变为 $\frac{1}{2} w^T \Sigma w - \nu_1(\mathbf{1}^T w - 1) - \nu_2(\mu^T w - \mu_p)$，一阶条件立即给出：
+
+    $$
+    \Sigma w^* = \nu_1 \mathbf{1} + \nu_2 \mu \implies w^* = \nu_1 \Sigma^{-1}\mathbf{1} + \nu_2 \Sigma^{-1}\mu
+    $$
+
+    可见整个 Markowitz 有效前沿上任意组合权重，都落在由 $\Sigma^{-1}\mathbf{1}$（GMVP 方向）与 $\Sigma^{-1}\mu$（最大夏普切点方向）张成的二维平面内，即**两基金分离定理**。
+
+    ### 2. 纯多头约束（$w \ge 0$）的 KKT 与 Active-Set 均衡
+
+    将非负约束写为标准形式 $-w_i \le 0$（对偶乘子 $\lambda_i \ge 0$），拉格朗日函数为：
+
+    $$
+    L(w, \nu, \lambda) = \frac{\gamma}{2} w^T \Sigma w - \mu^T w + \nu(\mathbf{1}^T w - 1) - \lambda^T w
+    $$
+
+    KKT 条件为：
+    1. 平稳性：$\gamma(\Sigma w^*)_i - \mu_i + \nu^* - \lambda_i^* = 0$，即 $\mu_i - \gamma(\Sigma w^*)_i = \nu^* - \lambda_i^*$；
+    2. 原始与对偶可行：$\mathbf{1}^T w^* = 1,\; w_i^* \ge 0,\; \lambda_i^* \ge 0$；
+    3. 互补松弛：$\lambda_i^* w_i^* = 0$。
+
+    **Active-Set 经济含义**：
+    - 对所有**严格持仓股票（$w_i^* > 0$）**：$\lambda_i^* = 0$，它们的风险调整边际净收益 $\mu_i - \gamma(\Sigma w^*)_i$ 全部严格等于共同门槛 $\nu^*$（否则总能把低边际收益股票的资金挪到高边际收益股票来改进目标）；
+    - 对所有**被压到零仓位的股票（$w_j^* = 0$）**：$\lambda_j^* \ge 0$，说明 $\mu_j - \gamma(\Sigma w^*)_j \le \nu^*$，达不到入选门槛（$\lambda_j^*$ 恰好度量了强行配置该股票的边际效用损失）。
+
+    ### 3. 风险平价（ERC）定义与对数屏障凸重述证明
+
+    记组合波动率 $\sigma_p(w) = \sqrt{w^T \Sigma w}$，资产 $i$ 的边际风险贡献 $\text{MRC}_i = \frac{\partial \sigma_p}{\partial w_i} = \frac{(\Sigma w)_i}{\sigma_p(w)}$，总风险贡献为：
+
+    $$
+    \text{RC}_i = w_i \cdot \text{MRC}_i = w_i \frac{(\Sigma w)_i}{\sigma_p(w)}, \qquad \sum_{i=1}^{N} \text{RC}_i = \frac{w^T \Sigma w}{\sigma_p(w)} = \sigma_p(w)
+    $$
+
+    ERC 要求 $\text{RC}_1 = \dots = \text{RC}_N$，即 $w_i (\Sigma w)_i$ 对所有 $i$ 相等。现考虑正象限 $y \in \mathbb{R}_{++}^N$ 上的无约束优化：
+
+    $$
+    \min_{y > 0} \; \phi(y) = \frac{1}{2} y^T \Sigma y - c \sum_{i=1}^{N} \ln y_i \qquad (c > 0)
+    $$
+
+    - **严格凸性与唯一存在性**：Hessian 矩阵 $\nabla^2 \phi(y) = \Sigma + c\,\operatorname{diag}(y_1^{-2}, \dots, y_N^{-2}) \succ 0$ 处处严格正定；且当任一 $y_i \to 0^+$ 或 $\|y\| \to \infty$ 时 $\phi(y) \to +\infty$，故在正象限内存在唯一全局极小点 $y^* > 0$；
+    - **一阶条件验证 ERC**：令 $\frac{\partial \phi}{\partial y_i} = (\Sigma y^*)_i - \frac{c}{y_i^*} = 0$，乘以 $y_i^* > 0$ 即得 $y_i^* (\Sigma y^*)_i = c$（常数，对所有 $i$ 严格相等）；
+    - **归一化**：令 $w^* = \frac{y^*}{\mathbf{1}^T y^*}$，显然满足 $w^* > 0,\; \mathbf{1}^T w^* = 1$，且 $w_i^* (\Sigma w^*)_i = \frac{c}{(\mathbf{1}^T y^*)^2}$ 全部相等，即唯一全局纯多头风险平价组合。
+  explanation: 这三问覆盖了从经典 Markowitz 闭式解析、到 A 股实盘纯多头约束、再到现代宏观配置 Risk Parity 凸重述的完整演进链条，是资管与量化多策略 QR 岗的高含金量核心大题。
+- id: optimization_029
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - gradient_descent
+  - condition_number
+  - convergence_rate
+  difficulty: 2
+  title: 梯度下降的稳定步长上界与条件数决定的最优收敛率
+  prompt: |-
+    用固定步长梯度下降 $x_{k+1} = x_k - \eta \nabla f(x_k)$ 最小化强凸二次函数：
+
+    $$
+    f(x_1, x_2) = \frac{1}{2}\big(100\, x_1^2 + x_2^2\big)
+    $$
+
+    其中光滑常数 $L = \lambda_{\max} = 100$，强凸常数 $\mu = \lambda_{\min} = 1$，条件数 $\kappa = L/\mu = 100$。则保证迭代从任意初值收敛的步长范围，以及采用最优固定步长 $\eta^*$ 时的单步误差收缩因子分别为：
+  options:
+  - key: A
+    text: $0 < \eta < 2$；最优步长 $\eta^* = 1$，每步误差收缩因子为 $\frac{1}{\kappa} = \frac{1}{100}$
+  - key: B
+    text: $0 < \eta < 0.02$；最优步长 $\eta^* = \frac{2}{101}$，每步误差收缩因子为 $\frac{\kappa - 1}{\kappa + 1} = \frac{99}{101}$
+  - key: C
+    text: $0 < \eta < 0.01$；最优步长 $\eta^* = \frac{1}{100}$，每步误差收缩因子为 $\frac{\sqrt{\kappa} - 1}{\sqrt{\kappa}
+      + 1} = \frac{9}{11}$
+  - key: D
+    text: $0 < \eta < 0.02$；最优步长 $\eta^* = \frac{1}{50}$，每步误差收缩因子为 $1 - \frac{1}{\kappa} = \frac{99}{100}$
+  answer:
+  - B
+  explanation: |-
+    记 $Q = \operatorname{diag}(100, 1)$，最优解 $x^* = 0$，则固定步长梯度下降演化为：
+
+    $$
+    x_{k+1} = (I - \eta Q) x_k = \begin{pmatrix} 1 - 100\eta & 0 \\ 0 & 1 - \eta \end{pmatrix} x_k
+    $$
+
+    - **收敛条件（步长稳定上界）**：要求两个方向特征值绝对值均严格小于 $1$：
+
+    $$
+    |1 - 100\eta| < 1 \quad \text{且} \quad |1 - \eta| < 1 \iff 0 < \eta < \frac{2}{100} = 0.02
+    $$
+
+    一旦 $\eta > 0.02$，沿最陡峭的 $x_1$ 方向就会正负交替震荡发散！
+    - **最优固定步长与收敛因子**：最小化谱半径 $\max(|1 - L\eta|,\, |1 - \mu\eta|)$ 在两项相等（即 $L\eta - 1 = 1 - \mu\eta$）处取到：
+
+    $$
+    \eta^* = \frac{2}{L + \mu} = \frac{2}{101}, \qquad
+    \rho^* = \frac{L - \mu}{L + \mu} = \frac{\kappa - 1}{\kappa + 1} = \frac{99}{101} \approx 0.9802
+    $$
+
+    可见高条件数下，步长被最陡的方向 $L = 100$ 死死卡在 $0.02$ 以内，导致平坦方向 $\mu = 1$ 每步只走不到 $2\%$——几何上就是在窄峡谷里剧烈锯齿震荡！这也是特征标准化（把 $\kappa$ 压近 $1$）对梯度法至关重要的根本原因。综上选 **B**。
+- id: optimization_030
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - newton_method
+  - lbfgs
+  - affine_invariance
+  difficulty: 2
+  title: 牛顿法局部二次收敛、仿射不变性与 L-BFGS 工程折中
+  prompt: 对比纯牛顿法（Newton's Method）与有限内存拟牛顿法（L-BFGS）在求解大规模光滑优化问题时的数学性质与计算开销，以下说法**正确**的是：
+  options:
+  - key: A
+    text: 牛顿法与一阶梯度下降同样受特征量纲缩放与条件数 $\kappa$ 的显著影响，对参数做可逆线性变换会改变迭代轨迹并减缓收敛速度
+  - key: B
+    text: 对于任意光滑非凸函数，在 Hessian 矩阵非奇异的任意点处，纯牛顿方向 $-[\nabla^2 f(x)]^{-1}\nabla f(x)$ 均构成目标函数的严格下降方向
+  - key: C
+    text: L-BFGS 虽然免去了显式计算真实二阶导数，但迭代中仍需显式构造并存储完整的 $n \times n$ 逆 Hessian 近似矩阵，空间复杂度仍为 $O(n^2)$
+  - key: D
+    text: 牛顿法具仿射不变性与局部二次收敛，但每步需 $O(n^2)$ 内存与 $O(n^3)$ 求解；L-BFGS 仅存近 $m$ 步曲率向量对，以 $O(mn)$ 代价实现局部超线性收敛
+  answer:
+  - D
+  explanation: |-
+    逐项深度解析：
+    - **D 正确**：
+      - **仿射不变性**：令 $x = T y$（$T$ 可逆），新坐标下的梯度为 $T^T \nabla f$、Hessian 为 $T^T \nabla^2 f\, T$，于是牛顿步满足 $\Delta y = -(T^T \nabla^2 f\, T)^{-1}(T^T \nabla f) = -T^{-1}(\nabla^2 f)^{-1}\nabla f = T^{-1}\Delta x \implies T\Delta y = \Delta x$！牛顿轨迹完全不受坐标系拉伸与条件数影响（对任意正定二次函数恰好一步命中全局最优点！）；
+      - **L-BFGS 折中**：面对高维问题（如 $n = 10^4$），直接存 Hessian（$10^8$ 浮点）与做 $O(n^3)$ 分解不可行；L-BFGS 只保留最近 $m$ 步（常取 $m = 5 \sim 20$）的 $(s_k, y_k)$ 向量对，不显式拼矩阵，双循环递归直接算 $H_k \nabla f_k$，内存与单步算力均降至 **$O(mn)$**！
+    - **排除 A**：梯度下降对坐标缩放极其敏感，而牛顿法恰恰是仿射不变的。
+    - **排除 B**：若在非凸区域 $\nabla^2 f(x)$ 不正定，牛顿方向可能指向**鞍点或局部极大点**（$-\nabla f^T (\nabla^2 f)^{-1}\nabla f$ 未必 $< 0$），实务中需加 Levenberg–Marquardt 阻尼修正 $\nabla^2 f + \mu I$。
+    - **排除 C**：显式存 $n \times n$ 逆 Hessian 近似的是标准 **BFGS**（$O(n^2)$），而 **L-BFGS**（Limited-memory BFGS）的核心就是把它降到 $O(mn)$。
+
+    综上选 **D**。
+- id: optimization_031
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - lasso
+  - proximal_operator
+  - soft_thresholding
+  difficulty: 2
+  title: Lasso 近端算子与软阈值（Soft-Thresholding）精确计算
+  prompt: |-
+    在用近端梯度法（ISTA / FISTA）或坐标下降法求解 Lasso 回归时，核心子问题是计算 $\ell_1$ 范数的近端算子（Proximal Operator）：
+
+    $$
+    \operatorname{prox}_{\lambda \|\cdot\|_1}(z) = \arg\min_{x \in \mathbb{R}^n} \left\{ \frac{1}{2}\|x - z\|_2^2 + \lambda \|x\|_1 \right\}
+    $$
+
+    已知输入向量 $z = (1.2,\; -0.4,\; -1.5)^T$，阈值参数 $\lambda = 0.5$，则该近端算子的精确输出 $x^* = \operatorname{prox}_{0.5\|\cdot\|_1}(z)$ 为：
+  options:
+  - key: A
+    text: $(1.2,\; 0,\; -1.5)^T$
+  - key: B
+    text: $(0.8,\; -0.27,\; -1.0)^T$
+  - key: C
+    text: $(0.7,\; 0,\; -1.0)^T$
+  - key: D
+    text: $(0.7,\; -0.4,\; -1.0)^T$
+  answer:
+  - C
+  explanation: |-
+    由于目标函数关于每个坐标 $x_i$ 完全可分，逐坐标应用一维次微分最优性条件 $0 \in (x_i - z_i) + \lambda\,\partial |x_i|$，立刻导出**软阈值算子（Soft-Thresholding Operator）**：
+
+    $$
+    \big[\operatorname{prox}_{\lambda \|\cdot\|_1}(z)\big]_i = \mathcal{S}_\lambda(z_i) = \operatorname{sign}(z_i)\max(|z_i| - \lambda,\, 0)
+    = \begin{cases}
+    z_i - \lambda, & z_i > \lambda \\
+    0, & |z_i| \le \lambda \\
+    z_i + \lambda, & z_i < -\lambda
+    \end{cases}
+    $$
+
+    逐分量代入 $z = (1.2,\; -0.4,\; -1.5)^T$ 与 $\lambda = 0.5$：
+    - $z_1 = 1.2 > 0.5 \implies x_1^* = 1.2 - 0.5 = 0.7$；
+    - $|z_2| = 0.4 \le 0.5 \implies x_2^* = 0$（精确置零产生稀疏性！）；
+    - $z_3 = -1.5 < -0.5 \implies x_3^* = -1.5 + 0.5 = -1.0$。
+
+    **易错排查**：**A** 是**硬阈值（Hard-Thresholding）**（对应非凸 $\ell_0$ 惩罚，保留超过阈值的原值而不向零收缩）；**B** 是 $\ell_2$ 平方惩罚的近端算子 $\frac{z}{1 + \lambda}$（按统一比例缩放，绝不产生精确零）。故正确选项为 **C**。
+- id: optimization_032
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - subgradient
+  - nonsmooth_optimization
+  difficulty: 3
+  title: 非光滑凸函数的次梯度（Subgradient）与次梯度法核心特性
+  prompt: '针对不可微凸函数 $f: \mathbb{R}^n \to \mathbb{R}$（例如含 $\ell_1$ 范数或分段最大值的损失函数），定义其在 $x$ 处的次微分集合为 $\partial
+    f(x) = \{g \in \mathbb{R}^n : f(y) \ge f(x) + g^T(y - x),\; \forall y\}$。关于次梯度与次梯度迭代法 $x_{k+1} = x_k -
+    \eta_k g_k$（$g_k \in \partial f(x_k)$），以下说法**正确**的是：'
+  options:
+  - key: A
+    text: 对非光滑凸函数，任意负次梯度 $-g_k$ 均构成局部下降方向，采用足够小的固定步长即可保证每步迭代严格满足 $f(x_{k+1}) < f(x_k)$ 并收敛至全局最优
+  - key: B
+    text: 全局最优充要条件为 $0 \in \partial f(x^*)$；负次梯度未必是下降方向，次梯度法不保证单调下降，须用衰减步长（如 $\eta_k = c/k$）并追踪 $f_{\text{best}}$
+  - key: C
+    text: 一维凸函数 $f(x) = |x|$ 在不可微尖点 $x = 0$ 处的次微分集合仅由左右单侧导数构成，即 $\partial f(0) = \{-1, +1\}$，不包含中间值 $0$
+  - key: D
+    text: 次梯度法在 Lipschitz 连续的非光滑凸函数上保留了一阶最优收敛阶，采用衰减步长即可达到与光滑强凸梯度下降相同的线性收敛复杂度 $O(\ln(1/\epsilon))$
+  answer:
+  - B
+  explanation: |-
+    次梯度优化是 Boyd EE364B 的经典考题，直击三个最常见直觉误区：
+    - **B 正确**：
+      1. 由定义，$0 \in \partial f(x^*) \iff f(y) \ge f(x^*) + 0^T(y - x^*) = f(x^*),\; \forall y$，这就是全局极小点的充要条件！
+      2. **非单调性**：在二维非光滑棱角处（例如 $f(x_1, x_2) = |x_1| + 2|x_2|$ 在 $(0, 1)$ 附近），某些次梯度方向的反方向 $-g$ 与真正下山方向夹角超过 $90^\circ$，走多小步长都会使函数值**暂时上升**（但只要步长合适，它保证到最优点 $x^*$ 的**欧氏距离** $\|x_k - x^*\|_2$ 缩小！），因此实现上必须维护 $f_{\text{best}}^{(k)} = \min_{0 \le j \le k} f(x_j)$；
+      3. **步长与速度**：因在最优点附近次梯度范数不趋于零（如 $|x|$ 的导数永远是 $\pm 1$），固定步长只会在最优点周围来回跳动，必须采用平方可和但不可积的衰减步长（如 $\eta_k = \frac{c}{k}$），其最坏收敛速度慢至 $O(1/\epsilon^2)$（排除 **A、D**）。
+    - **排除 C**：次微分集合永远是**闭凸集**，$f(x) = |x|$ 在 $0$ 处的次微分是整个闭区间 $[-1, 1]$（恰好包含 $0$，从而立刻证明 $x^* = 0$ 是全局极小点！）。
+
+    综上选 **B**。
+- id: optimization_033
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - gradient_descent
+  - newton_method
+  - lbfgs
+  difficulty: 2
+  title: 梯度下降、牛顿法与拟牛顿法收敛及工程特性辨析
+  prompt: 关于无约束光滑凸优化中的梯度下降（GD）、牛顿法与 L-BFGS，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 对特征做 Z-Score 标准化或白化预处理，本质是压缩目标 Hessian 矩阵的条件数 $\kappa$，能显著加速梯度下降的收敛速度
+  - key: B
+    text: 纯牛顿法在满足局部强凸与 Hessian Lipschitz 连续的条件下，进入最优点附近后呈现局部二次收敛（每步迭代有效数字位数翻倍）
+  - key: C
+    text: 对于 $n$ 维严格凸二次函数 $f(x) = \frac{1}{2}x^T Q x + c^T x$（$Q \succ 0$），纯牛顿法从任意初始点 $x_0$ 出发恰好 $1$ 步即可精确命中全局最优解
+      $x^* = -Q^{-1} c$
+  - key: D
+    text: 对于 $L$-光滑且强凸的目标函数，由于任意点处的负梯度方向与全局最优点夹角均为锐角，采用任意固定步长 $\eta > 0$ 的梯度下降均能收敛至全局最优解
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项分析：
+    - **A 正确**：线性回归与逻辑回归的 Hessian 正比于 $X^T X$；量纲悬殊会让 $\kappa(X^T X)$ 巨大，标准化使各方向曲率接近、等高线趋近正圆，GD 迭代步数暴降。
+    - **B 正确**：二次收敛意味着 $\|x_{k+1} - x^*\| \le C \|x_k - x^*\|^2$，误差从 $10^{-2} \to 10^{-4} \to 10^{-8} \to 10^{-16}$，四五步即可打满 float64 机器精度！
+    - **C 正确**：代入牛顿步直接验证：$x_1 = x_0 - Q^{-1}(Q x_0 + c) = x_0 - x_0 - Q^{-1} c = -Q^{-1} c = x^*$，一步直达！
+    - **D 错误**：固定步长梯度下降存在严格稳定边界 $\eta < 2/L$；一旦步长超过 $2/L$，迭代立即震荡发散。
+
+    综上，正确选项为 **A、B、C**。
+- id: optimization_034
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_grad_newton
+  tags:
+  - numerical_optimization
+  - lasso
+  - coordinate_descent
+  - proximal_gradient
+  difficulty: 3
+  title: 非光滑 L1 优化（近端梯度 ISTA、坐标下降与次梯度）边界辨析
+  prompt: 针对带 $\ell_1$ 正则的复合凸优化问题 $\min_w g(w) + \lambda \|w\|_1$（其中 $g$ 光滑凸，如 Lasso 回归或带 $\ell_1$ 惩罚的组合优化），以下关于求解算法的说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 近端梯度法（ISTA）每步交替执行“光滑项梯度步 $z_k = w_k - \eta \nabla g(w_k)$”与“软阈值截断步 $w_{k+1} = \mathcal{S}_{\eta\lambda}(z_k)$”，既保留了
+      $O(1/k)$ 的光滑收敛速度（FISTA 加速后可达 $O(1/k^2)$），又能直接产出精确为零的稀疏解
+  - key: B
+    text: 因为非光滑惩罚项 $\lambda\|w\|_1 = \lambda\sum_{j=1}^p |w_j|$ 按坐标完全可分，所以坐标下降法（Coordinate Descent）求解 Lasso
+      保证全局收敛，且每轮单坐标更新都有软阈值闭式解
+  - key: C
+    text: 对于一般非光滑凸优化问题，即使非光滑项存在跨坐标耦合（如广义 Lasso 中的 $\|Aw\|_1$），循环坐标下降法仍因整体目标的凸性而收敛到全局最优解
+  - key: D
+    text: 若凸函数 $f$ 在点 $x$ 处可微，则次微分集合退化为只含唯一元素的单点集 $\partial f(x) = \{\nabla f(x)\}$
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    逐项剖析（特别注意 **C** 这个经典优化陷阱！）：
+    - **A 正确**：ISTA / FISTA（Beck & Teboulle）把目标拆成“光滑 + 简单非光滑”，只对光滑部分做线性近似、保留非光滑 $\ell_1$ 原样做近端算子，完美克服了次梯度法 $O(1/\sqrt{k})$ 慢速与无法精确归零的两大痛点。
+    - **B 正确**：由 Tseng (2001) 定理，当目标可写为“光滑凸函数 + 按坐标可分的凸函数”时，坐标下降保证收敛到全局最优点——这正是 `glmnet` 与 `sklearn.linear_model.Lasso` 选择坐标下降的理论基石。
+    - **C 错误（经典反例！）**：当非光滑部分**不可分**（跨坐标耦合）时，坐标下降可能永久卡死在非最优的“棱角”处！极简反例：最小化凸函数 $f(x, y) = |x - y| - 0.1(x + y)$（在有界域上），沿着棱脊 $x = y$ 任意一点，单独固定 $y$ 调 $x$ 或固定 $x$ 调 $y$ 都会因为 $|x - y|$ 斜率 $\pm 1 > 0.1$ 而使目标立刻上升，坐标下降动弹不得，但沿着斜对角线方向 $x = y$ 增大显然能继续下降！
+    - **D 正确**：可微点处的全局线性下界切平面唯一，故 $\partial f(x) = \{\nabla f(x)\}$。
+
+    综上，正确选项为 **A、B、D**。
+- id: optimization_035
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - kelly_criterion
+  - portfolio_optimization
+  - continuous_time
+  difficulty: 2
+  title: 连续时间多资产 Kelly 最优仓位与最大复合增长率计算
+  prompt: |-
+    考虑无风险利率 $r_f = 0$，两项**相互独立**的连续时间几何布朗运动（GBM）量化策略：
+    - 策略 1：年化期望收益率 $\mu_1 = 8\%$，年化波动率 $\sigma_1 = 20\%$；
+    - 策略 2：年化期望收益率 $\mu_2 = 12\%$，年化波动率 $\sigma_2 = 40\%$。
+
+    在连续时间多资产 Kelly 框架下，最大化长期对数财富复合增长率 $g(w) = w^T \mu - \frac{1}{2} w^T \Sigma w$。则最优多资产 Kelly 杠杆配置向量 $w^* = (w_1^*, w_2^*)^T$ 以及对应的最大年化复合增长率 $g(w^*)$ 分别为：
+  options:
+  - key: A
+    text: $w^* = (0.40,\; 0.30)^T$，$g(w^*) = 25.0\%$
+  - key: B
+    text: $w^* = (2.00,\; 0.75)^T$，$g(w^*) = 25.0\%$
+  - key: C
+    text: $w^* = (1.00,\; 0.50)^T$，$g(w^*) = 12.5\%$
+  - key: D
+    text: $w^* = (2.00,\; 0.75)^T$，$g(w^*) = 12.5\%$
+  answer:
+  - D
+  explanation: |-
+    由连续时间对数财富增长率 $g(w) = w^T \mu - \frac{1}{2} w^T \Sigma w$，令梯度为零得经典**多资产 Kelly 公式**：
+
+    $$
+    w^* = \Sigma^{-1}\mu, \qquad g(w^*) = \frac{1}{2}\mu^T \Sigma^{-1}\mu = \frac{1}{2}\text{SR}_{\max}^2
+    $$
+
+    因两策略独立，协方差矩阵对角：$\Sigma = \operatorname{diag}(0.20^2,\, 0.40^2) = \operatorname{diag}(0.04,\, 0.16)$，代入计算：
+    - $w_1^* = \dfrac{\mu_1}{\sigma_1^2} = \dfrac{0.08}{0.04} = 2.00$；
+    - $w_2^* = \dfrac{\mu_2}{\sigma_2^2} = \dfrac{0.12}{0.16} = 0.75$；
+    - 对应最大年化复合增长率（别忘了公式里的 $\frac{1}{2}$ 波动率拖累！）：
+
+    $$
+    g(w^*) = \frac{1}{2}(w_1^* \mu_1 + w_2^* \mu_2) = \frac{1}{2}(2.00 \times 0.08 + 0.75 \times 0.12) = \frac{1}{2}(0.16 + 0.09) = 0.125 = 12.5\%
+    $$
+
+    （速算校验：两策略夏普分别为 $\text{SR}_1 = 0.4,\; \text{SR}_2 = 0.3$，独立叠加得组合最大夏普 $\text{SR}_{\max} = \sqrt{0.4^2 + 0.3^2} = 0.5$，故 $g^* = \frac{1}{2}(0.5)^2 = 12.5\%$！选项 **B** 漏乘了 $\frac{1}{2}$，算成了算术期望收益而非对数几何复合增长率。）故正确选项为 **D**。
+- id: optimization_036
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - kelly_criterion
+  - fractional_kelly
+  - risk_management
+  difficulty: 2
+  title: 分数凯利（Half-Kelly）的增速保留与方差压缩定量权衡
+  prompt: |-
+    在连续时间 Kelly 模型（无风险利率 $r_f = 0$）中，策略最优满仓凯利杠杆为 $f^* = \frac{\mu}{\sigma^2}$，对应最优长期对数增长率 $g^* = \frac{\mu^2}{2\sigma^2}$ 与组合瞬时方差 $V^* = (f^* \sigma)^2$。
+
+    若基金经理采用**分数凯利（Fractional Kelly）**策略 $f = c\, f^*$（$c > 0$），特别考察**半凯利（Half-Kelly，$c = 0.5$）**与 **1.5 倍过度凯利（$c = 1.5$）**，以下结论**精确正确**的是：
+  options:
+  - key: A
+    text: 半凯利（$c = 0.5$）保留 $75\%$ 复合增长率且将方差压至 $25\%$；$1.5$ 倍凯利同样仅剩 $75\%$ 复合增长率，但方差升至满凯利的 $225\%$（半凯利的 $9$
+      倍）
+  - key: B
+    text: 半凯利（$c = 0.5$）将复合增长率与组合方差均线性缩减至满凯利的 $50\%$；$1.5$ 倍凯利则将复合增长率放大至 $125\%$、方差升至 $150\%$
+  - key: C
+    text: 半凯利（$c = 0.5$）保留 $75\%$ 复合增长率与 $50\%$ 方差；而 $1.5$ 倍凯利因超过满凯利阈值 $f^*$，其长期复合增长率已转为负值
+  - key: D
+    text: 半凯利（$c = 0.5$）仅保留满凯利复合增长率的 $50\%$，并将方差压至 $25\%$；$1.5$ 倍凯利保留 $50\%$ 增长率，但方差升至 $225\%$
+  answer:
+  - A
+  explanation: |-
+    将 $f = c\, f^* = c \frac{\mu}{\sigma^2}$ 直接代入连续时间对数增长率抛物线 $g(f) = f\mu - \frac{1}{2} f^2 \sigma^2$：
+
+    $$
+    g(c f^*) = c \frac{\mu^2}{\sigma^2} - \frac{1}{2} c^2 \frac{\mu^2}{\sigma^2} = (2c - c^2) \cdot \frac{\mu^2}{2\sigma^2} = (2c - c^2)\, g^*
+    $$
+
+    而组合方差严格按杠杆平方缩放：
+
+    $$
+    V(c f^*) = (c f^* \sigma)^2 = c^2\, V^*
+    $$
+
+    立刻代入两个核心比例对比：
+    - **半凯利（$c = 0.5$）**：增速占比 $= 2(0.5) - 0.5^2 = \mathbf{75\%}$，方差占比 $= 0.5^2 = \mathbf{25\%}$（波动率仅为满凯利的 $50\%$）！
+    - **1.5 倍凯利（$c = 1.5$）**：增速占比 $= 2(1.5) - 1.5^2 = 3 - 2.25 = \mathbf{75\%}$，方差占比 $= 1.5^2 = \mathbf{225\%}$——**同样赚 $75\%$ 的增速，却要承受半凯利 $9$ 倍的方差（$3$ 倍波动率）**，彻底被半凯利严格占优（Dominated）！（注：连续时间下增速归零的临界点是 $c = 2.0$，超过 $2f^*$ 才转负，故 **C 错**。）
+
+    这就是实盘量化基金几乎清一色采用半凯利（或 $0.25 \sim 0.5$ 倍凯利）的铁血数学理由——不仅性价比特高，更在 $\mu$ 被高估一倍时依然不至于掉进负增长深渊。综上选 **A**。
+- id: optimization_037
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - portfolio_optimization
+  - transaction_cost
+  - l1_penalty
+  - no_trade_zone
+  difficulty: 3
+  title: L1 交易成本惩罚与组合调仓「无交易区（No-Trade Zone）」计算
+  prompt: |-
+    考虑单资产（或独立因子）带线性交易成本惩罚的组合再平衡优化问题：
+
+    $$
+    \max_{w \in \mathbb{R}} \; \mu w - \frac{\gamma}{2}\sigma^2 w^2 - c\, |w - w_0|
+    $$
+
+    其中 $\mu = 0.06$，风险项系数 $\gamma \sigma^2 = 0.10$（无摩擦目标权重 $w_{\text{free}} = \frac{\mu}{\gamma\sigma^2} = 0.60$），单边线性冲击与手续费率 $c = 0.01$，$w_0$ 为当前持仓权重。
+
+    依据非光滑次微分最优性条件，关于**无交易区（No-Trade Zone）**以及当当前持仓为 $w_0 = 0.30$ 时的最优调仓目标权重 $w^*$，以下哪项**精确正确**？
+  options:
+  - key: A
+    text: 无交易区为 $[0.50,\, 0.70]$；当 $w_0 = 0.30$ 位于无交易区外时，一旦触发交易就应一步买满至无摩擦目标 $w^* = 0.60$
+  - key: B
+    text: 无交易区为 $[0.50,\, 0.70]$；当 $w_0 = 0.30$ 时，最优动作是只买入至无交易区下边界 $w^* = 0.50$ 即停止
+  - key: C
+    text: 无交易区为 $[0.59,\, 0.61]$；当 $w_0 = 0.30$ 时，最优权重为 $w^* = 0.59$
+  - key: D
+    text: 只要 $w_0 \ne 0.60$，优化器总会对仓位做微小调整，不会出现严格不动区间
+  answer:
+  - B
+  explanation: |-
+    将最大化改写为最小化 $\frac{\gamma}{2}\sigma^2 w^2 - \mu w + c|w - w_0|$，由次微分最优性条件：
+
+    $$
+    0 \in \gamma\sigma^2 w^* - \mu + c\,\partial |w^* - w_0|
+    \iff \mu - \gamma\sigma^2 w^* \in c\,\partial |w^* - w_0|
+    $$
+
+    记净边际 Alpha 为 $m(w) = \mu - \gamma\sigma^2 w$：
+    1. **无交易区（$w^* = w_0$ 维持不动）**：要求 $|m(w_0)| \le c$，即：
+
+    $$
+    |\mu - \gamma\sigma^2 w_0| \le c \iff \frac{\mu - c}{\gamma\sigma^2} \le w_0 \le \frac{\mu + c}{\gamma\sigma^2}
+    $$
+
+    代入 $\mu = 0.06,\; \gamma\sigma^2 = 0.10,\; c = 0.01$ 得无交易区：
+
+    $$
+    \left[\frac{0.06 - 0.01}{0.10},\; \frac{0.06 + 0.01}{0.10}\right] = [0.50,\; 0.70]
+    $$
+
+    2. **当 $w_0 = 0.30 < 0.50$ 时（触发买入 $w^* > w_0$）**：此时 $\partial |w^* - w_0| = \{+1\}$，一阶条件变为：
+
+    $$
+    \mu - \gamma\sigma^2 w^* = +c \implies w^* = \frac{\mu - c}{\gamma\sigma^2} = 0.50
+    $$
+
+    **极重要的实盘直觉（为何排除 A！）**：当持仓一路买到 $0.50$ 时，再多买最后一股带来的边际 Alpha 净收益 $m(0.50) = 0.06 - 0.05 = 0.01$ 刚好被边际线性交易成本 $c = 0.01$ 全部吃光，继续往 $0.60$ 买只会得不偿失！因此 $\ell_1$ 线性交易成本下的最优控制是**只交易到无交易区最近边界即停手**（而固定单次手续费才会触发跨区直达中心）。综上选 **B**。
+- id: optimization_038
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - robust_optimization
+  - box_uncertainty
+  - l1_regularization
+  - portfolio_optimization
+  difficulty: 3
+  title: 箱型不确定集下的鲁棒组合优化与 L1 信号收缩等价性
+  prompt: |-
+    为克服传统 MVO 对期望收益估计误差的高度敏感性，考虑**箱型不确定集（Box Uncertainty Set）**下的极小极大（Max–Min）鲁棒组合优化问题：
+
+    $$
+    \max_{w \in \mathcal{W}} \min_{\mu \in \mathcal{U}_{\text{box}}} \left\{ \mu^T w - \frac{\gamma}{2} w^T \Sigma w \right\},
+    \qquad \mathcal{U}_{\text{box}} = \big\{ \mu \in \mathbb{R}^N : |\mu_i - \hat{\mu}_i| \le \delta_i,\; \forall i \big\}
+    $$
+
+    其中 $\hat{\mu}$ 为点估计，$\delta_i \ge 0$ 为第 $i$ 只资产预期收益的估计误差半径。对内层关于 $\mu$ 的最坏情形求闭式解后，该鲁棒优化问题精确等价于：
+  options:
+  - key: A
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \sum_{i=1}^N \delta_i
+      w_i \right\}$
+  - key: B
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \frac{1}{2}\sum_{i=1}^N
+      \delta_i^2 w_i^2 \right\}$
+  - key: C
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \sum_{i=1}^N \delta_i
+      |w_i| \right\}$，即自然导出加权 $\ell_1$ 正则化，将估计误差半径超过信号强度的弱 Alpha 收缩至零
+  - key: D
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w + \sum_{i=1}^N \delta_i
+      |w_i| \right\}$
+  answer:
+  - C
+  explanation: |-
+    将 $\mu = \hat{\mu} + \Delta\mu$（其中 $|\Delta\mu_i| \le \delta_i$）代入内层极小化：
+
+    $$
+    \min_{|\Delta\mu_i| \le \delta_i} (\hat{\mu} + \Delta\mu)^T w = \hat{\mu}^T w + \sum_{i=1}^{N} \min_{|\Delta\mu_i| \le \delta_i} (\Delta\mu_i w_i)
+    $$
+
+    对每一个资产 $i$，对抗性的“自然界”总是把误差推向对持仓最不利的一侧：
+    - 若做多（$w_i > 0$），最坏情况是真实收益低了 $\delta_i$（$\Delta\mu_i = -\delta_i$），损失 $-\delta_i w_i = -\delta_i |w_i|$；
+    - 若做空（$w_i < 0$），最坏情况是真实收益高了 $\delta_i$（$\Delta\mu_i = +\delta_i$），损失 $+\delta_i w_i = -\delta_i |w_i|$！
+
+    合起来正是绝对值（$\ell_1$ 对偶范数，因为 $\ell_\infty$ 的对偶范数就是 $\ell_1$！）：
+
+    $$
+    \min_{\mu \in \mathcal{U}_{\text{box}}} \mu^T w = \hat{\mu}^T w - \sum_{i=1}^{N} \delta_i |w_i|
+    $$
+
+    **极深刻的统计-优化桥梁**：
+    - 鲁棒最坏收益优化在数学上**精确等价于**给原组合加上加权 $\ell_1$ 稀疏惩罚（Lasso 收缩）！
+    - 对估计不确定度大、信噪比低（$|\hat{\mu}_i| \le \delta_i$）的噪声信号，鲁棒优化器自动压回零仓位，避免 MVO 拿噪声当宝贝重仓押注；
+    - **排错**：**A** 忘了加绝对值（对空头 $w_i < 0$ 反而奖励了不确定性！）；**B** 错写成了 $\ell_2$ 平方；**D** 算成了最好情况（max-max）而非最坏情况。
+
+    综上选 **C**。
+- id: optimization_039
+  type: single_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - robust_optimization
+  - ellipsoidal_uncertainty
+  - socp
+  - portfolio_optimization
+  difficulty: 3
+  title: 椭球不确定集下的鲁棒组合优化与二阶锥规划（SOCP）转化
+  prompt: |-
+    相较于箱型不确定集假设所有资产的估计误差可以同时达到最坏极值（过于保守），工业界常用**椭球不确定集（Ellipsoidal Uncertainty Set）**来刻画期望收益估计误差的联合协方差结构：
+
+    $$
+    \mathcal{U}_{\text{ell}} = \Big\{ \mu \in \mathbb{R}^N : (\mu - \hat{\mu})^T \Omega^{-1} (\mu - \hat{\mu}) \le \delta^2 \Big\} \qquad (\Omega \succ 0,\; \delta > 0)
+    $$
+
+    则最坏情形鲁棒组合问题 $\max_{w \in \mathcal{W}} \min_{\mu \in \mathcal{U}_{\text{ell}}} \left\{ \mu^T w - \frac{\gamma}{2} w^T \Sigma w \right\}$ 的内层闭式化简结果与模型类别为：
+  options:
+  - key: A
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \delta^2 w^T \Omega
+      w \right\}$，属于标准凸二次规划（QP）
+  - key: B
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \delta \|w\|_1
+      \right\}$，属于带 $\ell_1$ 稀疏惩罚的 QP
+  - key: C
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \delta \sqrt{w^T
+      \Omega^{-1} w} \right\}$，属于非凸非线性规划（NLP）
+  - key: D
+    text: $\max_{w \in \mathcal{W}} \left\{ \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \delta \sqrt{w^T
+      \Omega w} \right\}$，属于标准凸二阶锥规划（SOCP）
+  answer:
+  - D
+  explanation: |-
+    用变量替换加 Cauchy–Schwarz 不等式两行推出闭式解！
+    令 $\mu - \hat{\mu} = \delta\, \Omega^{1/2} u$，则椭球约束化为单位球 $\|u\|_2 \le 1$，内层极小化为：
+
+    $$
+    \min_{\|u\|_2 \le 1} \big(\hat{\mu}^T w + \delta\, u^T \Omega^{1/2} w\big)
+    = \hat{\mu}^T w - \delta\, \|\Omega^{1/2} w\|_2
+    = \hat{\mu}^T w - \delta \sqrt{w^T \Omega w}
+    $$
+
+    最坏情形取在反方向单位向量 $u^* = -\frac{\Omega^{1/2} w}{\|\Omega^{1/2} w\|_2}$ 处！于是鲁棒组合优化精确转化为：
+
+    $$
+    \max_{w \in \mathcal{W}} \; \hat{\mu}^T w - \frac{\gamma}{2} w^T \Sigma w - \delta \sqrt{w^T \Omega w}
+    $$
+
+    - **凸性与求解器类别**：注意项 $-\delta\sqrt{w^T \Omega w}$ 是**开根号后的一次齐次范数**（非平方！故排除 **A**），写成约束 $t \ge \|\Omega^{1/2} w\|_2$ 即为标准凸**二阶锥规划（SOCP）**，可用 Clarabel / ECOS / MOSEK 等内点求解器毫秒级全局求解；
+    - **金融直觉**：当以样本均值作为 $\hat{\mu}$ 时，其估计误差协方差恰为 $\Omega = \frac{1}{T}\Sigma$，惩罚项变为 $-\frac{\delta}{\sqrt{T}}\sigma_p(w)$（直接扣除 $\frac{\delta}{\sqrt{T}}$ 个单位的组合波动率，样本量 $T$ 越小保守惩罚越重！）。
+
+    综上选 **D**。
+- id: optimization_040
+  type: multi_choice
+  module: optimization
+  tracks:
+  - math
+  chapter: opt_kelly_robust
+  tags:
+  - kelly_criterion
+  - transaction_cost
+  - robust_optimization
+  - portfolio_optimization
+  difficulty: 2
+  title: Kelly 准则、交易成本无交易区与鲁棒组合优化综合辨析
+  prompt: 关于实盘组合构建中的 Kelly 准则、交易成本惩罚与鲁棒优化框架，以下说法**正确**的有哪些？（多选）
+  options:
+  - key: A
+    text: 在连续时间无约束多资产框架下，Kelly 最优权重 $w^* = \Sigma^{-1}(\mu - r_f\mathbf{1})$ 在数学形式上与风险厌恶系数 $\gamma = 1$ 的均值-方差组合（MVO）完全同构
+  - key: B
+    text: 相较于 $\ell_2$ 二次换手惩罚 $-\frac{\tau}{2}\|w - w_0\|_2^2$（其在 $w_0$ 处导数为 $0$，几乎总会对所有持仓做微调），$\ell_1$ 线性换手惩罚
+      $-c\|w - w_0\|_1$ 在 $w_0$ 处存在不可导尖角，自然产生精确“一股不动”的无交易区（No-Trade Zone）
+  - key: C
+    text: 箱型不确定集与椭球不确定集下的最坏情形鲁棒组合优化，分别精确等价于在原目标中引入加权 $\ell_1$ 惩罚与二阶锥 $\ell_2$ 范数惩罚，从最坏对抗视角为正则化收缩提供了严谨解释
+  - key: D
+    text: 满仓 Kelly 组合不仅最大化长期几何复合增长率，同时也保证了组合的短期最大回撤严格小于半凯利与全现金策略
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    逐项剖析：
+    - **A 正确**：连续时间对数财富漂移 $g(w) = r_f + w^T(\mu - r_f\mathbf{1}) - \frac{1}{2} w^T \Sigma w$，形式上恰为 $\gamma = 1$ 的 MVO 效用函数！
+    - **B 正确**：$\ell_2$ 惩罚刻画的是随单票交易量平方增长的市场冲击（光滑、把大单拆小但每只股票都微动一点）；$\ell_1$ 惩罚刻画固定比例双边手续费/点差摩擦（非光滑、直接滤除边际 Alpha 小于 $c$ 的无效换手）。工业界最优组合常同时包含 $\ell_1 + \ell_2$ 交易成本项。
+    - **C 正确**：这是“Robustness $\leftrightarrow$ Regularization”的对偶美学——$\ell_\infty$ 箱型对偶导出 $\ell_1$ 惩罚，椭球（加权 $\ell_2$）对偶导出加权 $\ell_2$（二阶锥）惩罚。
+    - **D 错误（高频风险警示！）**：满仓 Kelly 的风险厌恶系数只有 $\gamma = 1$，往往杠杆极高、**短期波动与最大回撤非常剧烈**！经典概率论结果指出，满仓 Kelly 在长期内遭遇 $50\%$ 回撤的概率高达 $50\%$（遭遇 $1 - 1/k$ 回撤的概率约 $1/k$），远大于半凯利！
+
+    综上，正确选项为 **A、B、C**。

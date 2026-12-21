@@ -1,0 +1,1416 @@
+module: os
+version: 1
+questions:
+- id: os_001
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - virtual-memory
+  - rss
+  - pss
+  - demand-paging
+  difficulty: 2
+  title: 虚拟内存分配、RSS 与 PSS 的正确判读
+  prompt: 关于 Linux 进程的虚拟内存分配、**RSS（Resident Set Size）**与 **PSS（Proportional Set Size）**，以下说法**正确**的有：
+  options:
+  - key: A
+    text: 进程通过 `malloc` 或 `mmap` 申请了一大块虚拟地址空间后，通常不会立即全部占用物理 RAM，而是在首次触碰页面时才按需分配或加载
+  - key: B
+    text: 单个进程的 RSS 包含其映射的共享库与共享内存驻留页，因此直接把机器上多个进程的 RSS 相加通常会重复计算共享页，高估整机唯一物理内存占用
+  - key: C
+    text: PSS 将共享驻留页按共享进程数量按比例分摊，因此在多 worker 共享大量只读数据时，汇总各进程 PSS 比汇总 RSS 更贴近真实唯一占用
+  - key: D
+    text: 当 `free` 命令显示的 `free` 空闲列仅剩几十 MiB 时，说明内核已将可用物理内存分配殆尽，此时即便 `buff/cache` 较大也处于严重内存压力状态
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    区分虚拟地址预留、物理驻留以及共享页统计口径：
+
+    - **A 正确**：Linux 默认采用按需分页（demand paging），虚拟地址空间申请（VSZ 增大）不等于物理内存已全部分配，匿名页多在首次写入触碰时分配，文件映射按访问逐页加载。
+    - **B 正确**：RSS 是单进程视角的驻留页总量，会把共享库（如 `libc`、`.so`）和共享内存页完整计入每个映射进程，直接求和会严重高估唯一占用。
+    - **C 正确**：若某 100 MB 共享数据被 4 个 worker 同时映射驻留，每个进程的 RSS 都计 100 MB（相加得 400 MB），而每个进程的 PSS 仅摊算 25 MB（相加仍为 100 MB），更适合评估多进程总唯一内存占用。
+    - **D 错误**（常见误判）：Linux 会主动利用空闲 RAM 充当干净的 page cache 来加速文件读写，因此 `free` 列很小属于常态；判断内存压力应综合 `available`、回收活动、缺页率与实际业务延迟。
+- id: os_002
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - memory-reclaim
+  - page-cache
+  - dirty-page
+  - swap
+  - thrashing
+  difficulty: 3
+  title: Linux 内存回收分类（Clean/Dirty/Anon）与抖动
+  prompt: 当 Linux 系统可用内存趋紧并启动页面回收（page reclaim）时，关于干净文件页、脏文件页、匿名页以及工作集抖动（thrashing），以下说法**正确**的有：
+  options:
+  - key: A
+    text: 脏（dirty）文件缓存页因为尚未回写，可以直接被内核像干净页一样立即丢弃以腾出内存，且不会造成数据丢失
+  - key: B
+    text: 干净（clean）的文件 page cache 与后端磁盘内容一致，内核在内存紧张时通常可直接丢弃回收而无需写盘
+  - key: C
+    text: 进程堆与栈对应的匿名页没有对应后端文件；在未配置 swap 时无法换出，不能通过直接丢弃来回收
+  - key: D
+    text: 当活跃工作集持续超过可用物理内存容量，导致频繁换页或反复丢弃并重读文件页（thrashing）时，系统吞吐骤降且任务运行时间与尾延迟会陡增
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    理解 Linux 不同内存页的可回收性是排障内存压力与 I/O 抖动的基础：
+
+    - **B 正确**：干净文件页（clean page cache）在磁盘上已有完全一致的副本，回收时直接解除映射并释放物理页框即可，代价最低（后续再访问时重新读盘）。
+    - **C 正确**：匿名页（anonymous pages，如 `malloc` 堆、线程栈）没有对应的磁盘文件作为后备存储，因此只有在开启 swap 时才能换出到交换区；无 swap 环境下无法直接丢弃回收。
+    - **D 正确**：工作集持续大于物理内存上限会引发抖动（thrashing）——刚换出或丢弃的热页马上又缺页读回，CPU 大量空等 I/O，延迟和总耗时呈非线性恶化。
+    - **A 错误**（混淆脏页与干净页）：脏页保存着已写入内核但尚未落盘的最新修改，必须先经过**回写（writeback）**变为干净页后才能回收，直接丢弃会造成严重数据丢失。
+- id: os_003
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - oom-killer
+  - cgroup-v2
+  - memory-events
+  - troubleshooting
+  difficulty: 3
+  title: OOM Killer 与 cgroup v2 内存排障
+  prompt: 某部署在 Linux 容器（cgroup v2）中的量化数据服务突然异常退出，退出码为 `137`。关于 OOM Killer 机制及容器内存排障方法，下列说法**正确**的有：
+  options:
+  - key: A
+    text: 仅凭进程退出码为 `137`（即 `128 + SIGKILL`），即可在排查中直接确认该进程由内核 OOM Killer 终止，无需核对内核日志或 cgroup 计数
+  - key: B
+    text: 应结合 cgroup v2 下的 `memory.current`、`memory.max`、`memory.events`（如 `oom`、`oom_kill` 计数）以及内核 `dmesg`
+      日志来交叉确认是否发生了容器 OOM kill
+  - key: C
+    text: 当宿主机整机物理内存仍有充裕空闲页时，内核会允许容器短暂超额使用超过 `memory.max` 的物理页，因此不会仅因容器限额触发 OOM Killer
+  - key: D
+    text: 若确认服务存在同工况下内存基线持续上涨的问题，临时调高容器 `memory.max` 或增加自动重启只属于止血措施，不能替代根因定位与修复
+  answer:
+  - B
+  - D
+  explanation: |-
+    把“现象（退出码 137）”与“可验证证据（cgroup 计数 + 内核日志）”严格分开：
+
+    - **B 正确**：cgroup v2 提供了精确的内存事件审计文件 `memory.events`（记录 `high`、`max`、`oom`、`oom_kill` 等触发次数），配合 `memory.current` / `memory.max` 及宿主机 `dmesg` 中的 `Memory cgroup out of memory` 记录，才能形成确认 OOM kill 的证据链。
+    - **D 正确**：扩容限额和自动重启只能延缓故障或恢复表面可用性（止血），若不修复无界缓存、缺失背压或对象/映射生命周期泄漏，内存基线仍会继续爬升并复发。
+    - **A 错误**（把退出码直接当证明）：退出码 `137` 仅表示进程死于 `SIGKILL`（信号 9），手工 `kill -9`、容器平台驱逐或超期强杀同样会产生 `137`，不能跳过证据直接定性为 OOM。
+    - **C 错误**（忽略 cgroup 隔离上限）：容器 OOM 按自身 cgroup 的 `memory.max` 独立判定，即使宿主机整体内存充裕，只要该容器用量顶到 `memory.max` 且回收失败，内核仍会在该 cgroup 内触发 OOM Killer。
+- id: os_004
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - signals
+  - sigterm
+  - sigkill
+  - sigpipe
+  - async-signal-safe
+  difficulty: 2
+  title: Linux 信号核心规则、异步信号安全与 Z/D 状态边界
+  prompt: 关于 Linux 进程信号处理机制以及信号在不同进程状态下的行为，以下说法**正确**的有：
+  options:
+  - key: A
+    text: '`SIGKILL (9)` 与 `SIGSTOP` 既不能被用户进程捕获，也不能被阻塞或忽略；而 `SIGTERM (15)` 与 `SIGINT (2)` 均可通过 `sigaction()`
+      捕获'
+  - key: B
+    text: 在信号处理函数（signal handler）内部调用 `printf()`、`malloc()` 或获取 `std::mutex` 不会引发死锁，因为内核在递送异步信号前会先暂挂并释放被中断线程持有的用户态锁
+  - key: C
+    text: 向读端已关闭的管道或已收到对端 `RST` 的 TCP socket 执行写入会触发 `SIGPIPE (13)`（默认终止进程）；若忽略 `SIGPIPE` 或使用 `send(..., MSG_NOSIGNAL)`，则写入返回
+      `-1` 并置 `errno = EPIPE`
+  - key: D
+    text: 对已处于僵尸态（`Z`）或不可中断睡眠态（`D`）的进程发送 `SIGKILL (9)` 都无法使其立刻从系统消失：前者需父进程 `waitpid()` 回收，后者需等内核 I/O 阻塞解除后挂起的
+      `SIGKILL` 才会生效
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    全面梳理生产级 C++/Linux 服务编写信号处理代码时必须严守的铁律：
+
+    - **正确项（`SIGKILL`/`SIGSTOP` 不可拦截，`SIGTERM`/`SIGINT` 可捕获）**：POSIX 保证管理员和内核始终保留强制终止（`SIGKILL`）与挂起（`SIGSTOP`）进程的最终控制权，其余绝大多数常规信号均可定制处理。
+    - **正确项（`SIGPIPE` 默认杀进程，忽略或 `MSG_NOSIGNAL` 转为 `EPIPE`）**：长连接网络服务务必显式防御 `SIGPIPE`，否则任意客户端闪断后本端继续发包就会导致整个服务进程静默崩溃（退出码 `141`）。
+    - **正确项（`SIGKILL` 无法立即消灭 `Z` 态与 `D` 态进程）**：僵尸已经终止，只缺 `wait` 回收；`D` 态正卡在不可中断的内核临界等待路径中，信号会被暂存为 pending 直到退出 `D` 态。
+    - **干扰项（在 signal handler 中随意调用 `printf()`/`malloc()`/`std::mutex` 绝对安全）错误**：**极其危险的自死锁陷阱！** 信号可能恰好在主线程持有 `malloc` 内部堆锁或业务 `std::mutex` 时异步打断当前线程，内核绝不会替你释放用户态锁；若 handler 再次调用非异步信号安全（non-async-signal-safe）函数如 `malloc`/`printf` 或争抢同一把锁，线程将直接永久死锁。规范做法是在 handler 中仅设置 `volatile sig_atomic_t` 标志位或向 `self-pipe`/`eventfd` 写入（`write()` 是 async-signal-safe 的），由主循环安全处理。
+- id: os_005
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - top
+  - mpstat
+  - iowait
+  - softirq
+  - load-average
+  difficulty: 2
+  title: top/mpstat CPU 占比维度与 Linux Load Average 误区辨析
+  prompt: 在排查一台多核 Linux 交易/数据服务器的系统性能时，关于 `top` / `mpstat` 中各项 CPU 指标（`%us`、`%sy`、`%wa`、`%si`）以及 `Load Average`
+    的正确判读，下列说法**正确**的有：
+  options:
+  - key: A
+    text: '`%wa`（`iowait`）本质上属于 CPU 空闲时间的一个子集，表示 CPU 空闲且系统存在未完成的块设备 I/O 请求；若同时存在大量 CPU 密集型就绪线程把核占满，即使磁盘 I/O
+      依然很慢，`%wa` 也可能很低'
+  - key: B
+    text: Linux 的 Load Average 同时包含可运行态（`R`）和不可中断睡眠态（`D`）任务数，因此高 Load Average 搭配低 CPU 利用率往往指向存储或 NFS I/O 瓶颈
+  - key: C
+    text: 在一台 16 核服务器上看到 Load Average 为 `4.0`，意味着整机 CPU 负载已经达到 `400%` 严重过载，必须立即限流降级
+  - key: D
+    text: 某个核上的 `%si`（`softirq`）持续偏高，通常反映了密集的内核软中断处理负担（如高 PPS 网络收包 `NET_RX` 或高频定时器软中断），可结合 `/proc/softirqs`
+      进一步定位具体类型
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    正确解读 Linux 系统性能面板，必须避开对 `%wa`、`%si` 与 `Load Average` 的直觉陷阱：
+
+    - **正确项（`%wa` 是 CPU 空闲时的 I/O 等待统计）**：当 CPU 有别的 runnable 线程可以跑时，CPU 处于忙碌态（`%us`/`%sy`）而非空闲态，因此不会计入 `%wa`；所以 `%wa` 低不代表磁盘一定健康，看盘延迟还需配合 `iostat -xz`（关注 `await`、`aqu-sz`、`%util`）。
+    - **正确项（Linux Load Average 包含 `R` 和 `D` 状态任务）**：这解释了为何磁盘/NFS 卡顿时 CPU 空闲很高但 Load Average 飙升，结合 `vmstat` 的 `r`/`b` 列一眼可分清是 CPU 排队还是 I/O 阻塞。
+    - **正确项（高 `%si` 对应内核软中断压力）**：`/proc/softirqs` 会按 CPU 核与软中断类别（`NET_RX`、`NET_TX`、`TIMER`、`RCU`、`BLOCK` 等）展示累计次数，是排查单核软中断打满的首选视图。
+    - **干扰项（16 核机器 Load Average = 4.0 即 400% 过载）错误**：Load Average 是**绝对任务数量**而非按核数归一化的百分比！16 核机器的满载参考基准约在 `16.0` 左右，`4.0` 大致只相当于整机约 25% 的并发任务负荷，远未过载。
+- id: os_006
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - cgroup-v2
+  - cpu-max
+  - throttling
+  - cfs
+  - latency
+  difficulty: 3
+  title: cgroup v2 cpu.max 配额节流（Throttling）与 P99 尾延迟毛刺
+  prompt: 某部署在 Kubernetes / Linux cgroup v2 容器中的多线程风控计算服务配置了 `cpu.max = 200000 100000`（即每 `100 ms` 周期最多消耗 `200
+    ms` CPU 时间，折合 2 核配额）。宿主机共 64 核且整体 CPU 利用率仅 20%，但该服务的 P99 响应延迟却频繁出现 `70~90 ms` 的周期性尖刺。关于 cgroup v2 的 CPU
+    限流机制，以下说法**正确**的有：
+  options:
+  - key: A
+    text: 若容器内 8 个工作线程并发突发计算，它们可能在短短 `25 ms` 的墙上时间内就合力耗尽整个周期的 `200 ms` CPU 配额，导致容器内全部线程在剩余约 `75 ms` 内被 CFS
+      带宽控制器强制挂起节流（throttled），从而制造出 `75 ms` 级别的 P99 延迟毛刺
+  - key: B
+    text: 观察容器 cgroup v2 下的 `cpu.stat` 文件中 `nr_throttled`（节流周期次数）与 `throttled_usec`（累计被节流微秒数）持续攀升，是确认发生 CPU
+      配额节流的直接证据
+  - key: C
+    text: 当宿主机 64 核整体利用率仅 20% 且存在大量空闲 CPU 时，cgroup v2 的 `cpu.max` 允许容器弹性借用空闲核突发算力，不会因局部周期超额而强制挂起线程
+  - key: D
+    text: 调大容器的 `cpu.weight`（相对调度权重）可提高 CFS 带宽控制器分配给该组的周期配额上限，从而突破 `cpu.max` 约束并消除周期性节流毛刺
+  answer:
+  - A
+  - B
+  explanation: |-
+    容器化微服务与量化风控/策略服务最常见的隐蔽延迟元凶之一就是 **CFS Quota Throttling（CPU 配额周期节流）**：
+
+    - **正确项（多线程突发提前烧光 200 ms 配额，剩余 ~75 ms 全容器冻结）**：`cpu.max = 200000 100000` 按**全容器所有线程累计消耗的 CPU 时间**计费。8 个核同时跑满仅需 $200 / 8 = 25\text{ ms}$ 就会耗尽本周期额度，随后即使只剩 1 条轻量心跳请求也必须干等到下一个 `100 ms` 周期重新补发配额才能继续调度——直接造就几十毫秒的周期性尾延迟毛刺！（工程上常通过去掉硬 CPU limit 仅留 `cpu.weight`/requests、缩小突发线程数匹配核数或调整调度周期来缓解。）
+    - **正确项（查看 `cpu.stat` 的 `nr_throttled` 与 `throttled_usec`）**：这两个计数是定位容器 CPU 节流的核心黄金指标，即使宿主机总 CPU 利用率很低、容器平均 CPU 利用率看着也不满 2 核（因为突发+空等被平均摊平了），`cpu.stat` 依然能一锤定音。
+    - **干扰项（认为宿主机空闲时 `cpu.max` 自动借核不节流）错误**：`cpu.max` 是**绝对硬上限（hard cap）**，哪怕宿主机 99% 空闲，用完配额照样立刻冻结；只有在竞争时按比例弹性共享、空闲时能超用宿主机算力的是 **`cpu.weight`**。
+    - **干扰项（认为调大 `cpu.weight` 能突破 `cpu.max`）错误**：`cpu.weight` 仅决定 CPU 争抢时的相对份额，永远无法覆盖或突破 `cpu.max` 设定的硬天花板。
+- id: os_007
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - hugepages
+  - thp
+  - mlockall
+  - numa
+  - low-latency
+  difficulty: 3
+  title: 低延迟内存优化组合拳：HugePages、THP 风险、mlockall 与 NUMA
+  prompt: 在构建微秒级低延迟行情与撮合系统时，工程师常综合使用 **HugePages**、**`mlockall()`** 和 **NUMA 绑定**。关于这些底层优化手段的真实收益与潜在副作用，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 采用预分配的静态 `2 MiB` HugePages（`hugetlbfs`）相比 `4 KiB` 页可将同等工作集的页表项数量缩减 512 倍，大幅提高 TLB 命中率并减少多级页表遍历耗时
+  - key: B
+    text: 配合 `mlockall(MCL_CURRENT | MCL_FUTURE)` 与启动阶段缓冲区预触碰（pre-touch），可把交易热路径所需的内存页锁定在物理 RAM 中，避免盘中发生 swap-in
+      或按需分页缺页抖动
+  - key: C
+    text: 在双路 NUMA 宿主机上，把热路径线程（如 `taskset`/`sched_setaffinity`）与其核心数据结构内存分配共同约束在同一 NUMA 节点，可避免跨芯片互联访问远端 DRAM
+      带来的额外延迟
+  - key: D
+    text: 将系统透明大页（THP）设为全局 `always` 模式后，内核会在后台线程异步完成大页合并与碎片整理，且在 `fork()` 写时复制时按 `4 KiB` 粒度拆分，适合低延迟交易服务默认开启
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    低延迟系统调优的核心信条是**用确定性的静态预分配替代运行期的不可控内核动态行为**：
+
+    - **正确项（静态 `2 MiB` HugePages 减少 512 倍 PTE、扩大 TLB Reach）**：对几百 MiB 至数十 GiB 的随机访问数据结构（如订单簿、风控表），静态预留 `hugetlbfs`（`2 MiB` 或 `1 GiB`）是零运行期碎片整理风险的大页方案。
+    - **正确项（`mlockall` + pre-touch 消除盘中 swap 与首次缺页抖动）**：启动预热期就把页表建齐并锁定常驻 RAM，能将交易关键路径的缺页异常降到近乎为零。
+    - **正确项（同 NUMA 节点绑核与绑内存）**：消除跨 Socket 互联总线（UPI / Infinity Fabric）跳转，保证确定性的本地 DRAM 访存延迟与最高内存带宽。
+    - **干扰项（认为全局开启 THP `always` 全程异步且 `fork()` 按 `4 KiB` 拆分无抖动）错误**：恰恰相反！全局 THP（Transparent Huge Pages）在内存碎片化时可能触发同步内存规整（direct compaction）造成数毫秒级卡顿，且在 `fork()` 后常引发 `2 MiB` 级 COW 写放大；因此 Redis、数据库和低延迟交易引擎普遍**关闭全局 THP（或设为 `madvise`）**，确需大页时改用提前静态预留的 `hugetlbfs`。
+- id: os_008
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_vmem_paging
+  tags:
+  - virtual-memory
+  - paging
+  - mmu
+  - address-translation
+  difficulty: 1
+  title: 4 KiB 分页下的虚拟地址到物理地址手算
+  prompt: 在采用 **4 KiB** 页大小的分页系统中，某进程访问虚拟地址 `0x12345`。若页表查询得知其对应的虚拟页号映射到物理页框号（PFN）`0x70`，则该虚拟地址转换后的物理地址是：
+  options:
+  - key: A
+    text: '0x702345'
+  - key: B
+    text: '0x82345'
+  - key: C
+    text: '0x70345'
+  - key: D
+    text: '0x7045'
+  answer:
+  - C
+  explanation: |-
+    分页地址转换将虚拟地址拆分为**虚拟页号（VPN）**与**页内偏移（Offset）**两部分，页内偏移在地址转换中保持不变。
+
+    1. 页大小为 $4\text{ KiB} = 4096\text{ B} = 2^{12}\text{ B}$，因此页内偏移占低 **12 bit**，对应十六进制的低 **3 位**。
+    2. 对虚拟地址 `0x12345` 拆分：
+       - 页内偏移 = `0x345`
+       - 虚拟页号 VPN = `0x12`
+    3. 将 VPN `0x12` 替换为对应的物理页框号 PFN `0x70`，再拼回原页内偏移 `0x345`：
+       $$\text{PA} = (\text{0x70} \ll 12) \mid \text{0x345} = \text{0x70345}$$
+
+    - **C 正确**：准确保留低 12 bit 偏移 `0x345` 并替换高位页号为 `0x70`。
+    - **A 错误**（误按 16 bit 偏移拆分）：把低 4 位十六进制 `0x2345` 当作偏移，对应的是 64 KiB 页而非 4 KiB 页。
+    - **B 错误**（误将 VPN 与 PFN 相加）：`0x12 + 0x70 = 0x82`，地址转换是**查表替换**页号，而不是加法叠加。
+    - **D 错误**（误按 8 bit 偏移拆分）：只保留了低 2 位十六进制 `0x45`，丢失了第 9~12 bit 的偏移信息。
+
+    > 注：本题以常见 4 KiB 页为例，不同架构或启用 HugePage（如 2 MiB，偏移 21 bit）时需按实际页大小确定偏移位数。
+- id: os_009
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_vmem_paging
+  tags:
+  - tlb
+  - page-fault
+  - mmu
+  - virtual-memory
+  difficulty: 2
+  title: TLB Miss 与 Page Fault 的本质区分
+  prompt: CPU 执行一次内存 `load` 指令时，MMU 负责虚拟地址到物理地址的转换。关于 **TLB miss** 与 **page fault（缺页异常）** 的关系，下列描述**正确**的是：
+  options:
+  - key: A
+    text: TLB miss 仅表示地址转换缓存未命中；只要随后查页表找到有效且权限匹配的映射，就不会触发 page fault
+  - key: B
+    text: 发生 TLB miss 后会同步触发一次 page fault 异常陷入内核，由缺页处理例程执行磁盘或 swap 读取
+  - key: C
+    text: 触发 page fault 表明进程访问了非法或越权虚拟地址，内核缺页处理程序会直接向进程发送 `SIGSEGV` 终止运行
+  - key: D
+    text: TLB 直接缓存用户数据的字节内容，因此 TLB miss 等价于 L1 Data Cache miss
+  answer:
+  - A
+  explanation: |-
+    区分地址转换缓存（TLB）与页表/物理驻留语义：
+
+    - **A 正确**：TLB（Translation Lookaside Buffer）只缓存近期用过的 `VPN -> PFN` 映射。TLB miss 后会触发页表遍历（page table walk）；若页表中存在有效且权限允许的映射，将条目回填 TLB 后即可完成访存，**完全不构成 page fault**。
+    - **B 错误**（混淆 TLB miss 与 major page fault）：TLB miss 不等于 page fault；即便真的发生 page fault，也可能是按需分配匿名页、写时复制（COW）或命中 page cache 的次缺页（minor page fault），并不必然产生磁盘 I/O。
+    - **C 错误**（把所有 page fault 视为段错误）：只有权限违规或访问未映射的非法虚拟地址才会向进程发送 `SIGSEGV`；绝大多数 page fault 是内核按需建映射、COW 或加载文件的正常机制。
+    - **D 错误**（混淆 TLB 与数据 Cache）：TLB 缓存的是**页表转换项（映射与权限）**，而非实际数据字节；数据字节缓存在 L1/L2/L3 Cache 中。
+- id: os_010
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - syscall
+  - kernel-mode
+  - interrupt
+  - scheduling
+  difficulty: 1
+  title: 用户态进入内核态的触发条件与 syscall 语义
+  prompt: 关于操作系统中用户态（User Mode）与内核态（Kernel Mode）的切换，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 用户态进入内核态可由系统调用（syscall）、异常（如缺页）或外部中断触发；快速系统调用完成后可直接返回原线程，未必引发调度切换
+  - key: B
+    text: 只有应用程序在用户态主动执行 `syscall`/`int 0x80` 系统调用指令时，CPU 才会切换特权级进入内核态处理
+  - key: C
+    text: 进程执行系统调用陷入内核态后，调度器会将当前线程放回就绪队列并切换到另一线程执行，待下次时间片再返回用户态
+  - key: D
+    text: 操作系统中的并发（Concurrency）与并行（Parallelism）都要求多核同时推进指令流，因此在单核 CPU 上无法实现并发
+  answer:
+  - A
+  explanation: |-
+    理清特权级切换（mode switch）与调度上下文切换（context switch）的区别：
+
+    - **A 正确**：从用户态进入内核态的三大合法路径是**系统调用（syscall）**、**异常（exception，如缺页、除零）**和**外部硬件中断（interrupt，如时钟、网卡中断）**。许多快速系统调用（如 `getpid()`、命中 page cache 的短 `read()`）在当前线程的内核栈上执行完毕后直接返回用户态，**不必然触发线程切换**。
+    - **B 错误**（遗漏中断与异常）：硬件中断和指令异常都是异步或被动进入内核态的途径，并非只有主动 syscall。
+    - **C 错误**（混淆模式切换与线程切换）：进入内核态（mode switch）比完整的线程调度切换轻量得多，只有遇到阻塞（等待 I/O、锁）或时间片耗尽/更高优先级抢占时才会触发调度切换。
+    - **D 错误**（混淆并发与并行）：并发强调多个任务在一段时间内**交错推进**（单核通过时间片轮转即可实现并发），并行则要求多个任务在**同一物理时刻**同时执行（需要多核/多处理器）。
+- id: os_011
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - deadlock
+  - concurrency
+  - locking
+  - os
+  difficulty: 2
+  title: 死锁四个必要条件与全局加锁顺序破坏策略
+  prompt: 某撮合与风控服务中，跨标的调仓逻辑需要同时获取两个标的对象各自的互斥锁。为防止线程 1（先锁 A 后锁 B）与线程 2（先锁 B 后锁 A）互等卡死，团队规定**所有线程必须按标的 ID 升序依次加锁**。关于死锁（Deadlock）的四个必要条件与该做法，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 在多线程系统中，当资源访问同时满足“互斥”与“占有并等待”两个必要条件时，便会因锁竞争升级而形成死锁
+  - key: B
+    text: 在单核 CPU 机器上，由于任意时刻仅有一个线程占有处理器执行，线程之间不会形成互相阻塞等待，故不会发生死锁
+  - key: C
+    text: 按全局统一顺序（如标的 ID 升序）申请多把锁，可直接破坏死锁的“循环等待（Circular Wait）”必要条件，从而预防死锁
+  - key: D
+    text: 将普通阻塞互斥锁替换为忙等自旋锁（spinlock）后，等待线程不会让出 CPU 睡眠，可借此破坏“不可抢占”条件来避免死锁
+  answer:
+  - C
+  explanation: |-
+    死锁发生的 **Coffman 四个必要条件**缺一不可：① **互斥（Mutual Exclusion）**；② **占有并等待（Hold and Wait）**；③ **不可抢占（No Preemption）**；④ **循环等待（Circular Wait）**。只要破坏其中任意一条，死锁就无法形成。
+
+    - **C 正确**：强制所有线程按严格的全局偏序（如 `id_min -> id_max`）依次获取多把锁后，资源等待图成为有向无环图（DAG），不可能出现首尾相接的等待环路，直接破坏**循环等待**条件，是工程中最常见、开销最低的防死锁策略。
+    - **A 错误**：四个条件必须**同时满足**才可能死锁，仅满足前两条不会必然死锁。
+    - **B 错误**：单核 CPU 上的多线程通过分时调度交错执行——线程 1 持有锁 A 时被切出，线程 2 获取锁 B 后等锁 A，切回线程 1 等锁 B，照样彻底死锁。
+    - **D 错误**：自旋锁同样不允许强制剥夺已持有锁的线程，未破坏“不可抢占”条件；反而会让死锁线程在 CPU 上空转占满核资源，危害更大。
+- id: os_012
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - signals
+  - sigterm
+  - sigkill
+  - sigint
+  - sigsegv
+  - linux
+  difficulty: 1
+  title: SIGTERM、SIGKILL、SIGINT 与 SIGSEGV 信号语义辨析
+  prompt: 某量化报单路由进程需要在收盘后执行优雅停机（先撤回在途挂单、将内存日志刷盘，再关闭交易所连接并退出）。关于 Linux 常见信号 `SIGTERM (15)`、`SIGKILL (9)`、`SIGINT
+    (2)` 与 `SIGSEGV (11)` 的语义差异，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 进程可以通过 `sigaction()` 注册信号处理函数捕获 `SIGKILL (9)`，在退出前把剩余交易日志刷盘后再主动终止
+  - key: B
+    text: '`SIGTERM (15)` 可被进程捕获或忽略以实现优雅停机；而 `SIGKILL (9)` 由内核直接强制终止进程，无法被捕获、阻塞或忽略'
+  - key: C
+    text: '`SIGINT (2)` 只能由硬件非法内存访问触发，且其默认行为是忽略该信号而不终止进程'
+  - key: D
+    text: 默认情况下 `kill <pid>`（不带信号参数）发送的是 `SIGKILL (9)`，因此线上停服时无需区分 `kill` 与 `kill -9`
+  answer:
+  - B
+  explanation: |-
+    掌握 Linux 常见信号编号、触发来源与可捕获边界，是线上停服与故障排障的基本功：
+
+    - **正确说法（`SIGTERM (15)` 可捕获优雅停机，而 `SIGKILL (9)` 不可捕获/阻塞/忽略）**：生产环境停服首选 `SIGTERM (15)`，进程可在 handler 中设置退出标志位，完成撤单、冲刷缓冲、释放外部锁后再安全退出；只有当进程卡死无响应时才作为最后手段使用 `SIGKILL (9)`，因为内核会直接回收进程，不给用户态任何清理机会（POSIX 规定 `SIGKILL` 与 `SIGSTOP` 均不可捕获、阻塞或忽略）。
+    - **错误说法（注册 `sigaction()` 捕获 `SIGKILL` 刷盘）**：内核严禁进程拦截 `SIGKILL (9)`，调用 `sigaction(SIGKILL, ...)` 会直接返回 `-1` 并置 `errno = EINVAL`。
+    - **错误说法（`SIGINT (2)` 由非法内存访问触发且默认忽略）**：`SIGINT (2)` 通常来自前台终端按键 `Ctrl+C`，默认动作是**终止进程**；由非法内存访问或越权写入触发的是 **`SIGSEGV (11)`**（默认终止并生成 core dump）。
+    - **错误说法（不带参数的 `kill <pid>` 默认发 `SIGKILL`）**：`kill <pid>` 默认发送的是 **`SIGTERM (15)`**，而非 `SIGKILL (9)`；只有在显式指定 `kill -9` 或 `kill -KILL` 时才发送 `SIGKILL`。
+- id: os_013
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - signals
+  - sigpipe
+  - socket
+  - pipe
+  - epipe
+  difficulty: 2
+  title: 向已关闭对端的 Socket/Pipe 写入触发 SIGPIPE (13)
+  prompt: 某 C++ 实时行情推送服务在某个下游订阅端异常断开 TCP 连接后，服务端既未捕获到 C++ 异常，也没有看到段错误日志，主进程却突然整体退出，父进程监控到其退出码为 `141`。最可能的根因及规范防御做法是：
+  options:
+  - key: A
+    text: 退出码 `141` 表示进程触发了 `SIGSEGV (11)` 段错误，原因是向对端已断开的 socket 描述符调用 `write()` 会造成内核空指针解引用，应为指针判空后再写入
+  - key: B
+    text: 退出码 `141` 表示进程因下游断连堆积发送缓冲而被内核 OOM Killer 发送 `SIGKILL (9)` 强制终止，应优先调大容器 `memory.max` 并缩小单连接写缓存
+  - key: C
+    text: 退出码 `141`（`128+13`）对应 `SIGPIPE (13)`：向已收 `RST` 的 socket 继续写会触发该信号并默认杀进程，服务端应忽略 `SIGPIPE` 或用 `MSG_NOSIGNAL`
+      转按 `EPIPE` 处理
+  - key: D
+    text: '`SIGPIPE (13)` 仅在向读端已关闭的本地匿名管道 `pipe()` 写入时触发；TCP socket 向已收到对端 `RST` 的连接继续写入只会返回 `ECONNRESET` 或静默丢包，不会递送
+      `SIGPIPE`'
+  answer:
+  - C
+  explanation: |-
+    Linux Shell/监控中进程被信号 $N$ 终止时的常见退出码约定为 $128 + N$，据此可迅速反推致命信号：
+    - `137 = 128 + 9` → `SIGKILL`
+    - `139 = 128 + 11` → `SIGSEGV`
+    - `141 = 128 + 13` → `SIGPIPE`
+    - `143 = 128 + 15` → `SIGTERM`
+
+    - **正确说法（`141` 对应 `SIGPIPE (13)`，忽略或使用 `MSG_NOSIGNAL` 后按 `EPIPE` 处理）**：当 TCP 对端关闭连接发来 `FIN` 后，本端第一次 `write()` 发出的数据会引来对端内核回复 `RST`；若本端继续向这个已收到 `RST` 的 socket 写入，内核就会向写进程递送 `SIGPIPE (13)`，其默认行为是**直接终止整个服务端进程**！这是网络服务端最经典的线上事故之一。生产服务端启动时通常会调用 `signal(SIGPIPE, SIG_IGN)`（或在 `send()` 传入 `MSG_NOSIGNAL` 标志），使写入改为返回 `-1` 且 `errno = EPIPE`，由业务逻辑优雅关闭该单条连接。
+    - **错误说法（退出码 `141` 对应 `SIGSEGV`）**：`SIGSEGV (11)` 对应的退出码是 `139`，且向关闭的 socket 写字节不会引发空指针解引用。
+    - **错误说法（退出码 `141` 对应 OOM Killer `SIGKILL`）**：`SIGKILL (9)` 对应的退出码是 `137`，不是 `141`。
+    - **错误说法（`SIGPIPE` 只发生在管道而非 TCP socket）**：POSIX 规定无论管道、FIFO 还是流式 socket（`SOCK_STREAM`），向已关闭读端/已复位对端写入都会产生 `SIGPIPE`。
+- id: os_014
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - zombie
+  - orphan
+  - waitpid
+  - signals
+  - process-lifecycle
+  difficulty: 2
+  title: 僵尸进程（Z）与孤儿进程机制及正确清理方式
+  prompt: 某任务调度守护进程不断 `fork()` 短命子进程执行因子校验，运行数天后通过 `ps aux` 发现系统中堆积了数千个状态为 `Z`（`<defunct>`）的子进程。运维人员尝试对这些僵尸进程批量执行
+    `kill -9 <zombie_pid>`，却发现它们一个都没有消失。下列分析与处置方案**正确**的是：
+  options:
+  - key: A
+    text: 僵尸进程已退出并释放用户态内存与 fd，仅残留内核退出状态等父进程 `waitpid()` 回收；`kill -9` 对已死进程无效，应修复父进程回收逻辑或终止异常父进程交由 PID 1 清理
+  - key: B
+    text: 僵尸进程无法被 `kill -9` 清理，是因为其依然持有完整用户态堆内存并卡死在不可中断磁盘 I/O 上，普通信号被挂起，只能等 I/O 超时或重启主机释放
+  - key: C
+    text: 子进程先退出而父进程未回收的属于孤儿进程，会持续占据大量内存；父进程先退出而被 PID 1 领养的属于僵尸进程，需手动发 `SIGCHLD` 给子进程方可清理
+  - key: D
+    text: 僵尸进程表项默认受普通用户权限保护导致常规 `kill -9` 忽略，以 `root` 权限发送 `SIGKILL` 并配合 `sysctl` 清理进程表缓存可立即抹除僵尸条目
+  answer:
+  - A
+  explanation: |-
+    严格区分**僵尸进程（Zombie，`Z`）**与**孤儿进程（Orphan）**的生命周期和资源占用：
+
+    - **正确说法（僵尸已死待父进程 `waitpid` 回收，`kill -9` 无效）**：子进程退出时内核已释放其虚拟地址空间、物理页和打开的 fd，只保留极小的内核 `task_struct` 记录 PID、退出码及资源统计，等待父进程通过 `wait()` / `waitpid()` 读取后彻底释放 PID。因为僵尸早已不在运行，任何信号（包括 `root` 发出的 `kill -9`）都不会生效。正确处置：短期可向支持重新回收的父进程发信号或重启异常父进程（父进程退出后，僵尸被 PID 1 或最近的 `PR_SET_CHILD_SUBREAPER` 进程领养并自动 `wait` 清理）；长期须在父进程中通过 `SIGCHLD` + 循环 `waitpid(-1, &st, WNOHANG)` 回收（或显式将 `SIGCHLD` 设为 `SIG_IGN`）。大量僵尸的真正危害是耗尽系统 PID 号段（`pid_max`）。
+    - **错误说法（僵尸仍占满用户态堆内存并卡在磁盘 I/O）**：那是处于 `D` 状态的活进程特征，僵尸进程的用户态内存与 fd 早已在退出阶段释放完毕，通常无需重启整机。
+    - **错误说法（把孤儿进程和僵尸进程定义说反）**：父进程先死、子进程仍在运行并被 PID 1（或 subreaper）收养的才是**孤儿进程**；子进程先死、父进程未调用 `wait` 回收的才是**僵尸进程**。
+    - **错误说法（用 `root` 再次 `kill -SIGKILL` 可抹除僵尸）**：权限再高也无法“杀死一个已经死去的进程”，进程表项只能由父进程（或领养者）执行 `wait` 回收。
+- id: os_015
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - process-state
+  - d-state
+  - uninterruptible-sleep
+  - sigkill
+  - nfs
+  difficulty: 2
+  title: 进程 R/S/D 状态差异与 D 状态无法被 SIGKILL 终止
+  prompt: 某历史数据导入脚本正在读取一个挂载在远程 NFS 集群上的目录，突然远端 NFS 存储发生网络失联。此时通过 `ps aux` 看到该脚本进程状态变为 **`D`**，执行 `kill -9 <pid>`
+    后该进程依旧停留在进程列表中没有退出。关于 Linux 进程状态 `R`、`S`、`D` 的行为，下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`D` 状态（Defunct）代表进程已终止并进入僵尸态，不再响应 `SIGKILL` 等终止信号，须由父进程调用 `waitpid()` 回收其退出状态后才会从进程表消失'
+  - key: B
+    text: '`S`（可中断睡眠）与 `D`（不可中断睡眠）的主要区别在于 `S` 等待网络 socket 事件而 `D` 等待定时 `sleep()`，两者在收到 `SIGKILL` 时都会被内核唤醒并立即终止'
+  - key: C
+    text: 处于 `D` 状态的进程仍在 CPU 核心上执行内核自旋忙等以轮询 NFS 响应，因持续占用核内调度时间片而阻塞了信号投递队列，待时间片耗尽后才会响应 `SIGKILL`
+  - key: D
+    text: '`D` 状态（`TASK_UNINTERRUPTIBLE`）表示进程在内核态等待不可被信号打断的 I/O（如硬挂载 NFS），`SIGKILL` 会被挂起，须待底层 I/O 返回或超时退出 `D`
+      态后才生效'
+  answer:
+  - D
+  explanation: |-
+    区分 Linux 中最核心的三种活进程状态 `R`、`S`、`D`：
+    - **`R`（`TASK_RUNNING`）**：正在 CPU 上执行或在就绪队列排队等待调度；
+    - **`S`（`TASK_INTERRUPTIBLE`）**：可中断睡眠，等待事件发生（如读普通 pipe/socket、`sleep()`），一旦收到信号（如 `SIGTERM`/`SIGKILL`）可立即被唤醒处理；
+    - **`D`（`TASK_UNINTERRUPTIBLE`）**：不可中断睡眠，常出现在块设备/NFS 同步 I/O 等内核关键路径中，内核为了避免在硬件 DMA/文件系统元数据半完成状态下被信号粗暴打断导致数据结构破坏，屏蔽了包括 `SIGKILL` 在内的所有信号响应。
+
+    - **正确说法（`D` 状态屏蔽信号直到内核 I/O 返回/超时）**：此时 `kill -9` 发出的 `SIGKILL` 并非丢失，而是记在进程的待决信号集（pending signals）中；只有当底层 NFS 恢复、超期报错或执行强制卸载/重启使内核等待结束，进程退出 `D` 状态准备返回用户态时，内核才会立即执行该 `SIGKILL` 终止它。
+    - **错误说法（把 `D` 状态当成僵尸进程 `Z`）**：僵尸进程的状态字母是 `Z`（`<defunct>`），不是 `D`；`D` 状态进程尚未退出，仍持有地址空间与内核栈。
+    - **错误说法（认为 `S` 和 `D` 都能被 `SIGKILL` 立即终止且混淆触发场景）**：`sleep()` 进入的是 `S`（可中断睡眠），一发信号就醒；而 `D` 状态恰恰不能被 `SIGKILL` 立即打断。
+    - **错误说法（认为 `D` 状态在核上自旋忙等阻塞信号队列）**：`D` 状态属于**睡眠态**（已让出 CPU），不会在核上自旋消耗 CPU（但会推高 Linux 的 Load Average）。
+- id: os_016
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - cpu-metrics
+  - top
+  - mpstat
+  - softirq
+  - iowait
+  difficulty: 2
+  title: top/mpstat 中 us/sy/wa/si 指标判读与单核软中断打满
+  prompt: 某低延迟行情接入机在开盘集合竞价期间出现行情丢包与尾延迟飙升。执行 `mpstat -P ALL 1` 观察到：其余 15 个核基本空闲，唯独 `CPU 0` 的统计为 `%usr = 12%`、`%sys
+    = 8%`、`%iowait = 0%`、`%soft = 78%`、`%idle = 2%`。下列诊断与优化方向**最准确**的是：
+  options:
+  - key: A
+    text: '`%soft`（`top` 中 `%si`）达 78% 表明 `CPU 0` 忙于内核软中断（常为单队列网卡收包 `NET_RX` 集中于单核），应排查 `/proc/softirqs` 与网卡多队列
+      RSS/IRQ 亲和性分散负载'
+  - key: B
+    text: '`%soft` 飙升说明用户态软件逻辑（如浮点因子计算与行情排序循环）集中运行在 `CPU 0` 且未开启多线程并行，应优先将热点函数改写为多线程 C++ 并绑核分摊负载'
+  - key: C
+    text: '`%iowait = 0%` 说明宿主机当前既无磁盘块设备排队也无网络 I/O 队列积压，可排除网卡收包成为瓶颈的可能，应转向排查进程间的互斥锁争用与调度抖动'
+  - key: D
+    text: '`%sys` 仅占 8% 说明内核态整体 CPU 开销很低，性能瓶颈主要位于用户态内存分配器与锁争用，调优重点应放在减少用户态堆分配与 `malloc` 锁竞争'
+  answer:
+  - A
+  explanation: |-
+    看懂 `top` / `mpstat` 各列 CPU 占比的精确归属，才能在 30 秒内锁定性能瓶颈层次：
+    - `%us` / `%usr`：用户态代码执行时间；
+    - `%sy` / `%sys`：内核态系统调用与内核线程执行时间（不含硬件/软件中断单独统计列）；
+    - `%wa` / `%iowait`：CPU **空闲**且存在未完成块设备（磁盘）I/O 请求的等待时间占比；
+    - `%hi` / `%irq`：硬中断顶半部时间；
+    - `%si` / `%soft`：内核软中断底半部时间（网络收发包 `NET_RX`/`NET_TX`、定时器 `TIMER`、块完成 `BLOCK` 等）。
+
+    - **正确说法（`%soft`/`%si` 78% 指向内核软中断打满，排查 `/proc/softirqs` 与网卡多队列/RSS/IRQ 绑核）**：开盘瞬间高 PPS 行情包涌入时，若网卡未开启多队列 RSS 或所有网卡中断都绑在 `CPU 0`，内核 `NET_RX` 软中断会把单核彻底打满，导致内核收包队列溢出丢包和延迟毛刺。通过 `/proc/softirqs`、`/proc/interrupts` 验证后，分散多队列 IRQ 亲和性、开启 RPS/RSS（或超低延迟场景下引入内核旁路）才是对症解法。
+    - **错误说法（把 `%soft` 归因于用户态计算）**：用户态计算计入 `%us`/`%usr`，不会计入 `%soft`。
+    - **错误说法（认为 `%iowait = 0%` 就能排除网络收包瓶颈）**：`%iowait` 反映的是 CPU 空闲等待**块设备磁盘 I/O** 的比例，与高 PPS 网络收包导致的软中断饱和无关。
+    - **错误说法（看到 `%sys = 8%` 就以为内核态没消耗 CPU）**：在 `top`/`mpstat` 中，`%hi` 与 `%si` 是从内核总开销中单独拆出展示的，`%soft = 78%` 本身就是极高的内核态软中断 CPU 消耗。
+- id: os_017
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_vmem_paging
+  tags:
+  - numa
+  - cpu-affinity
+  - taskset
+  - first-touch
+  - latency
+  difficulty: 2
+  title: NUMA 首次触碰（First-Touch）分配与 CPU 亲和性跨节点陷阱
+  prompt: 某双路 NUMA 服务器包含两个节点：`Node 0`（CPU `0–15` 及本地 DRAM）与 `Node 1`（CPU `16–31` 及本地 DRAM）。低延迟撮合程序先在默认线程（当时运行在
+    `CPU 2` 上）分配并清零初始化了 `16 GiB` 的订单簿内存池，随后通过 `sched_setaffinity()` 将核心撮合热线程绑定到 `CPU 20` 上长期运行。实测发现热路径访存延迟明显高于预期，最可能的原因与正确修复方式是：
+  options:
+  - key: A
+    text: 调用 `sched_setaffinity()` 将线程钉死到单个逻辑核后，Linux 内核会禁用该线程的 L2/L3 跨核共享缓存预取路径，使大内存池访问频繁直达 DRAM，改用默认动态调度可恢复性能
+  - key: B
+    text: 双路服务器通过硬件缓存一致性互连使全部物理内存呈现出统一访存延迟，NUMA 拓扑仅影响 PCIe 网卡与 NVMe 磁盘的中断亲和性，延迟偏高主要源于 `CPU 20` 所在超线程竞争
+  - key: C
+    text: 由于初始化阶段执行的是零页映射写操作，Linux 内存管理器会将 `16 GiB` 订单簿按交错策略均摊到两个节点，取消绑核让 CFS 自动迁移线程即可就近平衡远端访存延迟
+  - key: D
+    text: Linux 默认采用 NUMA 首次触碰（first-touch）策略：`CPU 2` 清零触发缺页已把页分配在 `Node 0`，热线程绑在 `Node 1`（`CPU 20`）引发跨节点远端访存；应同节点绑核绑内存或绑核后再初始化
+  answer:
+  - D
+  explanation: |-
+    在双路/多路高频交易服务器上，**CPU 亲和性（`taskset` / `sched_setaffinity`）必须与 NUMA 内存拓扑协同配置**：
+
+    - **正确说法（first-touch 落在 `Node 0`，热线程在 `Node 1` 触发远端访存）**：Linux 默认本地分配策略是 **first-touch（首次触碰）**——物理页分配在**第一次触发缺页并写入该页的线程所在 NUMA 节点**（此处是 `CPU 2` 所属的 `Node 0`）。之后热线程固定在 `Node 1`（`CPU 20`）读写这 `16 GiB` 订单簿，每次 L3 miss 都要跨芯片互联总线（UPI / Infinity Fabric）访问 `Node 0` 的远端 DRAM，不仅延迟显著上升（通常增加数十纳秒，达本地延迟的 1.4–2 倍），还会拉低可用内存带宽。正确做法是用 `numactl` 或 `mbind()` 绑定到同一节点，或在热线程已经绑定到目标核之后再执行内存池的清零/预热初始化。
+    - **错误说法（认为绑核会禁用 L2/L3 缓存预取）**：恰恰相反，绑核的目的正是防止线程在不同核间迁移导致 L1/L2 Cache 与 TLB 冷启动，绝不会禁用缓存或预取。
+    - **错误说法（认为双路机器所有 DRAM 访存延迟一致）**：NUMA（Non-Uniform Memory Access）的字面含义就是“非一致内存访问”，访问本地节点 DRAM 与远端节点 DRAM 存在显著延迟与带宽差异，不仅影响 PCIe 设备。
+    - **错误说法（认为默认清零初始化按交错策略分布且取消绑核更好）**：默认策略是 first-touch（而非 interleave），`CPU 2` 写入导致物理页落在 `Node 0`；取消绑核任由调度器漂移反而会带来跨核 Cache 失效与不可预测的跨 NUMA 访问抖动。
+- id: os_018
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - mlock
+  - mlockall
+  - swap
+  - low-latency
+  - page-fault
+  difficulty: 2
+  title: 低延迟交易引擎使用 mlock/mlockall 锁定物理内存的边界
+  prompt: 某超低延迟期货交易引擎在启动预热阶段调用 `mlockall(MCL_CURRENT | MCL_FUTURE)` 并预触碰（pre-touch）核心缓冲区与线程栈。关于 `mlock()` /
+    `mlockall()` 的作用与注意事项，下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`mlockall(MCL_CURRENT | MCL_FUTURE)` 可锁定当前及后续映射页常驻物理 RAM、避免 swap-in 毛刺；但受 `RLIMIT_MEMLOCK` 约束，过度锁页反而易加剧
+      OOM'
+  - key: B
+    text: 调用 `mlockall()` 后，内核会借助处理器缓存分区指令将该进程的热路径缓冲区固定驻留在 CPU L1/L2 Cache 中，从而避免盘中发生下级缓存替换与 L1/L2 Cache miss
+  - key: C
+    text: 进程调用 `mlockall()` 后会被标记为高优先级不可回收对象，即便锁定内存总量逼近宿主机物理内存上限，内核也会优先压缩其他页并豁免该进程被 OOM Killer 选中终止
+  - key: D
+    text: 普通非特权用户在默认 `ulimit -l` 配置下调用 `mlockall()` 锁定 `32 GiB` 内存可直接生效，Linux 内核仅在显式开启 cgroup 内存限额后才校验 `RLIMIT_MEMLOCK`
+  answer:
+  - A
+  explanation: |-
+    低延迟系统最怕盘中遭遇不可控的 **major page fault（swap-in，耗时毫秒级）** 或按需分页的 **minor page fault（耗时微秒级）**：
+
+    - **正确说法（锁驻 RAM 防 swap、受 `RLIMIT_MEMLOCK` 约束、过度锁定加剧 OOM）**：`mlockall(MCL_CURRENT | MCL_FUTURE)` 要求内核把进程当前所有映射页立即加载并锁定在物理 RAM 中（`MCL_CURRENT`），并对之后新分配/映射的页同样自动锁定（`MCL_FUTURE`），禁止内核将其换出到 swap。但被锁定的页面属于不可回收内存，若无节制锁定（例如把巨大的历史数据文件 `mmap` 后也全锁进 RAM），会迅速榨干可用物理页导致其他进程乃至自身触发 OOM；并且非特权进程受 `RLIMIT_MEMLOCK`（`ulimit -l`）或 `CAP_IPC_LOCK` 能力限制。
+    - **错误说法（混淆物理 RAM 与 CPU L1 Cache）**：`mlock` 锁定的是**虚拟页与物理 DRAM 的驻留关系**（防换出到磁盘 swap），无法把几 GB 数据锁死在仅几十 KB 的 CPU L1 Cache 里（锁 Cache 需硬件 CAT/缓存分区且容量极小）。
+    - **错误说法（认为 `mlockall` 能免疫 OOM）**：恰恰相反，锁定内存不能被内核换出回收，超量锁页只会更快耗尽物理内存触发 `ENOMEM` 或 OOM Killer。
+    - **错误说法（忽略 `RLIMIT_MEMLOCK` 限制）**：普通用户默认 `ulimit -l` 往往很小（如 64 KiB 或 8 MiB），未经 systemd `LimitMEMLOCK` / `limits.conf` 或 `CAP_IPC_LOCK` 授权时锁定 32 GiB 会直接失败返回 `ENOMEM` / `EPERM`。
+- id: os_019
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - stack-overflow
+  - oom
+  - guard-page
+  - overcommit
+  - sigsegv
+  difficulty: 2
+  title: 栈溢出（Stack Overflow）与堆内存耗尽（Heap OOM）的底层差异
+  prompt: 在默认配置（`vm.overcommit_memory = 0`，线程栈上限 `ulimit -s = 8 MiB`）的 Linux 容器中，分别运行两段异常 C++ 代码：① 无限递归函数不断压栈；②
+    循环调用 `malloc(100 MiB)` 并向每页写入字节，直至突破容器 `memory.max`。关于这两种故障在 Linux 下的典型表现，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 无限递归触及栈上限时会令栈帧分配失败返回错误码，而 `malloc(100 MiB)` 突破容器限额后会直接返回 `NULL`，因此两种故障默认均可在用户态捕获并以正常状态码退出
+  - key: B
+    text: 无限递归触及 `8 MiB` 线程栈底时，Linux 内核缺页处理程序会自动向下扩展栈 VMA 区间直至占满容器全部可用物理内存，因此最终触发的是 OOM Killer 而非 `SIGSEGV`
+  - key: C
+    text: 在 Linux 默认 `vm.overcommit_memory = 0` 模式下，循环调用 `malloc(100 MiB)` 哪怕不写入任何字节，也会在累计申请虚拟容量超过容器 `memory.max`
+      瞬间立即触发 OOM Killer
+  - key: D
+    text: 无限递归越过栈上限触碰无权限 guard page 会触发缺页违规并收到 `SIGSEGV (11)`；而堆分配在默认 overcommit 与按需分页下前期常返回成功，逐页写满容器上限时往往由
+      OOM Killer 发 `SIGKILL (9)` 终止
+  answer:
+  - D
+  explanation: |-
+    栈溢出与堆 OOM 是两种截然不同的内存越界/耗尽机制，排障信号与退出码也不同：
+
+    - **正确说法（栈触碰 guard page → `SIGSEGV (11)`；堆 overcommit 写满 → OOM Killer `SIGKILL (9)`）**：
+      - **栈溢出**：Linux 线程栈（特别是子线程及达到 `RLIMIT_STACK` 的主线程）末端设有 `PROT_NONE` 的保护页（guard page）。无限递归使栈指针越界触及保护页时，MMU 立即产生权限违规缺页异常，内核直接向进程发 **`SIGSEGV (11)`**（退出码 `139`）。
+      - **堆 OOM**：Linux 默认启发式过量提交（`vm.overcommit_memory = 0`）+ 按需分页（demand paging）使得单次不太离谱的 `malloc()` 通常先返回非空虚拟地址；当程序逐页写入真正申请物理页框、顶破物理内存或容器 `memory.max` 且回收失败时，内核 **OOM Killer** 会选中进程发送 **`SIGKILL (9)`**（退出码 `137`）。（注：仅在超单次启发式阈值、关闭 overcommit `= 2` 或耗尽 `RLIMIT_AS` 时 `malloc` 才返回 `NULL`。）
+    - **错误说法（认为两者都能在用户态返回错误码/`NULL` 并正常退出）**：函数调用压栈没有返回错误码机制，且默认 overcommit 下写满容器上限往往是在写缺页时触发 OOM `SIGKILL`，两种场景均非正常退出。
+    - **错误说法（认为线程栈会自动越过 `8 MiB` 限额无限扩至整机 OOM）**：主线程栈受 `RLIMIT_STACK`（默认通常 8 MiB）限制，子线程栈固定在创建时指定大小且紧贴 guard page，越界直接触发 `SIGSEGV` 而非无限扩容。
+    - **错误说法（忽略 demand paging，认为不写内存也会因超过 `memory.max` 触发 OOM）**：只 `malloc()` 不触碰页面主要只消耗极少量页表和虚拟地址区间（VMA），并不真正分配物理数据页，通常不会直接触发物理内存 OOM（除非在 `overcommit_memory = 2` 严格限制提交上限）。
+- id: os_020
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - clone
+  - vfork
+  - pthread
+  - posix-spawn
+  - process
+  difficulty: 2
+  title: Linux clone() 统一进程/线程模型与 vfork() / posix_spawn() 边界
+  prompt: 在现代 Linux（NPTL 线程库）下，某常驻 `64 GiB` 内存的量化研究主进程需要拉起一个极轻量的外部监控子命令（如 `/usr/bin/gzip`），运维注意到直接 `fork()
+    + exec()` 时主进程偶尔会出现几十毫秒的卡顿。关于 Linux 中 `clone()`、`pthread_create()`、`vfork()` 与 `posix_spawn()` 的底层机理，下列说法**正确**的是：
+  options:
+  - key: A
+    text: Linux 内核为进程和线程分别维护两套独立的内核调度结构，`pthread_create()` 创建的是内核调度器不可见的用户态协作线程，底层通过用户态栈切换实现而不触发 `clone()`
+      系统调用
+  - key: B
+    text: 调用 `vfork()` 创建子进程后，父子进程立刻在多核上并行异步执行且各自持有独立页表副本，子进程可以安全修改父进程栈上局部变量并直接从当前函数执行 `return`
+  - key: C
+    text: Linux 以 `task_struct` + `clone()` 共享标志统一进程与线程；大内存 `fork()` 复制庞大页表易卡顿，`vfork()`/`posix_spawn()` 暂借父地址空间直至
+      `exec`/`_exit`，免去页表复制
+  - key: D
+    text: '`vfork()` 与传统 `fork()` 的主要区别在于：`vfork()` 会在返回前先把父进程的 `64 GiB` 物理内存按页深拷贝完毕，以此避免子进程启动后发生写时复制缺页中断'
+  answer:
+  - C
+  explanation: |-
+    理解 Linux 的 **`clone()` 统一任务模型** 以及 **大内存进程 `fork()` 拷贝页表开销**，就能彻底明白为什么现代 glibc 的 `posix_spawn()` 备受大型服务青睐：
+
+    - **C 正确**：
+      1. **Linux 进程与线程的底层统一**：Linux 内核没有单独的“线程表”，调度对象统一是 `task_struct`（轻量级进程 LWP）。`fork()`、`vfork()` 与 `pthread_create()` 底层最终都走 `clone()` / `clone3()`，仅传入的资源共享标志不同（例如线程共享 `CLONE_VM` 地址空间、`CLONE_FILES` fd 表、`CLONE_SIGHAND` 信号表及 `CLONE_THREAD` 同一线程组 PID）；
+      2. **大内存进程 `fork()` 卡顿原因**：即便 COW 不立刻复制 `64 GiB` 数据页，复制对应的上百 MiB 页表（PTE）并把所有可写页标为只读、刷 TLB 依然要耗时数十毫秒；
+      3. **`vfork()` 与 `posix_spawn()`**：`vfork()` 不复制页表，而是让子进程临时借用父进程地址空间并阻塞挂起父线程，直到子进程立刻调用 `execve()` 或 `_exit()`（严禁修改父栈变量或从调用函数 `return`）；现代 glibc 的 `posix_spawn()` 内部安全封装了 `clone(CLONE_VM | CLONE_VFORK)` + 独立小栈，既规避了手写 `vfork` 踩栈风险，又彻底免除了大页表复制卡顿！
+    - **A 错误**：Linux NPTL 是 **1:1 内核级线程模型**，每个 `pthread` 对应一个由 `clone()` 创建的内核 `task_struct`，由内核直接调度到多核。
+    - **B 错误**：`vfork()` 会阻塞父进程直到子进程 `exec`/`_exit`，且父子共享同一地址空间与调用栈，子进程 `return` 会破坏父进程栈帧导致 UB 崩溃。
+    - **D 错误**：`vfork()` 恰恰是为了**连页表都不复制**，而不是深拷贝物理内存。
+- id: os_021
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - aslr
+  - pie
+  - virtual-memory
+  - security
+  - benchmarking
+  difficulty: 2
+  title: 地址空间布局随机化（ASLR）与 PIE 对内存地址及微基准复现的影响
+  prompt: 开发者在默认配置的现代 Linux x86-64 服务器上连续两次运行同一个简单的 C++ 测试程序，打印 `main` 函数地址、堆上 `malloc` 返回的指针地址和栈上局部变量地址，结果发现**两次输出的三组地址完全不同**；此外在微基准测试中，偶尔仅重新启动一次进程就观察到
+    L1i 缓存命中率或分支预测结果出现轻微波动。造成这一现象的核心操作系统机制是：
+  options:
+  - key: A
+    text: 每次进程启动时内存控制器都会在物理内存条上重新分配不同 DIMM 通道与槽位，因此 C++ 用户态程序用 `printf("%p")` 打印出的本质上都是实时物理 DRAM 地址而非虚拟地址
+  - key: B
+    text: Linux 内核的后台安全巡检线程每隔 100 毫秒都会在进程运行中途自动把该进程的栈指针、堆地址与共享库映射整体随机搬迁到全新的虚拟地址区间以防攻击者定位
+  - key: C
+    text: 这是因为现代操作系统在每次加载 ELF 程序前都会调用后台 JIT 引擎动态重编译 C++ 机器码，把代码段和局部变量的内存宽度与偏移顺序随机重排以躲避缓存侧信道
+  - key: D
+    text: Linux 默认开启 ASLR（`randomize_va_space = 2`）配合 PIE，在进程加载时随机化代码、堆、栈与共享库虚拟基址以增加内存攻击难度；微基准测性能时可用 `setarch
+      -R` 临时固定布局
+  answer:
+  - D
+  explanation: |-
+    **ASLR（Address Space Layout Randomization）** 既是现代操作系统的核心安全防线，也是系统性能工程师做微基准测试（Microbenchmark）时必须考虑的“隐藏变量”：
+
+    - **D 正确**：Linux 默认 `kernel.randomize_va_space = 2`（完全随机化）会在 `execve()` 加载进程时随机化栈基址、`mmap`/共享库/vDSO 基址、堆（`brk`）基址，且若二进制编译为 PIE（现代 GCC/Ubuntu 等发行版默认开启），连主程序 `.text`/`.data` 基址也一并随机化——从而令硬编码地址的 Return-to-libc / ROP 攻击大幅失效。同时，由于每次运行的低位地址偏移略有变化，可能偶然影响组相联缓存的组冲突或 BTB 别名索引，造成 1–3% 的基准测试抖动，因此性能评测常借助 `setarch -R <cmd>` 在不修改全局内核参数的前提下为单次测试固定虚拟布局。
+    - **A 错误**：用户态打印的永远是**虚拟地址**，不是物理内存地址。
+    - **B 错误**：ASLR 仅在进程映像加载（`execve`）时随机化一次基址，运行过程中绝不会偷偷移动已有对象的虚拟地址（否则所有 C/C++ 指针都会立刻失效）。
+    - **C 错误**：ELF 早已编译成静态机器码，不存在启动时重编译源代码。
+- id: os_022
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - vdso
+  - clock-gettime
+  - syscall
+  - low-latency
+  - rdtsc
+  difficulty: 2
+  title: vDSO 机制如何让 clock_gettime() 在用户态零系统调用完成打点
+  prompt: 某高频交易引擎在每笔行情解析和报单路径上高频调用 `clock_gettime(CLOCK_MONOTONIC, &ts)` 打时间戳。工程师用 `strace` 挂载调试时惊奇地发现：`strace`
+    日志里几乎看不到 `clock_gettime` 系统调用记录，且实测单次调用耗时仅约 `20 ns`（远低于常规 syscall 数百纳秒的陷入开销）。这一加速背后的 Linux 核心机制是：
+  options:
+  - key: A
+    text: glibc 在进程第一次调用 `clock_gettime()` 时把结果缓存为进程级静态常量，此后所有重复调用直接读取同一旧缓存值而不向内核或硬件查询，因此才不会出现系统调用记录
+  - key: B
+    text: 内核借 vDSO 将只读导出代码与时钟参数页（`[vvar]`）映射进用户空间，`clock_gettime()` 直接在用户态读 TSC 并换算时间，全程不陷入内核态
+  - key: C
+    text: '`clock_gettime()` 属于纯 CPU 用户态标量指令，现代处理器硬件在不依赖操作系统内核共享页校准的情况下会自动向用户态直接广播受 NTP 校时的 UTC 纳秒时间'
+  - key: D
+    text: '`strace` 基于 `ptrace` 钩子工作，默认过滤所有与时钟读取相关的高频系统调用以减少输出噪音，实际上每次 `clock_gettime()` 仍完整执行了 Ring 0 内核态陷入与页表切换'
+  answer:
+  - B
+  explanation: |-
+    **vDSO（virtual Dynamic Shared Object）** 是 Linux 为高频只读系统调用（如 `clock_gettime`、`gettimeofday`、`getcpu`）打造的“零陷入内核快速通道”，在低延迟交易打点场景里至关重要：
+
+    - **B 正确**：内核在每个进程创建时自动在地址空间中映射两块特殊区域（可在 `/proc/<pid>/maps` 中看到 `[vdso]` 与 `[vvar]`）：
+      - `[vdso]` 包含内核提供的用户态可执行小共享库代码；
+      - `[vvar]` 是内核维护、对用户态只读的共享数据页，存放当前时钟基准、TSC 乘数/移位因子及顺序锁（seqlock）版本号。
+      - 调用 `clock_gettime(CLOCK_MONOTONIC, &ts)` 时，glibc 直接跳转至 `[vdso]` 函数：读 seqlock → 执行 `rdtsc` 读取 CPU 周期计数 → 按 `[vvar]` 参数线性换算为纳秒 → 校验 seqlock 无并发修改即可返回，**全程停留在 Ring 3 用户态，零 `syscall` 陷阱与 KPTI 页表切换开销**（仅当系统时钟源退化为不支持用户态直读的如 `hpet`/`acpi_pm` 时才会回落到真正的 syscall！）。
+    - **A 错误**：`clock_gettime(CLOCK_MONOTONIC)` 每次都会精确推进纳秒级单调时间，绝非返回静态缓存常量。
+    - **C 错误**：硬件 TSC 只提供裸周期计数，将其精确换算为受 NTP 校准的纳秒时钟必须依赖内核持续更新的 `[vvar]` 参数页。
+    - **D 错误**：`strace` 默认并不会过滤时钟系统调用；如果把时钟源切到 `hpet` 或用 `syscall(SYS_clock_gettime, ...)` 绕过 vDSO，`strace` 立即可见且耗时暴涨至百纳秒乃至微秒级，证明正常路径确实没有走 syscall。
+- id: os_023
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - context-switch
+  - procfs
+  - scheduling
+  - preemption
+  - low-latency
+  difficulty: 2
+  title: 自愿上下文切换 vs 非自愿上下文切换（/proc/<pid>/status）判读
+  prompt: 某绑定到指定核心的交易撮合线程突然出现间歇性几十微秒至毫秒级抖动。工程师连续观测 `/proc/<pid>/task/<tid>/status`（或 `pidstat -w -t 1`）发现：该线程的
+    **`voluntary_ctxt_switches`** 几乎为 0，但 **`nonvoluntary_ctxt_switches`** 每秒飙升数百次。关于这两项指标的含义及根因诊断，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 自愿切换源于线程阻塞让出 CPU；非自愿切换指线程仍可运行却因时间片耗尽或被抢占而被迫切出。非自愿切换飙升表明目标核存在任务争抢，须排查核隔离与中断干扰
+  - key: B
+    text: '`nonvoluntary_ctxt_switches` 持续飙升说明该撮合线程内部正在高频调用同步阻塞的磁盘 `read()`/`fsync()` 等待存储 I/O 返回，与目标 CPU 核上是否有其他可运行线程争抢算力并无关联'
+  - key: C
+    text: '`/proc/<pid>/status` 中的 `voluntary_ctxt_switches` 与 `nonvoluntary_ctxt_switches` 统计的都是线程用户态 C++
+      普通函数调用与虚函数返回导致的栈帧切换次数，与内核调度无关'
+  - key: D
+    text: 线程在初始化时调用 `sched_setaffinity()` 将自己绑定到单个指定物理核心后，Linux 内核会自动将其余普通用户进程与内核工作线程迁离该核，从而避免同核发生非自愿切换
+  answer:
+  - A
+  explanation: |-
+    区分 **自愿（Voluntary）** 与 **非自愿（Involuntary / Nonvoluntary）** 上下文切换，是定位延迟毛刺究竟源于“自身阻塞等待”还是“外部抢占争抢”的试金石：
+
+    - **A 正确**：
+      - **自愿上下文切换（`voluntary_ctxt_switches` / `pidstat -w` 的 `cswch/s`）**：线程主动放弃 CPU，如阻塞读 socket/磁盘、等待被占用的 mutex/futex/condition_variable、`nanosleep()`；
+      - **非自愿上下文切换（`nonvoluntary_ctxt_switches` / `nvcswch/s`）**：线程正忙于执行（处于 `R` 态），却被调度器强行剥夺 CPU（时间片用尽或同核被更高优先级任务/内核工作线程抢占）。对一个追求确定性低延迟的忙轮询/热路径撮合线程而言，`nonvoluntary_ctxt_switches` 理想值应接近 **0**；一旦飙升，必然意味着目标核上混入了其他竞争任务！
+    - **B 错误**：阻塞等待磁盘 I/O 产生的是**自愿**上下文切换，而非非自愿切换。
+    - **C 错误**：函数调用在用户态栈帧完成，完全不计入内核调度的上下文切换计数。
+    - **D 错误**：`sched_setaffinity()` 只约束**本线程**只能跑在该核上，并不会把其他未绑核的进程、systemd 巡检或内核线程赶出该核；真正隔离整颗核需要内核启动参数 `isolcpus` / `nohz_full` / `rcu_nocbs` 或 cpuset cgroup 严格划分！
+- id: os_024
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - cfs
+  - vruntime
+  - nice
+  - scheduling
+  - linux
+  difficulty: 2
+  title: Linux CFS 调度器的 vruntime 机制与 nice 值权重关系
+  prompt: 一台单核测试机上有两个持续 CPU 密集型循环进程 `P1`（`nice = -10`）与 `P2`（`nice = +10`），均采用默认普通调度策略 `SCHED_OTHER`（Linux
+    CFS 调度器）。关于 CFS 的虚拟运行时间 **`vruntime`** 与 `nice` 值（范围 `-20` 到 `+19`）的运作机制，下列说法**正确**的是：
+  options:
+  - key: A
+    text: Linux 中 `nice` 数值越大表示静态优先级越高且调度权重越大，因此在默认 CFS 策略下 `P2`（`nice = +10`）获得的 CPU 时间份额远高于 `P1`（`nice =
+      -10`）
+  - key: B
+    text: CFS 在红黑树中优先调度加权虚拟运行时间 `vruntime` 最小的任务；`nice` 越低权重越高、`vruntime` 增长越慢，故 `P1` 分得远多于 `P2` 的 CPU 时间，但
+      `P2` 仍可按比例运行而不会饿死
+  - key: C
+    text: 在 CFS 调度策略下，较高优先级的 `P1`（`nice = -10`）会严格抢占低优先级任务，在 `P1` 主动阻塞或退出前，`P2`（`nice = +10`）无法获得 CPU 时间而持续处于饥饿状态
+  - key: D
+    text: CFS 调度器优先挑选 `vruntime` 数值最大的就绪任务上核执行，因为 `vruntime` 越大代表该任务等待调度的时间越长、历史累积获得的 CPU 份额越少
+  answer:
+  - B
+  explanation: |-
+    **CFS（Completely Fair Scheduler）** 是 Linux 普通进程（`SCHED_OTHER`）多年来的核心调度基石（Linux 6.6+ 演进为基于同样虚拟时间与权重思想的 EEVDF）：
+
+    - **B 正确**：
+      - `nice` 取值范围 **`-20`（最高普通优先级）到 `+19`（最低普通优先级）**，默认 `0`（“越 nice 越谦让”）。每相差 1 级 nice，权重约差 1.25 倍，使 CPU 份额大致变化 ~10%；
+      - 进程实际执行 $\Delta t$ 时间时，其虚拟运行时间增量公式为：
+        $$\Delta \text{vruntime} = \Delta t \times \frac{\text{NICE\_0\_LOAD}}{\text{weight}}$$
+      - `P1`（`nice = -10`）权重远大于 `P2`（`nice = +10`），因此同样跑 1 ms，**`P1` 的 `vruntime` 涨得慢得多**，CFS 总是挑当前 **`vruntime` 最小** 的可运行任务上核，于是 `P1` 获得绝大部分 CPU 份额，但随着 `P1` 不断运行其 `vruntime` 终会超过 `P2`，所以 `P2` 仍能按比例分到少量 CPU 时间，不会被严格饿死！
+    - **A 错误**：`nice` 方向记反了——`-20` 优先级最高、`+19` 优先级最低。
+    - **C 错误**：严格高优先级饿死低优先级的是实时调度策略（`SCHED_FIFO` / `SCHED_RR`），而不是按比例共享的 CFS。
+    - **D 错误**：`vruntime` 累计的是任务已经消费的加权 CPU 时间，因此 CFS 总是选 `vruntime` **最小**（最亏欠）的任务运行。
+- id: os_025
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - sched-fifo
+  - realtime
+  - scheduling
+  - rt-throttling
+  - starvation
+  difficulty: 3
+  title: 实时调度策略 SCHED_FIFO 与 sched_rt_runtime_us 防饿死节流陷阱
+  prompt: 某工程师将低延迟行情轮询线程的调度策略设为实时 **`SCHED_FIFO`（优先级 80）**，并在该线程中编写了永不主动 `sleep` 的 100% 忙轮询（busy-polling）收包循环。上线后却观察到两个意外现象：①
+    若未合理配置核隔离，同核上的普通 `sshd`/监控进程几乎完全得不到执行；② 即使该核上没有其他业务进程，行情轮询线程仍每隔约 `1 s` 就会莫名其妙卡顿整整 **`50 ms`**！导致这两个现象的准确原因是：
+  options:
+  - key: A
+    text: '`SCHED_FIFO` 的静态调度优先级在 Linux 内核中低于普通 `SCHED_OTHER` 交互进程，因此每当有后台普通巡检进程被时钟唤醒时，`SCHED_FIFO` 线程都会被迫让出
+      `50 ms` 的执行窗口'
+  - key: B
+    text: '`SCHED_FIFO` 调度类会把每个实时线程的固定运行时间片硬编码为 `50 ms`，每当连续执行满一个时间片就必须强制进入不可中断睡眠 `50 ms` 以配合 CPU 芯片完成温度降频冷却'
+  - key: C
+    text: 实时线程执行 100% 忙轮询触发了主板 BIOS 与 x86 处理器内置的硬件防过热熔断保护机制，芯片微码每全速运行 `950 ms` 就会自动接管核流水线并强制暂停用户态执行 `50 ms`'
+  - key: D
+    text: '`SCHED_FIFO` 严格抢占所有普通 CFS 进程且无时间片轮转，易饿死同核普通进程；而 Linux 默认开启实时配额节流（`sched_rt_runtime_us = 950000 /
+      1000000`），每秒强制将忙轮询实时任务挂起 `50 ms` 留给普通任务'
+  answer:
+  - D
+  explanation: |-
+    这是量化低延迟实盘服务器上**最著名、也最隐蔽的实时调度坑之一**——**RT Throttling（每 1 秒准时掉帧 50 ms）**：
+
+    - **D 正确**：
+      1. **`SCHED_FIFO` 语义**：实时优先级 `1..99` 绝对高于所有普通 CFS 进程；一旦某 `SCHED_FIFO` 线程就绪运行，除非它自己阻塞、主动 `sched_yield()` 或被**更高**实时优先级任务抢占，否则永远霸占 CPU，极易饿死普通系统进程（如 `sshd`、心跳探针）；
+      2. **默认 RT Throttling 保护机制**：Linux 内核默认设置 `kernel.sched_rt_period_us = 1000000`（1 秒）与 `kernel.sched_rt_runtime_us = 950000`（0.95 秒），强制实时任务每秒最多占用 95% CPU 时间，剩余 **`50 ms`** 必须让给普通任务——如果一个低延迟线程开了 `SCHED_FIFO` 又做 100% busy-poll，每 1 秒就会准时被内核冻住 **50 ms**！（低延迟生产部署中，须将核心彻底隔离出来后审慎评估是否将 `sched_rt_runtime_us` 设为 `-1` 关闭节流，并保证监控/SSH 跑在未隔离的管理核上。）
+    - **A 错误**：实时优先级（`SCHED_FIFO`/`SCHED_RR`）严格**高于**普通 `SCHED_OTHER` 进程。
+    - **B 错误**：`SCHED_FIFO` 根本没有时间片轮转（同优先级时间片轮转的是 `SCHED_RR`），且与硬件降温无关。
+    - **C 错误**：`50 ms` 的周期卡顿来自 Linux 调度器默认 `950 ms / 1000 ms` 实时配额节流，而非 BIOS 熔断。
+- id: os_026
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - futex
+  - mutex
+  - spinlock
+  - oversubscription
+  - synchronization
+  difficulty: 2
+  title: Linux futex 混合锁机制与核超售下用户态自旋锁的性能雪崩
+  prompt: 在某 8 核 Linux 服务器上运行着 32 个并发工作线程（核超售 4 倍），开发人员认为“互斥锁每次加解锁都要陷入内核太慢”，于是把保护中等耗时临界区的 `std::mutex` 全部换成了纯用户态
+    `std::atomic_flag` 忙等自旋锁（spinlock）。结果压测吞吐反而暴跌、尾延迟飙升至数十毫秒。关于 Linux `futex` 互斥锁与用户态自旋锁的对比，下列说法**正确**的是：
+  options:
+  - key: A
+    text: Linux 上的 `pthread_mutex` / `std::mutex` 每次加锁与解锁都须经由 `futex` 系统调用陷入内核态更新等待状态，哪怕处于无竞争路径也存在完整陷入开销，因此在高并发场景下慢于用户态自旋锁
+  - key: B
+    text: 用户态自旋锁在线程总数远超物理 CPU 核数（高度超售）时性能表现最好，因为持续忙等自旋可以让内核调度器立刻感知到谁持有该用户态锁并优先把 CPU 时间片转让给持锁线程
+  - key: C
+    text: Linux `mutex` 基于 futex，无竞争时纯用户态原子快路径（零 syscall），有竞争才休眠让核；超售下自旋锁易因持锁者被换出、等锁者空转烧光时间片而引发锁护航雪崩
+  - key: D
+    text: 在用户态自旋锁的忙等循环体内插入 x86 `pause` 指令后，CPU 硬件在检测到持锁线程已被换出就绪队列时会触发调度中断，协助内核优先切回持锁线程释放锁
+  answer:
+  - C
+  explanation: |-
+    **“永远不要在通用用户态、尤其是可能超售或临界区较长的场景下盲目手写自旋锁替代 `std::mutex`”**是并发系统工程的金科玉律：
+
+    - **C 正确**：
+      1. **`futex` 的快慢双路径**：现代 Linux `std::mutex`（底层 `pthread_mutex` + `futex`）在**无竞争**时完全在用户态通过单条原子指令加锁/解锁，开销仅十几纳秒、**零系统调用**！只有遇到真实竞争（锁已被占用）时，才会陷入内核 `FUTEX_WAIT` 挂起等待队列，释放 CPU 给其他可运行线程（尤其是持锁线程！）；
+      2. **用户态自旋锁在超售时的灾难**：32 个线程跑在 8 个核上，极易发生“线程 T1 拿到自旋锁后刚好时间片耗尽（或遭遇缺页/中断）被调度器切出”，接着调度器把等待该锁的 T2..T8 切上核——由于用户态调度器并不知道谁持着这把用户态自旋锁，T2..T8 只会傻傻在 CPU 上空转烧完几毫秒完整时间片，既浪费 100% 算力又把真正能放锁的 T1 堵在就绪队列外！
+    - **A 错误**：忽略了 `futex` 无竞争纯用户态原子快路径，误以为每次 `mutex` 加解锁都必走 syscall。
+    - **B 错误**：内核调度器对用户态 `atomic_flag` 一无所知，绝不会“感应到谁持有自旋锁并优先切给它”。
+    - **D 错误**：`pause` 指令仅降低单核自旋功耗、避免流水线内存序冲突惩罚并改善超线程同核另一逻辑核性能，**无法**触发 OS 调度切换去唤醒被换出的持锁线程。
+- id: os_027
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - priority-inversion
+  - priority-inheritance
+  - mutex
+  - realtime
+  - scheduling
+  difficulty: 2
+  title: 优先级反转（Priority Inversion）形成机制与优先级继承（PI）修复
+  prompt: 在实时交易风控系统中，同一 CPU 核心上存在三个实时优先级依次递减的线程：高优先级线程 **`H`**（紧急撤单）、中优先级线程 **`M`**（CPU 密集型日志压缩）和低优先级线程 **`L`**（盘口快照持久化）。某时刻
+    `L` 先持有了共享状态互斥锁 `mtx`；随后 `H` 唤醒并尝试获取 `mtx` 而阻塞；紧接着 `M` 就绪并长时间抢占 CPU 运行，结果导致紧急撤单线程 `H` 被长时间无限期饿死。关于这一现象及标准解法，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 这属于典型的多线程资源死锁（Deadlock），因为 `H`、`M`、`L` 三个线程已经围绕互斥锁 `mtx` 形成了不可打破的循环等待环路，只能靠向 `H` 发送 `SIGKILL` 来解开僵局
+  - key: B
+    text: 这是典型的无界优先级反转（`M` 抢占持锁的 `L` 间接拖死 `H`）；可用互斥锁优先级继承（`PTHREAD_PRIO_INHERIT`）让 `L` 临时继承 `H` 优先级压过 `M`，放锁后恢复
+  - key: C
+    text: 产生该阻塞毛刺主要源于 `H` 与 `M` 的实时优先级间距过小，将 `H` 的静态优先级调高至最大值 `99` 可压制 `M` 对持锁线程 `L` 的抢占，从而避免 `H` 长时间等待
+  - key: D
+    text: 优先级继承协议的核心实现机制是在 `H` 阻塞等待时由内核强行剥夺 `L` 手里的互斥锁并直接转交给 `H` 进入临界区执行，即使 `L` 尚未完成共享数据结构的修改事务
+  answer:
+  - B
+  explanation: |-
+    **优先级反转（Priority Inversion）** 是操作系统教科书（及 NASA 火星探路者号著名故障）与低延迟实时系统的经典考点：
+
+    - **B 正确**：
+      - **反转成因**：`H` 虽然优先级最高，但它要等 `L` 放锁；而 `L` 优先级低于 `M`，只要 `M` 处于可运行状态就一直霸占 CPU，`L` 永远没有机会跑完临界区放锁 → 事实上造成了 **`M` 无限期拖死 `H`** 的荒诞局面！
+      - **优先级继承（Priority Inheritance, PI）**：Linux 通过 `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT)` 配合内核 PI-futex 支持优先级继承——当高优先级的 `H` 阻塞等待 `L` 持有的锁时，`L` 临时“继承” `H` 的高优先级，从而立刻抢占 `M` 快速跑完临界区并释放锁，随后恢复 `L` 原优先级并唤醒 `H`。（另一经典方案是**优先级天花板 Priority Ceiling**。）
+    - **A 错误**：这里没有锁循环等待（`M` 根本不拿任何锁），只要 `M` 跑完 `L` 就能继续，因此不是死锁，而是优先级反转。
+    - **C 错误**：把 `H` 调到 99 毫无作用，因为 `H` 正处于睡眠等待状态，决定能否压过 `M` 的是**持锁者 `L`** 的运行优先级。
+    - **D 错误**：强行剥夺持锁线程的互斥锁会直接破坏临界区不变量导致数据损坏！优先级继承是**让 `L` 加速安全跑完并正常放锁**，而非破坏互斥性。
+- id: os_028
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_vmem_paging
+  tags:
+  - page-fault
+  - minflt
+  - majflt
+  - virtual-memory
+  - latency
+  difficulty: 2
+  title: 次缺页（minflt）与主缺页（majflt）的本质边界与延迟量级
+  prompt: 某量化风控进程运行期间，监控抓取其 `/proc/<pid>/stat`（或 `getrusage()`）得到两类缺页计数：**`minflt`（Minor Page Fault）** 与 **`majflt`（Major
+    Page Fault）**。在系统启动预热期观察到大量 `minflt`，而盘中突发一次 `majflt` 飙升直接引发 15 ms 延迟毛刺。关于 `minflt` 与 `majflt` 的精确判定标准，下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`minflt` 与 `majflt` 的根本分界标准在于发生缺页的虚拟地址属于用户态堆还是用户态线程栈：凡是动态堆分配引发的缺页全部记为 `majflt`，线程栈扩展引发的缺页才记为 `minflt`'
+  - key: B
+    text: 当程序通过 `mmap()` 映射本地磁盘文件后，该进程首次访问文件内每个 `4 KiB` 页面都会记为 `majflt`，即便这些文件页早已被同机其他进程读入并驻留在内核 Page Cache
+      中
+  - key: C
+    text: 进程统计中 `minflt` 持续递增表明发生了磁盘 swap-in 换入读取，因此 `minflt` 与 `majflt` 均会触发同步块设备读取，两者的阻塞耗时同属毫秒级延迟量级
+  - key: D
+    text: '`minflt` 无需物理磁盘 I/O 即可纯在内存中修复（按需分配零页、COW 复制或文件页已命中 Page Cache）；`majflt` 则必须同步阻塞读盘加载冷文件或 swap-in，耗时高出数个数量级'
+  answer:
+  - D
+  explanation: |-
+    把 **`minflt`（纯内存路径，微秒级）** 与 **`majflt`（同步磁盘/块 I/O 路径，毫秒级）** 的核心分界线刻在脑子里——分界线就是**是否触发了物理存储/块设备读取 I/O**：
+
+    - **D 正确**：
+      - **Minor Page Fault（`minflt`）**：全程不碰磁盘！典型来源包括：① 进程首次写入 `malloc`/匿名映射页触发按需分配零页；② `fork()` 后的写时复制（COW）页分裂；③ `mmap` 文件映射（或共享库）虽然当前进程页表还没填入 PTE，但该页恰好已经躺在内核 **Page Cache** 中，内核只需补建一条 PTE 即可返回（典型耗时约 1–3 μs）；
+      - **Major Page Fault（`majflt`）**：数据不在物理内存中，内核必须把当前线程挂起，向磁盘/SSD 发起同步读盘（加载冷文件页或从 swap 分区换入匿名页），待块设备 I/O 完成后唤醒线程（耗时常达数百微秒至数十毫秒），对低延迟交易热路径极为致命！
+    - **A 错误**：无论堆、栈还是文件映射，判据都不是“堆 vs 栈”，而是**是否需要磁盘 I/O**（堆首次分配零页也是 `minflt`；堆匿名页被换出 swap 后再读回才是 `majflt`）。
+    - **B 错误**：若目标文件页已预热驻留于内核 Page Cache，新进程 `mmap` 首次访问只需建立页表映射而不需读盘，计为 **`minflt`** 而非 `majflt`。
+    - **C 错误**：swap-in 需要读盘，属于典型的 **`majflt`** 而非 `minflt`。
+- id: os_029
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_vmem_paging
+  tags:
+  - lru
+  - page-reclaim
+  - scan-resistance
+  - page-cache
+  - virtual-memory
+  difficulty: 2
+  title: Linux 双链表 Active/Inactive LRU 与抗顺序大扫描（Scan Resistance）
+  prompt: 假设某服务器内存为 `64 GiB`，其中有 `20 GiB` 高频访问的实盘索引数据常驻 Page Cache。此时一个备份脚本执行了一次性的全盘顺序读取（扫描 `100 GiB` 冷历史归档文件，每个块只读一次）。如果操作系统采用最简单的单一标准
+    LRU 队列进行页面置换，这 `20 GiB` 热数据会被彻底挤出缓存（缓存污染）；而 Linux 实际采用的改进型页面回收 LRU 机制如何缓解此类扫描污染？
+  options:
+  - key: A
+    text: Linux 维护 Active/Inactive 两级 LRU 链表：首次读入的冷扫描页先落入 Inactive 链表，仅再次命中才晋升 Active；一次性大扫描主要在 Inactive 内部流转回收，从而保护
+      Active 中的热工作集
+  - key: B
+    text: Linux 页面回收改用严格先进先出（FIFO）队列替代传统 LRU，由于 FIFO 优先淘汰最新读入的页面而保留早期驻留的热索引页，从而防止大文件顺序扫描冲刷热缓存
+  - key: C
+    text: 当内核顺序预读器检测到单个文件描述符的连续读取量超过 `10 GiB` 时，会将其标记为异常扫描流并暂停分配 Page Cache，必要时直接向读进程返回 `ENOMEM` 保护热工作集
+  - key: D
+    text: Linux VFS 层针对体积超过 `1 GiB` 的归档大文件会默认切换为 `O_DIRECT` 直通磁盘模式，使顺序扫描数据绕过内核 Page Cache 直接送入用户态缓冲区以防缓存污染
+  answer:
+  - A
+  explanation: |-
+    **抗扫描污染（Scan Resistance）** 是操作系统页面置换与数据库 Buffer Pool（如 InnoDB 的 Young/Old 亚链表 LRU）共同的经典设计模式：
+
+    - **A 正确**：标准单链表 LRU 的致命缺陷是“一次只用一遍的大扫描把全部真正的热点页顶出缓存”。Linux 内存管理（以及新一代 MGLRU 多代 LRU）的核心思想是将页面按访问频次分级：
+      1. 首次从磁盘读入的新文件页先放在 **Inactive List**；
+      2. 只有当该页在被淘汰前**再次被访问**，才会晋升到 **Active List**（被认为是真热页）；
+      3. 回收器优先从 **Inactive List** 尾部淘汰页面。因此 `100 GiB` 一次性备份扫描产生的冷页永远停留在 Inactive 区循环进出，极难冲毁 Active 区的 `20 GiB` 热数据！（在备份工具中还可叠加 `posix_fadvise(POSIX_FADV_DONTNEED)` 进一步主动丢弃冷缓存。）
+    - **B 错误**：FIFO 淘汰的是**最早**进入的页面，反而会最先淘汰长期驻留的热点页，还存在 Belady 异常。
+    - **C 错误**：内核不会因为读取大文件就无故返回 `ENOMEM` 拒绝正常 `read()`。
+    - **D 错误**：除非应用显式传 `O_DIRECT`，Linux 默认对任何大小的文件都走 Page Cache。
+- id: os_030
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - thp
+  - khugepaged
+  - compaction
+  - latency
+  - hugepages
+  difficulty: 3
+  title: 透明大页（THP）后台合并 khugepaged 与同步内存规整引发的延迟毛刺
+  prompt: 某低延迟 C++ 撮合服务**从未调用过 `fork()`**，但在线上运行数天后（物理内存出现一定碎片化），其 `malloc` 热路径与无关计算线程却开始隔几分钟就出现一次 `5~30 ms`
+    的突发性延迟卡顿。排查发现宿主机配置了 `transparent_hugepage/enabled = [always]` 且 `transparent_hugepage/defrag = [always]`，`perf`
+    火焰图中高频出现 `khugepaged` 与 `compact_zone` 栈帧。导致此次卡顿的根因及推荐治理配置是：
+  options:
+  - key: A
+    text: 全局 THP `always` 配 `defrag=always` 会在内存碎片时令业务线程陷入同步内存规整，且 `khugepaged` 后台合并大页争抢 `mmap_lock` 写锁；低延迟服务应设为
+      `never`/`madvise` 或用静态 `hugetlbfs`
+  - key: B
+    text: 透明大页（THP）的延迟副作用主要源于 `fork()` 触发的 `2 MiB` 写时复制放大，从未调用 `fork()` 的纯 C++ 撮合服务不会因 THP 产生毫秒级毛刺，此次卡顿应优先排查网卡或主板硬件故障
+  - key: C
+    text: '`khugepaged` 属于运行在用户空间的后台内存整理守护进程，在盘中高峰期直接对其发送 `SIGKILL` 终止该进程即可停止透明大页扫描与折叠，待收盘后再重新拉起'
+  - key: D
+    text: 保持 `transparent_hugepage/defrag = always` 并配合增大内核页表缓存容量，可使 `2 MiB` 连续大页的碎片整理全部在硬件 TLB 内部异步完成，不阻塞业务线程的
+      `malloc` 分配路径
+  answer:
+  - A
+  explanation: |-
+    许多工程师只背过“Redis `BGSAVE` `fork` + THP 有 2 MiB COW 写放大”，却忽略了**即使完全不 `fork()`，THP 依然有两个巨大的运行期延迟杀手**：
+
+    - **A 正确**：
+      1. **同步内存规整（Direct Compaction，受 `defrag=always` 放大）**：系统跑久了物理 RAM 必然碎片化。每当应用程序触发缺页想分配一个 `2 MiB` 连续物理大页，若伙伴系统里找不到连续 `512` 个 `4 KiB` 页框，在 `defrag=always` 下内核会让当前业务线程**同步停下来搬运碎片页面做内存整理**，瞬间制造数毫秒乃至数十毫秒毛刺！
+      2. **`khugepaged` 后台扫描与锁竞争**：`khugepaged` 是内核常驻线程，周期性扫过进程虚拟地址空间把连续的 512 个 `4 KiB` 页折叠（collapse）成 1 个 `2 MiB` 大页，折叠过程需要申请 `mmap_lock` 写锁、拷贝页数据并触发跨核 TLB Shootdown，严重干扰同进程低延迟线程！
+      3. **工程最佳实践**：数据库/低延迟服务通常关闭全局 THP（`enabled=never`），或采用折中方案 **`enabled=madvise` + `defrag=defer+madvise`**（仅对显式标注 `madvise(MADV_HUGEPAGE)` 的区域按需启用），或者对核心订单簿直接预分配静态 **`hugetlbfs`** 大页。
+    - **B 错误**：即便不 `fork()`，direct compaction 与 `khugepaged` 折叠照样制造毫秒级延迟毛刺。
+    - **C 错误**：`khugepaged` 是内核线程（kernel thread），不响应 `kill -9`，只能通过 sysfs 接口关闭或调整其扫描策略。
+    - **D 错误**：大页碎片整理耗时源于在物理内存中搬移合并离散页框，与页表缓存容量无关，也绝不可能在硬件 TLB 内部异步完成。
+- id: os_031
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - jemalloc
+  - tcmalloc
+  - ptmalloc2
+  - fragmentation
+  - madvise
+  difficulty: 3
+  title: jemalloc / tcmalloc 对比 glibc ptmalloc2 的碎片控制与归还机制
+  prompt: 某高并发多线程 C++ 行情与因子聚合服务在切换为 **`jemalloc`**（或 **`tcmalloc`**）替代默认的 **glibc `ptmalloc2`** 后，不仅多线程小对象高频
+    `new`/`delete` 吞吐显著提升，且流量低谷期进程 RSS 也能快速回落、外部碎片大幅下降。相比 `ptmalloc2`，`jemalloc` / `tcmalloc` 实现这一优势的关键设计差异是：
+  options:
+  - key: A
+    text: '`jemalloc` 和 `tcmalloc` 为降低外部碎片，每次调用 `malloc()` 都直接跳过所有用户态空闲池向内核发起一次 `mmap()` 系统调用，并在 `free()` 时立刻同步
+      `munmap()` 归还操作系统'
+  - key: B
+    text: '`jemalloc` 和 `tcmalloc` 内部强制使用一把全局大互斥锁按严格串行顺序统一分配所有线程的堆对象，以此根除了多核 arena 各自保留空闲块带来的全部内存冗余与碎片'
+  - key: C
+    text: 两者以精细尺寸分级与线程/每 CPU 本地缓存降锁争用和外部碎片，并按衰减周期用 `madvise(MADV_DONTNEED)` 批量归还闲置物理页（免频繁 `munmap` TLB Shootdown），优于
+      `ptmalloc2`
+  - key: D
+    text: glibc `ptmalloc2` 在设计上仅支持单线程程序且在多线程并发调用 `malloc()` 时会直接触发内存越界崩溃，因此所有多线程 C++ 生产服务都必须强制链接 `jemalloc`
+      才能稳定运行
+  answer:
+  - C
+  explanation: |-
+    理解现代高性能内存分配器（`jemalloc` / `tcmalloc` / `mimalloc`）相对于传统 `ptmalloc2` 的工程进化，对排查与治理线上 C++/Rust/Redis 内存膨胀极具指导意义：
+
+    - **C 正确**：
+      1. **尺寸分级（Size Classes）+ 独立页/Span 划分**：把相近大小的小对象严格归入同尺寸槽位的连续页块（slab/run/span）中管理，避免不同尺寸混杂切割导致的严重**外部碎片**；
+      2. **无锁 Thread-Cache / Per-CPU Cache**：绝大多数小对象分配/释放直接命中本线程/本 CPU 本地缓存，零锁争用且极佳 L1/L2 局部性（而 `ptmalloc2` 虽后来加入了小容量 `tcache`，但多 arena 跨线程生产-消费释放归属与 `brk` 堆顶卡死问题依然突出）；
+      3. **基于 `madvise(MADV_DONTNEED)` 的平滑衰减归还（Decay Purging）**：例如 `jemalloc` 通过 `dirty_decay_ms` 周期性把整页空闲内存用 `madvise(MADV_DONTNEED)` 通知内核回收物理页框（立刻降低 **RSS**），同时保留虚拟地址空间映射，既不像 `ptmalloc2` 堆顶被单个存活对象卡死不还 OS，又比每次 `free` 直接 `munmap()` 造成的内核锁/TLB Shootdown 轻量得多！
+    - **A 错误**：每次分配都走 `mmap`/`munmap` 会慢几个数量级并触发海量 TLB Shootdown，`jemalloc`/`tcmalloc` 恰恰高度依赖多级用户态缓存池复用。
+    - **B 错误**：全局一把大锁在 64 核并发下会瞬间卡死；它们是靠 per-thread / per-CPU 缓存做到高扩展的。
+    - **D 错误**：`ptmalloc2` 是 glibc 默认的多线程安全分配器，绝大多数 Linux 多线程程序都能正常在其上运行，只是高并发碎片与 RSS 回收行为不如 jemalloc/tcmalloc 理想。
+- id: os_032
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - cgroup-v2
+  - psi
+  - memory-pressure
+  - cpu-pressure
+  - observability
+  difficulty: 3
+  title: cgroup v2 压力停滞信息 PSI（cpu.pressure / memory.pressure）的 some 与 full 判读
+  prompt: |-
+    在部署于 Linux cgroup v2 的量化因子计算容器内，监控告警平台在容器触发 OOM Killer 之前 3 分钟，就从容器目录读取到了如下 **`memory.pressure`**（PSI, Pressure Stall Information）指标：
+
+    ```text
+    some avg10=42.50 avg60=28.10 avg300=11.40 total=84512000
+    full avg10=18.20 avg60=9.40 avg300=3.10 total=31240000
+    ```
+
+    关于 PSI 中 `some` 与 `full` 两行指标的精确语义及工程价值，下列说法**正确**的是：
+  options:
+  - key: A
+    text: '`some avg10=42.50` 表示过去 10 秒内该容器的物理内存容量使用率平均为 `42.5%`，说明容器距离 `memory.max` 硬限额还有超过一半的充裕余量，此时无需触发内存压力告警'
+  - key: B
+    text: 在 PSI 统计口径中，`full` 行的数值在数学上大于或等于 `some` 行，因为 `full` 汇总统计了容器内所有处于正常空闲睡眠状态与活跃运行状态的线程总占比
+  - key: C
+    text: Linux 内核的 PSI 机制仅支持在 `/proc/pressure/` 统计宿主机整机平均资源负载，在 cgroup v2 单个容器子目录层级无法隔离观测容器自身内存回收导致的停滞
+  - key: D
+    text: '`some` 表示至少有一个任务因等内存回收/换页而停滞的时间占比，`full` 表示所有非空闲任务同时停滞的时间占比（纯算力净损）；这表明容器已陷入严重内存抖动，可在 OOM 前提前预警'
+  answer:
+  - D
+  explanation: |-
+    **PSI（Pressure Stall Information）** 是 Linux 4.20+ 与 cgroup v2 引入的革命性可观测性指标（`cpu.pressure`、`memory.pressure`、`io.pressure`），直接量化**“资源稀缺究竟耽误了多少业务有效推进时间”**：
+
+    - **D 正确**：
+      - **`some` 行**：统计周期内（10s / 60s / 300s 指数移动平均百分比，及累计微秒 `total`），**至少有 1 个任务**因等待该资源（如直接内存回收、swap-in、冷页回读、CPU 就绪排队）而受阻的时间占比——反映单请求延迟受损；
+      - **`full` 行**：统计周期内，**所有非空闲任务全部同时**卡在该资源上、没有任何业务任务在核上有效推进的时间占比——反映整组吞吐的**绝对净损失**（注：因此数学上永远有 `full <= some`；且 `cpu.pressure` 在根系统级通常只有 `some`，cgroup 级因节流才有 `full`）；
+      - 传统只盯 `memory.current / memory.max` 常常失灵（95% 可能是健康 Page Cache，也可能早已疯狂抖动）；而 PSI 直接看到 `memory.pressure full avg10=18.2%`，说明近五分之一时间全容器彻底停摆在等内存，可由 `systemd-oomd` 或业务降级策略在雪崩 OOM 前果断止损！
+    - **A 错误**：`42.50` 是**停滞时间百分比**，绝不是内存容量使用率！`memory.pressure` 达到 `42.5%` 意味着灾难级内存抖动。
+    - **B 错误**：所有任务同时停滞是“至少一个任务停滞”的子集，故必然 **`full <= some`**，且只统计非空闲（活跃需求）任务，不统计正常睡眠任务。
+    - **C 错误**：cgroup v2 为每个子 cgroup 原生提供独立的 `cpu.pressure`、`memory.pressure`、`io.pressure` 文件，精细度直达单个容器！
+- id: os_033
+  type: single_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - kswapd
+  - direct-reclaim
+  - watermarks
+  - min-free-kbytes
+  - memory-reclaim
+  difficulty: 3
+  title: Linux 内存回收水位线（min / low / high）与 kswapd 异步回收 vs 直接回收
+  prompt: 某高吞吐行情落盘兼实时计算节点在高频突发申请内存时，虽然宿主机还有不少干净的 Page Cache 且远未触发 OOM，但业务线程却突发数毫秒的同步分配卡顿；同时 `/proc/vmstat`
+    中的 **`allocstall_normal`**（直接回收计数）突然跳增。关于 Linux 内存区水位线（`min` / `low` / `high`）与 **`kswapd`** / **Direct
+    Reclaim（直接回收）** 机制，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 当空闲内存刚降到 `high` 水位以下时，内核就会立刻挂起所有用户态业务进程并直接激活 OOM Killer 批量查杀进程，直到整机物理空闲内存重新恢复到 100% 满载余量
+  - key: B
+    text: 跌破 `low` 唤醒后台 `kswapd` 异步回收到 `high`；若突发分配砸穿 `min` 则业务线程陷入同步直接回收制造毛刺；适度调大 `watermark_scale_factor`/`min_free_kbytes`
+      可让 `kswapd` 更早缓冲
+  - key: C
+    text: 内核线程 `kswapd` 仅在宿主机启用了磁盘 swap 分区时才会被唤醒执行换出；若低延迟交易服务器执行了 `swapoff -a`，`kswapd` 将保持休眠，后台不再异步回收干净的 Page
+      Cache
+  - key: D
+    text: 直接回收（Direct Reclaim）由内核自动卸载到宿主机最空闲的另一颗 CPU 核心上异步并行执行，因此 `allocstall` 计数飙升不会拉高当前申请内存业务线程的响应延迟
+  answer:
+  - B
+  explanation: |-
+    理解 Linux 内存区（Zone）的三道水位线——**`high` > `low` > `min`**——就能一眼看懂为什么“明明还有很多可回收 Page Cache，突发申请内存却依然抖动几毫秒”：
+
+    - **B 正确**：
+      1. **空闲页 > `high`**：内存充裕，`kswapd` 休眠；
+      2. **跌破 `low` 水位**：异步唤醒 **`kswapd`** 在后台悄悄扫描回收干净 Page Cache / 冷页，直到把空闲页拉回 `high` 水位，此时应用线程可继续无阻塞拿到空闲页；
+      3. **跌破 `min` 水位**：突发分配太猛，`kswapd` 来不及腾地方，此时调用分配路径的业务线程必须停下手头活，**同步陷入 Direct Reclaim（直接回收）**（记为 `/proc/vmstat` 的 `allocstall_*` 以及 `pgsteal_direct`），直接把业务尾延迟拉爆！
+      4. **工程调优**：适当调高 `vm.watermark_scale_factor`（扩大 `low`–`high` 与 `min`–`low` 缓冲带，不永久锁死可用内存）或合理设置 `vm.min_free_kbytes`（给原子网卡收包与突发分配留足应急池），可显著减少直接回收尖刺。
+    - **A 错误**：`high` 是 `kswapd` 停止回收的目标水位，绝非 OOM 线。
+    - **C 错误**：尽管名字带 `swap`，`kswapd` 负责所有常规内存回收（包括无 swap 环境下回收干净文件 Page Cache 与内核 slab 缓存）。
+    - **D 错误**：异步在后台干活的是 `kswapd`；**Direct Reclaim** 恰恰是在**分配线程自身上下文里同步执行**的，是延迟毛刺的直接元凶！
+- id: os_034
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_proc_thread_signal
+  tags:
+  - fork
+  - multithreading
+  - deadlock
+  - clone
+  - posix-spawn
+  difficulty: 3
+  title: 多线程进程中调用 fork() 的隐藏死锁陷阱与进程创建机制
+  prompt: 在一个已启动 16 个工作线程的 C++ 交易服务中，某线程试图调用 `fork()` 派生子进程执行日志转储或拉起外部辅助脚本。关于多线程环境下 `fork()`、`vfork()`、`clone()`
+    与 `posix_spawn()` 的行为边界，以下说法**正确**的有：
+  options:
+  - key: A
+    text: 在多线程进程中调用 `fork()`，子进程中只会复制出调用 `fork()` 的那一个线程，其余 15 个兄弟线程在子进程里瞬间“凭空消失”；但如果某个消失的线程在 `fork()` 瞬间恰好持有
+      `malloc` 内部堆锁或日志库的 `std::mutex`，子进程继承了处于“已锁定”状态的内存副本却再无线程释放它，后续调用 `malloc()` 或写日志会直接永久死锁
+  - key: B
+    text: 因此 POSIX 规定，多线程进程 `fork()` 产生的子进程在调用 `exec*()` 之前，只能安全调用异步信号安全（async-signal-safe）函数，不可随意调用 `malloc`、`printf`
+      或获取普通业务互斥锁
+  - key: C
+    text: Linux 下 `fork()` 会自动把父进程内的全部 16 个活跃线程连同它们的调用栈和执行现场一并克隆到子进程中继续并发运行
+  - key: D
+    text: 若目的仅仅是拉起一个外部可执行程序，优先采用 `posix_spawn()` 既可避免多线程 `fork()` 后的潜在死锁风险，在大内存进程下也通常避免复制庞大页表带来的延迟抖动
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **“永远警惕在多线程进程里 `fork()` 后不立刻 `exec()`”** 是 Unix/Linux 系统编程（TLPI / OSTEP / 生产 C++）最经典的血泪教训之一：
+
+    - **A 正确**：`fork()` 只克隆调用者单线程，但完整继承父进程当时的用户态内存快照（包括一切已上锁的 `mutex`、glibc `malloc` arena 锁、Python GIL/日志锁）！持锁的兄弟线程在子进程里已经不存在，这些锁将永远无人释放，子进程一旦触碰就立刻自死锁！
+    - **B 正确**：正因如此，POSIX 严格要求多线程进程 `fork()` 出的子进程在 `exec*()` 之前只能调用 **async-signal-safe** 函数（如 `close`、`dup2`、`execve`、`_exit`），必要时也可配合 `pthread_atfork()`，但第三方库锁往往无法全覆盖，最好彻底避免多线程 `fork` 后干复杂活。
+    - **D 正确**：如果只是启动外部命令，使用 `posix_spawn()`（Linux glibc 下基于 `clone(CLONE_VM | CLONE_VFORK)` 实现）是最安全高效的标准实践。
+    - **C 错误**：POSIX 与 Linux 的 `fork()` 从不克隆其他兄弟线程，只保留调用 `fork()` 的那个线程。
+- id: os_035
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - scheduling
+  - cfs
+  - sched-fifo
+  - isolcpus
+  - low-latency
+  difficulty: 3
+  title: Linux 调度策略体系（CFS / SCHED_FIFO / SCHED_RR）与低延迟核隔离实践
+  prompt: 在搭建确定性微秒级量化实盘交易主机时，系统工程师需要综合运用 Linux 调度策略与内核核心隔离参数。以下关于调度行为与配置的判断，**正确**的有：
+  options:
+  - key: A
+    text: 同为实时调度策略，`SCHED_FIFO` 同优先级线程除非主动阻塞/让出否则持续占核，而 `SCHED_RR`（Round-Robin）会在同优先级多个可运行实时线程之间按固定时间片轮转调度
+  - key: B
+    text: 普通非特权进程默认即可随时调用 `sched_setscheduler()` 把自己提升为 `SCHED_FIFO` 优先级 99，无需 `CAP_SYS_NICE` 权限或 `RLIMIT_RTPRIO`
+      限额授权
+  - key: C
+    text: 搭配内核启动参数 `isolcpus`（或 cpuset 隔离）、`nohz_full`（单任务运行核减少周期时钟滴答 tick 中断）与 `rcu_nocbs`（把 RCU 回调卸载到管理核），并将网卡中断与
+      housekeeping 守护进程移至管理核，可最大限度消除交易热核上的 OS 抖动（OS Noise）
+  - key: D
+    text: 在默认 CFS 调度器下，给批处理离线回测进程设置更高的 `nice` 值（如 `nice -n 19`）或采用 `SCHED_IDLE` 策略，可将其 CPU 权重压到极低，防止其在共享宿主机上显著挤占普通服务算力
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    把 Linux 调度策略谱系（`SCHED_FIFO` / `SCHED_RR` / `SCHED_OTHER` / `SCHED_BATCH` / `SCHED_IDLE`）与高频交易实盘降噪（OS Noise Elimination）组合串联起来：
+
+    - **A 正确**：`SCHED_FIFO` 与 `SCHED_RR` 均属固定实时优先级（1–99），高优先级永远抢占低优先级；两者唯一区别在于**同一实时优先级有多个就绪线程时**：`SCHED_FIFO` 先进先出直到阻塞/yield，`SCHED_RR` 则按时间片轮流执行。
+    - **C 正确**：低延迟实盘三大降噪标配——① 隔离业务核避免其他进程调度进来；② `nohz_full` 在该核仅 1 个可运行任务时关闭周期性时钟 tick 中断；③ `rcu_nocbs` + 调整 `smp_affinity` 将 RCU 回调与硬件 IRQ 全部赶到专门的 housekeeping 管理核！
+    - **D 正确**：`nice +19` 权重极低（相对 `nice 0` 约 15:1024），而 `SCHED_IDLE` 优先级更低于 `nice +19`，非常契合后台低优先级任务。
+    - **B 错误**：无节制开启实时 `SCHED_FIFO` 极易锁死整台机器，因此 Linux 严格要求进程具备 **`CAP_SYS_NICE`** 能力或在 `/etc/security/limits.conf`（`RLIMIT_RTPRIO`）中显式授权，否则调用返回 `EPERM`。
+- id: os_036
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_sched_sync_ipc
+  tags:
+  - futex
+  - spinlock
+  - rwlock
+  - condition-variable
+  - synchronization
+  difficulty: 2
+  title: 同步原语工程陷阱：Futex、自适应锁、读写锁饥饿与条件变量虚假唤醒
+  prompt: 评审高并发 C++/POSIX 多线程服务中的同步原语使用方式时，以下判断**正确**的有：
+  options:
+  - key: A
+    text: 使用条件变量 `pthread_cond_wait()` / `std::condition_variable::wait()` 时，必须将等待放在 `while (!predicate)` 循环而非单次
+      `if (!predicate)` 中，因为操作系统或多线程竞态均可能引发虚假唤醒（Spurious Wakeup）或在唤醒后条件已被其他抢先拿锁的线程改回不满足
+  - key: B
+    text: 在读多写少场景中使用读者优先（reader-biased）的读写锁（`pthread_rwlock` 默认行为常偏向读者）时，若持续不断有新读线程涌入，可能导致等待加写锁的写线程长期被饿死（Writer
+      Starvation）
+  - key: C
+    text: 混合型自适应互斥锁（如 `PTHREAD_MUTEX_ADAPTIVE_NP`）在锁竞争时先短暂自旋若干次、若仍未拿到锁再退回 `futex` 睡眠；但在多核超售严重或临界区耗时很长（含 I/O）时，盲目加长自旋反而白白浪费
+      CPU
+  - key: D
+    text: 在单核 CPU 机器上使用纯忙等自旋锁有百害而无一利：一旦持锁线程被切出，等锁线程在唯一 CPU 核心上死等只会白白烧完整个时间片而阻碍持锁者恢复放锁，此时应使用阻塞互斥锁
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    本题四个选项全部正确，直击多线程同步中最常见的线上故障点（虚假唤醒、写者饥饿、自适应锁边界与单核自旋死等）：
+
+    - **A 正确**：POSIX 规范明确允许 `pthread_cond_wait` 发生虚假唤醒（如信号中断、futex 重排），且即使不是虚假唤醒，在被 `signal` 唤醒到真正重新抢回互斥锁的间隙里，条件也可能已被另一个刚进来的线程消费掉，因此 **`while (!ready)` 是死规定**！
+    - **B 正确**：读者优先读写锁允许后来的读者插队与当前读者共享锁，只要读请求不断档，写锁计数器永远降不到 0，造成严重**写者饥饿**（Linux glibc 提供 `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` 缓解，或高并发下评估 RCU / Seqlock / 双缓冲无锁替换）。
+    - **C 正确**：自适应自旋只适合“**临界区极短（小于一次上下文切换耗时）且持锁者大概率正在另一颗物理核上同步运行**”的前提；临界区长或核超售时直接 `futex` 睡眠让出 CPU 往往更快。
+    - **D 正确**：在**单核 CPU** 上，如果线程 A 持有自旋锁时被切出，等待线程 B 上来死命自旋，只会把整个时间片活活空转完——因为当前这颗唯一的核正被 B 占着，持锁的 A 根本不可能同时在别处释放锁！单核上用户态纯自旋锁百害无一利。
+- id: os_037
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - overcommit
+  - oom-score-adj
+  - swappiness
+  - kswapd
+  - memory-tuning
+  difficulty: 3
+  title: Linux 内存压力与 OOM 治理参数组合（overcommit / swappiness / oom_score_adj）
+  prompt: 负责维护一台承载核心交易服务与辅助缓存服务的 Linux 服务器时，关于 `vm.overcommit_memory`、`vm.swappiness`、`oom_score_adj` 以及 `kswapd`/直接回收的综合调优，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 为防止核心交易守护进程被 OOM Killer 误杀，应将其 `/proc/<pid>/oom_score_adj` 调至最大值 `+1000`，而把非关键离线缓存进程设为 `-1000`
+  - key: B
+    text: 将 `vm.swappiness` 设为 `0` 后，即便宿主机仍挂载着活跃 swap 分区，内核在内存紧张时也会跳过匿名页换出而直接触发 OOM Killer，因此交易引擎无需配置 `mlockall()`
+      或 `swapoff`
+  - key: C
+    text: 当主机内存较大（如 256 GiB）且突发分配导致 `/proc/vmstat` 的 `allocstall`（直接回收）频繁递增时，适度调大 `vm.watermark_scale_factor`
+      有助于提前唤醒后台 `kswapd` 保持更充裕的空闲页缓冲，降低业务线程陷入同步直接回收的概率
+  - key: D
+    text: 若在运行 Redis（需 `BGSAVE` `fork()`）的机器上贸然设置 `vm.overcommit_memory = 2` 且未预留充足 `CommitLimit`，可能虽然物理内存仍有可观余量却导致
+      `BGSAVE` 因 `ENOMEM` 失败
+  answer:
+  - C
+  - D
+  explanation: |-
+    系统内存参数调优切忌“只背口诀不看副作用”，必须理解各参数在真实负载下的联动关系：
+
+    - **C 正确**：`vm.watermark_scale_factor`（单位万分之一，默认 `10` 即 0.1%，可调至如 `50`–`200`）拉大 `min`/`low`/`high` 水位差，让后台 `kswapd` 更早启动异步回收，避免业务突发直接砸穿 `min` 水位触发同步 `allocstall` 毛刺。
+    - **D 正确**：模式 `2` 严格按虚拟承诺总量 `Committed_AS <= CommitLimit` 拦截，`fork()` 记账翻倍极易触发 `ENOMEM`。
+    - **A 错误**：方向完全颠倒！`oom_score_adj = -1000` 才是免杀保护，`+1000` 会让该进程成为 OOM Killer 首选牺牲目标！
+    - **B 错误**：`vm.swappiness = 0` 不等价于禁用 swap，内存紧缺时内核仍可换出匿名页；对要求绝对零 swap-in 延迟抖动的交易引擎，应关闭 swap 或使用 `mlockall()` 锁定物理内存。
+- id: os_038
+  type: multi_choice
+  module: os
+  tracks:
+  - systems
+  chapter: os_mem_pressure_cgroup
+  tags:
+  - psi
+  - cgroup-v2
+  - jemalloc
+  - thp
+  - observability
+  difficulty: 3
+  title: 现代 Linux 内存治理综合：PSI 预警、分配器选型与 THP 管控
+  prompt: 针对一台运行高吞吐 C++ 量化策略与数据处理服务的现代 Linux（cgroup v2）宿主机，关于 PSI 监控、用户态分配器选型（`jemalloc`/`tcmalloc` vs `ptmalloc2`）及
+    THP 管控的以下实践，**正确**的有：
+  options:
+  - key: A
+    text: cgroup v2 的 `memory.pressure`（PSI）中 `full` 指标大于等于 `some` 指标，它本质上是静态 `memory.current / memory.max`
+      内存占用百分比的平滑移动平均显示
+  - key: B
+    text: 在多线程高并发、频繁创建并销毁不同尺寸小对象的 C++ 服务中，改用 `jemalloc` 并合理配置衰减参数（如 `dirty_decay_ms`），通常比默认 `glibc ptmalloc2`
+      更容易在波峰回落后通过 `madvise(MADV_DONTNEED)` 及时归还闲置物理页、抑制 RSS 长期膨胀
+  - key: C
+    text: 若某只读大容量内存查找表确实因 TLB miss 导致性能瓶颈，可采取 `transparent_hugepage/enabled = madvise` 并在代码中仅对该特定大块缓冲区显式调用
+      `madvise(addr, len, MADV_HUGEPAGE)`（或直接使用预留的静态 `hugetlbfs`），从而兼顾 TLB 收益并避免全局 THP 拖累其他低延迟模块
+  - key: D
+    text: 在 cgroup v2 容器内部，`cpu.pressure`（PSI）同样会如实记录容器因触及自身 `cpu.max` 硬配额而被 CFS 带宽控制器节流造成的任务停滞，即便宿主机整体物理 CPU
+      利用率很低
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    现代 Linux 容器与低延迟 C++ 服务的内存/算力治理三板斧——**现代分配器抑制碎片、按需精细化大页、PSI 实时感知压力**：
+
+    - **B 正确**：`jemalloc` 尺寸分级 + 周期性 `madvise(MADV_DONTNEED)` decay 归还机制，能有效克服 `ptmalloc2` 多 arena 空闲池滞留与主堆顶卡死问题（同时支持内置 heap profiling 定位内存分配热点）。
+    - **C 正确**：`enabled = madvise` 允许只对确有必要、生命周期长且大块连续的查找表/矩阵精准启用大页（或直接采用完全无运行期碎片整理风险的静态 `hugetlbfs`），避免全局 `always` 伤及无辜线程。
+    - **D 正确**：cgroup v2 下的 `cpu.pressure` 不仅反映物理核争抢，同样精准捕获容器受 `cpu.max` 节流导致的停滞（`some` 与 `full` 均会上涨），与 `cpu.stat` 的 `throttled_usec` 互相印证。
+    - **A 错误**：两处皆错——PSI 测量的是任务因内存稀缺而实际**停滞的时间占比**（而非静态占用率），且所有任务同时停滞是至少一个任务停滞的子集，因此数学上永远是 **`full <= some`**！

@@ -1,0 +1,709 @@
+module: probability
+version: 1
+questions:
+- id: probability_001
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_symmetry_brain
+  tags:
+  - expectation
+  - stopping_time
+  - markov_chain
+  - coin_flip
+  difficulty: 2
+  title: 连抛公平硬币出现 HH 的期望次数
+  prompt: |-
+    反复独立抛掷一枚均匀硬币（正面 $H$ 与反面 $T$ 出现概率均为 $\frac{1}{2}$），直到首次出现**连续两次正面**（即图案 $HH$）时停止。
+
+    则总共需要抛掷次数的期望 $\mathbb{E}[N]$ 为多少？
+  options:
+  - key: A
+    text: $4$
+  - key: B
+    text: $5$
+  - key: C
+    text: $6$
+  - key: D
+    text: $8$
+  answer:
+  - C
+  explanation: |-
+    利用**全期望公式**与**状态转移递推**求解。按“当前已连续凑齐的正面个数”定义状态：
+    - 记 $E_0$ 为当前进度为 $0$（初始状态，或上一抛刚出反面 $T$）时，到达 $HH$ 所需的剩余期望抛掷次数；
+    - 记 $E_1$ 为当前进度为 $1$（上一抛刚出正面 $H$）时，到达 $HH$ 所需的剩余期望抛掷次数；
+    - 到达 $HH$ 时剩余次数为 $E_2 = 0$。
+
+    做一步条件期望分解：
+
+    $$
+    \begin{aligned}
+    E_0 &= 1 + \frac{1}{2} E_1 + \frac{1}{2} E_0 \\
+    E_1 &= 1 + \frac{1}{2} \cdot 0 + \frac{1}{2} E_0
+    \end{aligned}
+    $$
+
+    由第一式移项得 $\frac{1}{2} E_0 = 1 + \frac{1}{2} E_1 \implies E_0 = 2 + E_1$。代入第二式：
+
+    $$
+    E_1 = 1 + \frac{1}{2}(2 + E_1) = 2 + \frac{1}{2} E_1 \implies E_1 = 4
+    $$
+
+    因此所求总期望抛掷次数为 $E_0 = 2 + 4 = 6$，选 **C**。
+
+    **易错对比**：为什么不是 $1 / (1/4) = 4$？因为相邻两次长度为 $2$ 的观察窗口存在重叠，不满足独立几何分布条件；而且对于 $HH$，在已有 $H$ 时抛出 $T$ 会让进度彻底清零退回 $E_0$。若把目标换成 $HT$，在状态 $1$ 抛出 $H$ 时仍可保留这个新 $H$ 留在状态 $1$（$E_1 = 1 + \frac{1}{2}\cdot 0 + \frac{1}{2}E_1 \implies E_1 = 2$），此时 $HT$ 的期望次数才是 $E_0 = 4$。
+- id: probability_002
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_cond_bayes
+  tags:
+  - bayes
+  - conditional_probability
+  - odds_form
+  difficulty: 2
+  title: 双面正硬币的贝叶斯后验更新
+  prompt: |-
+    袋中有两枚外观完全相同的硬币：一枚是**双面均为正面**的硬币（记为事件 $B$），另一枚是**普通公平硬币**（正反面概率各为 $\frac{1}{2}$，记为事件 $F$）。
+
+    从中随机等概率抽出一枚硬币，连续独立抛掷 $3$ 次，结果**全部为正面**（记为事件 $E = HHH$）。在该观测条件下，抽出的硬币是双面正硬币的后验概率 $P(B \mid E)$ 等于多少？
+  options:
+  - key: A
+    text: $\frac{3}{4}$
+  - key: B
+    text: $\frac{7}{8}$
+  - key: C
+    text: $\frac{8}{9}$
+  - key: D
+    text: $\frac{15}{16}$
+  answer:
+  - C
+  explanation: |-
+    **方法一：贝叶斯赔率形式（最快心算）**
+    - 先验赔率：两枚硬币等概率抽取，$O_{\text{prior}} = \frac{P(B)}{P(F)} = \frac{1/2}{1/2} = 1$；
+    - 似然比（贝叶斯因子）：双面正硬币连出 $3$ 正的概率 $P(E \mid B) = 1$，公平硬币连出 $3$ 正的概率 $P(E \mid F) = \left(\frac{1}{2}\right)^3 = \frac{1}{8}$，因此
+      $$
+      \text{BF} = \frac{P(E \mid B)}{P(E \mid F)} = \frac{1}{1/8} = 8
+      $$
+    - 后验赔率与概率：$O_{\text{post}} = O_{\text{prior}} \times \text{BF} = 1 \times 8 = 8$，故
+      $$
+      P(B \mid E) = \frac{O_{\text{post}}}{1 + O_{\text{post}}} = \frac{8}{8 + 1} = \frac{8}{9}
+      $$
+
+    **方法二：标准贝叶斯公式验证**
+
+    $$
+    P(B \mid E) = \frac{P(E \mid B)\,P(B)}{P(E \mid B)\,P(B) + P(E \mid F)\,P(F)} = \frac{1 \times \frac{1}{2}}{1 \times \frac{1}{2} + \frac{1}{8} \times \frac{1}{2}} = \frac{1}{1 + \frac{1}{8}} = \frac{8}{9}
+    $$
+
+    **干扰项排除**：选项 B（$\frac{7}{8}$）是典型陷阱，错把 $1 - P(E \mid F) = 1 - \frac{1}{8}$ 当成了后验概率（混淆了似然与后验）。正确答案选 **C**。
+- id: probability_003
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - order_statistics
+  - uniform_distribution
+  - symmetry
+  difficulty: 2
+  title: U(0,1) 次序统计量最大值的期望
+  prompt: |-
+    设随机变量 $X_1, X_2, \dots, X_n \stackrel{\text{i.i.d.}}{\sim} U(0, 1)$，记其最大值为 $M_n = \max(X_1, X_2, \dots, X_n)$。
+
+    则期望 $\mathbb{E}[M_n]$ 等于：
+  options:
+  - key: A
+    text: $\frac{n - 1}{n}$
+  - key: B
+    text: $\frac{n}{n + 1}$
+  - key: C
+    text: $\frac{n + 1}{2n}$
+  - key: D
+    text: $1 - \frac{1}{2^n}$
+  answer:
+  - B
+  explanation: |-
+    **方法一：CDF 求导直接积分**
+    最大值不超过 $x \in [0, 1]$ 等价于全部 $n$ 个独立样本都不超过 $x$，因此分布函数为：
+
+    $$
+    F_{M_n}(x) = P\big(\max_{1 \le i \le n} X_i \le x\big) = \prod_{i=1}^{n} P(X_i \le x) = x^n
+    $$
+
+    求导得概率密度函数 $f_{M_n}(x) = n x^{n-1}$，于是：
+
+    $$
+    \mathbb{E}[M_n] = \int_0^1 x \cdot n x^{n-1}\,dx = \left[\frac{n}{n+1} x^{n+1}\right]_0^1 = \frac{n}{n + 1}
+    $$
+
+    **方法二：圆环对称性（通杀第 $k$ 次序统计量）**
+    $n$ 个 i.i.d. $U(0, 1)$ 点将 $[0, 1]$ 切分为 $n + 1$ 段对称间隔，每段期望长度均为 $\frac{1}{n+1}$，因此第 $k$ 小次序统计量满足 $\mathbb{E}[X_{(k)}] = \frac{k}{n+1}$。取 $k = n$ 立刻得到 $\mathbb{E}[M_n] = \frac{n}{n+1}$。
+
+    **边界值秒验**：
+    - 取 $n = 1$：$\mathbb{E}[M_1] = \mathbb{E}[X_1] = \frac{1}{2}$，直接淘汰 A（得 $0$）和 C（得 $1$）；
+    - 取 $n = 2$：$\mathbb{E}[\max(X_1, X_2)] = \int_0^1 2x^2\,dx = \frac{2}{3}$，淘汰 D（得 $\frac{3}{4}$）。
+
+    综上选 **B**。
+- id: probability_004
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - exponential_distribution
+  - memoryless
+  - order_statistics
+  - probability
+  difficulty: 2
+  title: 指数分布的无记忆性与独立指数变量的最小值
+  prompt: |-
+    交易所清算系统前有两个相互独立的处理窗口 $A$ 与 $B$，处理单笔任务的耗时分别服从参数为 $\lambda_1 = 2\text{ 次/分钟}$ 与 $\lambda_2 = 3\text{ 次/分钟}$ 的指数分布（即 $T_1 \sim \text{Exp}(2),\; T_2 \sim \text{Exp}(3)$，期望耗时分别为 $\frac{1}{2}$ 分钟与 $\frac{1}{3}$ 分钟）。
+
+    某时刻你的任务进入队列排在首位，观察到窗口 $A$ 已连续处理当前任务 $1$ 分钟、窗口 $B$ 已连续处理当前任务 $2$ 分钟，且二者均尚未完成。你的任务将在**最先空出的那个窗口**立即开始处理。请问你等待空窗的期望时间 $\mathbb{E}[W]$，以及你最终进入窗口 $A$ 处理的概率 $P(A\text{ 先空出})$ 分别为多少？
+  options:
+  - key: A
+    text: $\mathbb{E}[W] = \frac{1}{5}\text{ 分钟}$，且 $P(A\text{ 先空出}) = \frac{2}{5}$
+  - key: B
+    text: $\mathbb{E}[W] = \frac{1}{5}\text{ 分钟}$，且 $P(A\text{ 先空出}) = \frac{3}{5}$
+  - key: C
+    text: $\mathbb{E}[W] = \frac{5}{6}\text{ 分钟}$，且 $P(A\text{ 先空出}) = \frac{2}{5}$
+  - key: D
+    text: 因为窗口 $B$ 已处理 $2$ 分钟久于窗口 $A$ 的 $1$ 分钟，其剩余耗时期望更短，故无法仅由 $\lambda_1, \lambda_2$ 写出 $W$ 的精确分布
+  answer:
+  - A
+  explanation: |-
+    本题串联考察指数分布最核心的两大性质：**无记忆性（Memorylessness）**与**独立指数变量竞争（Competing Exponentials）**。
+
+    **1. 无记忆性：已经过去的时间完全清零**
+    对指数分布 $T \sim \text{Exp}(\lambda)$，任意 $s, t > 0$ 恒满足：
+
+    $$
+    P(T > s + t \mid T > s) = \frac{e^{-\lambda(s+t)}}{e^{-\lambda s}} = e^{-\lambda t} = P(T > t)
+    $$
+
+    因此无论窗口 $A$ 已工作 $1$ 分钟、窗口 $B$ 已工作 $2$ 分钟，两窗口的**剩余完成时间**依然相互独立，且仍分别服从 $\tilde{T}_1 \sim \text{Exp}(\lambda_1)$ 和 $\tilde{T}_2 \sim \text{Exp}(\lambda_2)$（直接排除干扰项 D）。
+
+    **2. 最小值的分布：速率直接相加**
+    等待时间 $W = \min(\tilde{T}_1, \tilde{T}_2)$ 的生存函数为：
+
+    $$
+    P(W > t) = P(\tilde{T}_1 > t,\; \tilde{T}_2 > t) = e^{-\lambda_1 t} \cdot e^{-\lambda_2 t} = e^{-(\lambda_1 + \lambda_2)t}
+    $$
+
+    故 $W \sim \text{Exp}(\lambda_1 + \lambda_2) = \text{Exp}(5)$，期望等待时间为：
+
+    $$
+    \mathbb{E}[W] = \frac{1}{\lambda_1 + \lambda_2} = \frac{1}{2 + 3} = \frac{1}{5}\text{ 分钟}
+    $$
+
+    （干扰项 C 错把两个期望相加 $\frac{1}{2} + \frac{1}{3} = \frac{5}{6}$，那是串行总耗时而非并行最小值。）
+
+    **3. 谁先空出的概率：按速率（而非平均耗时）分配**
+    由联合密度积分：
+
+    $$
+    P(\tilde{T}_1 < \tilde{T}_2) = \int_0^{\infty} \lambda_1 e^{-\lambda_1 t} \cdot P(\tilde{T}_2 > t)\,dt = \int_0^{\infty} \lambda_1 e^{-(\lambda_1 + \lambda_2)t}\,dt = \frac{\lambda_1}{\lambda_1 + \lambda_2} = \frac{2}{5}
+    $$
+
+    直觉验证：窗口 $B$ 处理速率更快（$\lambda_2 = 3 > \lambda_1 = 2$），因此窗口 $B$ 更有可能先空出（概率 $\frac{3}{5}$），窗口 $A$ 先空出概率为 $\frac{2}{5}$（排除把分子写反的干扰项 B）。而且顺便记住一个高频性质：**$W = \min(\tilde{T}_1, \tilde{T}_2)$ 与事件 $\{\tilde{T}_1 < \tilde{T}_2\}$ 相互独立**！
+
+    综上，正确答案选 **A**。
+- id: probability_005
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - lognormal
+  - volatility_drag
+  - gbm
+  - ito_lemma
+  - jensen_inequality
+  difficulty: 2
+  title: 对数正态分布期望 E[e^X] 与波动率拖累效应
+  prompt: |-
+    某资产价格遵循几何布朗运动（GBM）：$dS_t = \mu S_t\,dt + \sigma S_t\,dW_t$，初始价格 $S_0 = 1$，年化算术漂移率 $\mu = 10\%$，年化波动率 $\sigma = 40\%$。由 Itô 引理可知，期末对数价格满足：
+
+    $$
+    \ln\!\left(\frac{S_T}{S_0}\right) \sim \mathcal{N}\!\left(\left(\mu - \frac{1}{2}\sigma^2\right)T,\; \sigma^2 T\right)
+    $$
+
+    利用对数正态期望公式 $\mathbb{E}[e^X] = e^{m + \frac{1}{2}s^2}$（当 $X \sim \mathcal{N}(m, s^2)$），在 $T = 1$ 年时，关于期望价格 $\mathbb{E}[S_1]$、中位数价格 $\text{Median}(S_1)$ 以及长期年化几何复合收益率 $g = \lim_{T \to \infty}\frac{1}{T}\ln(S_T/S_0)$（几乎必然意义），下列哪项**正确**？
+  options:
+  - key: A
+    text: $\mathbb{E}[S_1] = e^{0.10}$，$\text{Median}(S_1) = e^{0.02}$，长期年化几何复合收益率 $g = 2\%$（存在 $-\frac{1}{2}\sigma^2
+      = -8\%$ 的波动率拖累）
+  - key: B
+    text: $\mathbb{E}[S_1] = e^{0.18}$，$\text{Median}(S_1) = e^{0.10}$，长期年化几何复合收益率 $g = 10\%$
+  - key: C
+    text: $\mathbb{E}[S_1] = e^{0.10}$，$\text{Median}(S_1) = e^{0.10}$，因为对数正态分布的均值与中位数均等于漂移项 $e^{\mu}$
+  - key: D
+    text: $\mathbb{E}[S_1] = e^{0.02}$，$\text{Median}(S_1) = e^{0.10}$，因为波动率增大主要压低期望收益而抬升中位数收益
+  answer:
+  - A
+  explanation: |-
+    **1. 核心公式：正态变量指数的期望（矩母函数 MGF）**
+    若 $X \sim \mathcal{N}(m, s^2)$，配方法积分立得：
+
+    $$
+    \mathbb{E}[e^X] = \exp\!\left(m + \frac{1}{2}s^2\right)
+    $$
+
+    **2. 代入 GBM 参数（$\mu = 0.10,\; \sigma = 0.40,\; T = 1$）**
+    先算波动率拖累项（Itô 修正项）：$\frac{1}{2}\sigma^2 = \frac{1}{2} \times 0.40^2 = 0.08 = 8\%$。因此 $X = \ln S_1 \sim \mathcal{N}(m, s^2)$，其中 $m = \mu - \frac{1}{2}\sigma^2 = 0.10 - 0.08 = 0.02$，$s^2 = \sigma^2 = 0.16$。
+
+    - **期望价格**：$+\frac{1}{2}\sigma^2$ 与 $-\frac{1}{2}\sigma^2$ 精确抵消：
+      $$
+      \mathbb{E}[S_1] = \mathbb{E}[e^X] = \exp\!\left((\mu - \frac{1}{2}\sigma^2) + \frac{1}{2}\sigma^2\right) = e^{\mu} = e^{0.10}
+      $$
+    - **中位数价格**：因为 $x \mapsto e^x$ 严格单调递增，中位数直接保留在指数上：
+      $$
+      \text{Median}(S_1) = \exp\big(\text{Median}(\ln S_1)\big) = e^{m} = e^{0.02} < e^{0.10}
+      $$
+    - **长期年化几何复合增长率**：由布朗运动大数定律 $\frac{W_T}{T} \xrightarrow{\text{a.s.}} 0$：
+      $$
+      g = \lim_{T \to \infty}\frac{1}{T}\ln\!\left(\frac{S_T}{S_0}\right) = \lim_{T \to \infty}\left(\mu - \frac{1}{2}\sigma^2 + \sigma \frac{W_T}{T}\right) = \mu - \frac{1}{2}\sigma^2 = 2\%
+      $$
+
+    **量化直觉（Volatility Drag / 杠杆 ETF 损耗）**：
+    - 由 Jensen 不等式，指数函数严格凸，故 $\mathbb{E}[S_T] = e^{\mu T} > e^{(\mu - \frac{1}{2}\sigma^2)T} = \text{Median}(S_T)$。期望收益被极少数暴涨右尾路径拉高，而绝大多数典型路径的复合增速只有 $\mu - \frac{1}{2}\sigma^2$。
+    - 这也是为什么当 $\sigma$ 过大（例如 $\mu = 10\%,\; \sigma = 50\%$，此时 $\mu - \frac{1}{2}\sigma^2 = -2.5\% < 0$）时，哪怕期望价格 $\mathbb{E}[S_T] = e^{0.10 T} \to \infty$，资产价格仍会以概率 $1$ 长期归零！
+    - **干扰项 B** 错把 $\ln S_1$ 当成 $\mathcal{N}(\mu, \sigma^2)$（漏掉 Itô 修正 $-\frac{1}{2}\sigma^2$），从而把 $\mathbb{E}[S_1]$ 误算成 $e^{\mu + \frac{1}{2}\sigma^2} = e^{0.18}$。
+
+    综上，正确答案选 **A**。
+- id: probability_006
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - bivariate_normal
+  - conditional_expectation
+  - conditional_variance
+  - regression
+  difficulty: 2
+  title: 二元联合正态分布的条件期望与条件标准差
+  prompt: |-
+    设资产 $X$ 与资产 $Y$ 的日收益率服从二元联合正态分布，边缘均值与标准差分别为 $\mu_X = 0.1\%,\; \sigma_X = 2.0\%$ 与 $\mu_Y = 0.2\%,\; \sigma_Y = 3.0\%$，两者相关系数为 $\rho = 0.6$。
+
+    若今日观测到资产 $X$ 实现收益率 $X = 2.1\%$，则资产 $Y$ 今日收益率的条件期望 $\mathbb{E}[Y \mid X = 2.1\%]$ 与条件标准差 $\text{SD}(Y \mid X = 2.1\%)$ 分别为：
+  options:
+  - key: A
+    text: $\mathbb{E}[Y \mid X = 2.1\%] = 2.0\%$，$\text{SD}(Y \mid X = 2.1\%) = 1.92\%$
+  - key: B
+    text: $\mathbb{E}[Y \mid X = 2.1\%] = 2.0\%$，$\text{SD}(Y \mid X = 2.1\%) = 2.40\%$
+  - key: C
+    text: $\mathbb{E}[Y \mid X = 2.1\%] = 1.4\%$，$\text{SD}(Y \mid X = 2.1\%) = 2.40\%$
+  - key: D
+    text: $\mathbb{E}[Y \mid X = 2.1\%] = 2.0\%$，$\text{SD}(Y \mid X = 2.1\%) = 1.20\%$
+  answer:
+  - B
+  explanation: |-
+    对二元联合正态分布 $(X, Y)$，可将 $Y$ 正交分解为 $X$ 的线性投影与独立残差项：
+
+    $$
+    Y = \mu_Y + \rho \frac{\sigma_Y}{\sigma_X}(X - \mu_X) + \varepsilon, \qquad \varepsilon \sim \mathcal{N}\big(0,\; (1 - \rho^2)\sigma_Y^2\big),\quad \varepsilon \perp X
+    $$
+
+    由此直接得到条件分布 $Y \mid (X = x) \sim \mathcal{N}\!\left(\mu_Y + \rho\frac{\sigma_Y}{\sigma_X}(x - \mu_X),\; (1 - \rho^2)\sigma_Y^2\right)$。
+
+    **1. 条件期望计算**
+    注意到 $X = 2.1\%$ 恰好高出均值 $1$ 个标准差（$x - \mu_X = 2.1\% - 0.1\% = 2.0\% = \sigma_X$）：
+
+    $$
+    \mathbb{E}[Y \mid X = 2.1\%] = \mu_Y + \rho \frac{\sigma_Y}{\sigma_X}(x - \mu_X)
+    = 0.2\% + 0.6 \times \frac{3.0\%}{2.0\%} \times 2.0\%
+    = 0.2\% + 1.8\% = 2.0\%
+    $$
+
+    （速记技巧：标准化后 $Z_X = \frac{x - \mu_X}{\sigma_X} = +1$，则条件均值偏离 $\mu_Y$ 的标准差倍数恰为 $\rho Z_X = +0.6$，即 $0.2\% + 0.6 \times 3.0\% = 2.0\%$！）
+
+    **2. 条件标准差计算**
+
+    $$
+    \text{SD}(Y \mid X = 2.1\%) = \sqrt{1 - \rho^2}\,\sigma_Y = \sqrt{1 - 0.6^2} \times 3.0\% = 0.8 \times 3.0\% = 2.40\%
+    $$
+
+    值得特别注意：二元正态分布的条件方差 $(1 - \rho^2)\sigma_Y^2$ 是**同方差的（Homoscedastic）**，完全不依赖于观测值 $x$ 的大小！
+
+    **干扰项排雷**：
+    - 选项 A 忘记开根号，错用 $(1 - \rho^2)\sigma_Y = 0.64 \times 3.0\% = 1.92\%$；
+    - 选项 C 忘记乘标准差比值 $\frac{\sigma_Y}{\sigma_X}$，错算成 $0.2\% + 0.6 \times 2.0\% = 1.4\%$；
+    - 选项 D 错用 $(1 - \rho)\sigma_Y = 0.4 \times 3.0\% = 1.20\%$。
+
+    综上，正确答案选 **B**。
+- id: probability_007
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_symmetry_brain
+  tags:
+  - symmetry
+  - expectation
+  - card_deck
+  - indicator_variables
+  difficulty: 2
+  title: 52 张标准扑克不放回抽牌直到见齐全部 4 张 A 的期望张数
+  prompt: |-
+    将一副标准 $52$ 张扑克牌（含 $4$ 张 A 与 $48$ 张非 A 牌）充分洗匀后，一张接一张**不放回**地翻开牌面，直到**全部 $4$ 张 A 均已出现**时立即停止。
+
+    请问直到停止为止，总共翻开牌数的期望 $\mathbb{E}[N]$ 等于多少？
+  options:
+  - key: A
+    text: $41.6$ 张（$\frac{208}{5}$）
+  - key: B
+    text: $42.0$ 张（$\frac{210}{5}$）
+  - key: C
+    text: $42.4$ 张（$\frac{212}{5}$）
+  - key: D
+    text: $48.0$ 张（$\frac{240}{5}$）
+  answer:
+  - C
+  explanation: |-
+    本题是 *Heard on the Street* 与 *50 Challenging Problems in Probability* 中的标志性对称化简题，无需繁琐的组合求和，用「区间对称性 + 指示变量期望线性性」可在 $10$ 秒内精确秒杀。
+
+    **方法一：区间对称性（5 个对称槽位）**
+    将全部 $52$ 张牌随机排成一列，其中的 $4$ 张 A 自然将剩余的 $48$ 张非 A 牌切割为 $5$ 个区间：
+    - 区间 $1$：第 $1$ 张 A 之前；
+    - 区间 $2$：第 $1$ 张 A 与第 $2$ 张 A 之间；
+    - 区间 $3$：第 $2$ 张 A 与第 $3$ 张 A 之间；
+    - 区间 $4$：第 $3$ 张 A 与第 $4$ 张 A 之间；
+    - 区间 $5$：第 $4$ 张 A 之后。
+
+    考察任意一张固定的非 A 牌 $j \in \{1, \dots, 48\}$：仅观察这张牌与 $4$ 张 A 这 $5$ 张牌的相对次序，所有 $5!$ 种排列等可能，因此该非 A 牌等概率地落入上述 $5$ 个区间之一（落入每个区间的概率均为 $\frac{1}{5}$）。
+
+    记 $X_m$ 为落入第 $m$ 个区间的非 A 牌张数（$m = 1, \dots, 5$），由期望线性性：
+    $$
+    \mathbb{E}[X_m] = \sum_{j=1}^{48} P(\text{非 A 牌 } j \text{ 落入区间 } m) = \frac{48}{5} = 9.6
+    $$
+
+    第 $4$ 张 A 所在的位置即「总牌数 $52$ 减去第 $4$ 张 A 之后的非 A 牌数 $X_5$」（也等价于前 $4$ 个区间的非 A 牌加上 $4$ 张 A 本身）：
+    $$
+    \mathbb{E}[N] = 52 - \mathbb{E}[X_5] = 52 - \frac{48}{5} = \frac{212}{5} = 42.4
+    $$
+    （等价地，$\mathbb{E}[N] = 4 \times \frac{48}{5} + 4 = 4 \times \frac{53}{5} = 42.4$。）
+
+    **方法二：一般通式与常见陷阱**
+    - **第 $k$ 张 A 首次出现的期望位置**（$1 \le k \le 4$）：前面包含 $k$ 个区间与 $k$ 张 A，故
+      $$
+      \mathbb{E}[N_k] = k \cdot \frac{48}{5} + k = k \cdot \frac{53}{5} = 10.6k
+      $$
+      例如第 $1$ 张 A 的期望位置为 $10.6$（而非 $52/4 = 13$），第 $4$ 张 A 为 $4 \times 10.6 = 42.4$；
+    - **干扰项排雷**：A 项 $41.6 = \frac{4}{5} \times 52$ 错把离散 $53/5$ 当成连续 $U(0,1)$ 的 $\frac{4}{5}$ 倍 $52$（漏算 $4$ 张 A 自身的占位偏移）；D 项 $48$ 错把不放回抽牌与有放回优惠券收集相混淆。
+
+    综上，正确答案选 **C**。
+- id: probability_008
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_cond_bayes
+  tags:
+  - martingale
+  - optional_stopping
+  - card_deck
+  - symmetry
+  difficulty: 2
+  title: 红黑牌单次押注停时博弈的鞅不变性：任意自适应策略的公平价值
+  prompt: |-
+    一副标准 $52$ 张扑克牌（$26$ 张红牌、$26$ 张黑牌）充分洗匀后背面朝上摞成一叠。庄家逐张翻开牌面展示给你，你在看牌过程中必须选择**恰好一次**时机喊停，并押注「紧接着下一张尚未翻开的牌是红牌」（若你一直看到第 $51$ 张仍未喊停，则自动押注第 $52$ 张牌）：若猜中则赢得 $+1$ 元，猜错则亏掉 $-1$ 元。
+
+    假设你可以采用任意基于历史翻牌信息的自适应停时策略 $\tau$（例如等到已翻出的黑牌比红牌多出 $5$ 张，或剩余红牌占比突破 $65\%$ 时立即押注），该博弈对你而言的最大期望净收益（公平价值）等于多少？
+  options:
+  - key: A
+    text: $0$ 元：剩余红牌占比构成有界鞅，任意非预期停时押注下一张的胜率均等于 $\frac{1}{2}$
+  - key: B
+    text: $+\frac{1}{26}$ 元：通过等待黑牌先多出若干张再出手，可在牌堆后半段捕获正向胜率偏移
+  - key: C
+    text: $+\frac{1}{2}$ 元：按最优动态规划等到剩余全为红牌或红牌占比严格过半时出手，可获得显著正期望
+  - key: D
+    text: $+\frac{1}{52}$ 元：仅在最后几张牌时因信息充分积累产生微弱的尾盘择时溢价
+  answer:
+  - A
+  explanation: |-
+    可以用有界鞅的可选停时定理证明，也可以利用剩余牌与末牌的交换对称性。
+
+    **证法一：有界鞅 + 可选停时定理（OST）**
+    记第 $k$ 张牌翻开后（$k = 0, 1, \dots, 51$），牌堆中剩余的红牌张数为 $R_k$，剩余总牌数为 $N_k = 52 - k$。定义此时押注下一张牌为红牌的条件胜率：
+    $$
+    M_k = \frac{R_k}{52 - k}
+    $$
+    检验一步条件期望：在第 $k + 1$ 张牌中，抽到红牌的概率为 $M_k$（此后剩余红牌 $R_k - 1$），抽到黑牌的概率为 $1 - M_k$（此后剩余红牌仍为 $R_k$）。于是：
+    $$
+    \begin{aligned}
+    \mathbb{E}[M_{k+1} \mid \mathcal{F}_k]
+    &= \frac{R_k}{52 - k} \cdot \frac{R_k - 1}{51 - k} + \frac{52 - k - R_k}{52 - k} \cdot \frac{R_k}{51 - k} \\
+    &= \frac{R_k \big[(R_k - 1) + (52 - k - R_k)\big]}{(52 - k)(51 - k)} = \frac{R_k (51 - k)}{(52 - k)(51 - k)} = \frac{R_k}{52 - k} = M_k
+    \end{aligned}
+    $$
+    因此 $\{M_k\}_{k=0}^{51}$ 是关于历史信息流 $\mathcal{F}_k$ 的**鞅**！由于停时有界（$\tau \le 51$），可选停时定理条件自动满足，故对**任意**自适应停时策略 $\tau$：
+    $$
+    P(\text{猜中红牌}) = \mathbb{E}\big[P(\text{第 }\tau+1\text{ 张为红} \mid \mathcal{F}_\tau)\big] = \mathbb{E}[M_\tau] = M_0 = \frac{26}{52} = \frac{1}{2}
+    $$
+    从而期望净收益为 $(+1)\cdot\frac{1}{2} + (-1)\cdot\frac{1}{2} = 0$ 元！
+
+    **证法二：10 秒交换对称法（无需任何计算）**
+    在你喊停的时刻 $\tau$，剩下的 $52 - \tau$ 张未翻开的牌处于完全对称的随机排列状态，因此「紧接着的下一张（第 $\tau + 1$ 张）」与「整副牌最底下的最后一张（第 $52$ 张）」为红牌的概率完全相同。但「第 $52$ 张牌是红牌」这个事件根本不依赖你何时喊停，其先验概率恒为 $\frac{26}{52} = \frac{1}{2}$！
+
+    **为什么直觉容易上当（区分两类红黑牌游戏）**：
+    - 很多人直觉以为「等到前面多出黑牌时再出手，胜率不是大于 $50\%$ 吗？」——陷阱在于，**并不是每局都能等到那个时刻**！有时红牌先大量冒出，逼得你被迫在红牌稀缺的最后几张里吃下远低于 $50\%$ 的低胜率，盈亏精确抵消；
+    - 需要注意区分的是**累计净值版红黑牌游戏**（每翻红 $+1$、翻黑 $-1$，随时停手带走累计余额）：那里因为可以自由决定「继续翻多张还是立刻锁盈」，价值函数含非线性的 $\max(0, \cdot)$ 凸期权结构（不再是单次押注的线性鞅），故 $52$ 张牌的公平价值严格为正（约 $2.624$ 元）。
+
+    综上，正确答案选 **A**。
+- id: probability_009
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - order_statistics
+  - uniform_distribution
+  - geometric_probability
+  - symmetry
+  difficulty: 2
+  title: 单位区间上两点绝对距离与三点次序间距及极差的期望
+  prompt: |-
+    设随机变量 $X_1, X_2, X_3 \stackrel{\text{i.i.d.}}{\sim} U[0, 1]$，将其按从小到大排序得到次序统计量 $X_{(1)} \le X_{(2)} \le X_{(3)}$。定义：
+    - 两点随机绝对距离 $D_2 = |X_1 - X_2|$；
+    - 三点相邻次序间距 $S_3 = X_{(2)} - X_{(1)}$；
+    - 三点全样本极差 $R_3 = X_{(3)} - X_{(1)}$。
+
+    则三项期望 $\big(\mathbb{E}[D_2],\; \mathbb{E}[S_3],\; \mathbb{E}[R_3]\big)$ 依次等于：
+  options:
+  - key: A
+    text: $\left(\frac{1}{2},\; \frac{1}{3},\; \frac{2}{3}\right)$
+  - key: B
+    text: $\left(\frac{1}{3},\; \frac{1}{4},\; \frac{1}{2}\right)$
+  - key: C
+    text: $\left(\frac{1}{3},\; \frac{1}{3},\; \frac{2}{3}\right)$
+  - key: D
+    text: $\left(\frac{1}{4},\; \frac{1}{4},\; \frac{3}{4}\right)$
+  answer:
+  - B
+  explanation: |-
+    利用 **$U[0, 1]$ 次序统计量均匀切分对称性**，三项期望均可瞬间心算得出：
+
+    对 $n$ 个 i.i.d. $U[0, 1]$ 随机点，它们将 $[0, 1]$ 切分为 $n + 1$ 段可交换（Exchangeable）的相邻间隔：
+    $$
+    \Delta_1 = X_{(1)},\quad \Delta_2 = X_{(2)} - X_{(1)},\quad \dots,\quad \Delta_{n+1} = 1 - X_{(n)}
+    $$
+    由于这 $n + 1$ 段间隔同分布且总和恒为 $1$，由对称性与期望线性性，每段间隔的期望长度均为 $\mathbb{E}[\Delta_k] = \frac{1}{n + 1}$，进而第 $k$ 次序统计量的期望为：
+    $$
+    \mathbb{E}[X_{(k)}] = \frac{k}{n + 1} \qquad (k = 1, 2, \dots, n)
+    $$
+
+    逐项代入计算：
+    1. **两点距离 $\mathbb{E}[D_2] = \mathbb{E}[|X_1 - X_2|]$**（$n = 2$）：
+       注意到 $|X_1 - X_2| = \max(X_1, X_2) - \min(X_1, X_2)$，恰好是 $n = 2$ 时的中间那段间隔 $\Delta_2$，因此：
+       $$
+       \mathbb{E}[D_2] = \frac{2}{3} - \frac{1}{3} = \frac{1}{3}
+       $$
+       （直接二重积分验算：$\int_0^1 \int_0^1 |x - y|\,dx\,dy = 2\int_0^1 \int_0^x (x - y)\,dy\,dx = 2\int_0^1 \frac{x^2}{2}\,dx = \frac{1}{3}$。）
+    2. **三点相邻间距 $\mathbb{E}[S_3]$**（$n = 3$）：
+       $3$ 个点切出 $4$ 段对称间隔，每段期望长度 $\frac{1}{4}$，故：
+       $$
+       \mathbb{E}[S_3] = \mathbb{E}[X_{(2)} - X_{(1)}] = \frac{2}{4} - \frac{1}{4} = \frac{1}{4}
+       $$
+    3. **三点极差 $\mathbb{E}[R_3]$**（$n = 3$）：
+       极差横跨中间 $2$ 段间隔（$\Delta_2 + \Delta_3$），故：
+       $$
+       \mathbb{E}[R_3] = \mathbb{E}[X_{(3)} - X_{(1)}] = \frac{3}{4} - \frac{1}{4} = \frac{1}{2}
+       $$
+
+    **常见心算错觉（排除 A / C）**：初学者常误以为两点平均距离是区间长度的一半 $\frac{1}{2}$，或者误把 $n$ 个点分成 $n$ 段而不是 $n + 1$ 段（导致把三点间距错算成 $\frac{1}{3}$、极差错算成 $\frac{2}{3}$）。
+
+    综上，正确答案选 **B**。
+- id: probability_010
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_dist_order
+  tags:
+  - calculus
+  - leibniz_rule
+  - feynman_trick
+  - integration
+  difficulty: 2
+  title: 积分号下求导（Leibniz 法则与 Feynman 技巧）求解含参积分
+  prompt: |-
+    积分号下求导（Leibniz Integral Rule）是推导期权 Greeks（如 Breeden-Litzenberger 公式）与计算含参高斯期望的常用工具。已知基础高斯积分：
+
+    $$
+    I(\alpha) = \int_0^{\infty} e^{-\alpha x^2}\,dx = \frac{1}{2}\sqrt{\frac{\pi}{\alpha}} \qquad (\alpha > 0)
+    $$
+
+    另定义含变上限及被积参数的积分函数：
+
+    $$
+    G(t) = \int_0^{t^2} e^{-t x}\,dx \qquad (t > 0)
+    $$
+
+    利用积分号下求导分别计算定积分 $J = \int_0^{\infty} x^2 e^{-x^2}\,dx$ 以及导数 $G'(1)$ 的精确值，结果依次为：
+  options:
+  - key: A
+    text: $J = \frac{\sqrt{\pi}}{2},\quad G'(1) = \frac{2}{e}$
+  - key: B
+    text: $J = \frac{\sqrt{\pi}}{4},\quad G'(1) = \frac{2}{e} - 1$
+  - key: C
+    text: $J = \frac{\sqrt{\pi}}{2},\quad G'(1) = \frac{4}{e} - 1$
+  - key: D
+    text: $J = \frac{\sqrt{\pi}}{4},\quad G'(1) = \frac{4}{e} - 1$
+  answer:
+  - D
+  explanation: |-
+    本题同时检验了含参积分求导的两大核心用法：**固定上下限的 Feynman 参数求导技巧**，以及**同时含变上限与被积参数的完整 Leibniz 法则**。
+
+    **1. Feynman 技巧求 $J = \int_0^{\infty} x^2 e^{-x^2}\,dx$**
+    对 $I(\alpha) = \int_0^{\infty} e^{-\alpha x^2}\,dx = \frac{1}{2}\sqrt{\pi}\,\alpha^{-1/2}$ 两边关于参数 $\alpha$ 求导（由控制收敛定理可交换求导与积分）：
+    $$
+    I'(\alpha) = -\int_0^{\infty} x^2 e^{-\alpha x^2}\,dx = \frac{1}{2}\sqrt{\pi}\left(-\frac{1}{2}\alpha^{-3/2}\right) = -\frac{\sqrt{\pi}}{4\alpha^{3/2}}
+    $$
+    令 $\alpha = 1$ 并消去负号，立即得到：
+    $$
+    J = \int_0^{\infty} x^2 e^{-x^2}\,dx = \frac{\sqrt{\pi}}{4}
+    $$
+    （快速核验：令 $x = z/\sqrt{2}$，注意到 $\int_0^\infty x^2 e^{-x^2}dx = \frac{1}{2}\int_{-\infty}^\infty x^2 e^{-x^2}dx$，结合方差 $\frac{1}{2}$ 的高斯密度 $\frac{1}{\sqrt{\pi}}e^{-x^2}$，积分恰好为 $\frac{1}{2}\cdot\sqrt{\pi}\cdot\frac{1}{2} = \frac{\sqrt{\pi}}{4}$！）
+
+    **2. 完整 Leibniz 法则求 $G'(1)$**
+    对 $G(t) = \int_{a(t)}^{b(t)} f(x, t)\,dx$，完整 Leibniz 公式包含**边界变限项**与**被积函数偏导项**两部分：
+    $$
+    G'(t) = f(b(t), t)\,b'(t) - f(a(t), t)\,a'(t) + \int_{a(t)}^{b(t)} \frac{\partial f(x, t)}{\partial t}\,dx
+    $$
+    代入 $a(t) = 0,\; b(t) = t^2,\; f(x, t) = e^{-tx}$：
+    $$
+    G'(t) = e^{-t \cdot t^2}\cdot (2t) - 0 + \int_0^{t^2} (-x) e^{-tx}\,dx
+    $$
+    在 $t = 1$ 处（先用分部积分算 $\int_0^1 x e^{-x}\,dx = \big[-x e^{-x} - e^{-x}\big]_0^1 = 1 - \frac{2}{e}$）：
+    $$
+    G'(1) = \frac{2}{e} - \left(1 - \frac{2}{e}\right) = \frac{4}{e} - 1
+    $$
+
+    **独立闭式验算（零出错双保险）**：
+    直接积出原函数 $G(t) = \left[-\frac{e^{-tx}}{t}\right]_0^{t^2} = \frac{1 - e^{-t^3}}{t}$，再对 $t$ 用商法则求导：
+    $$
+    G'(t) = \frac{3t^2 e^{-t^3}\cdot t - (1 - e^{-t^3})}{t^2} = \frac{(3t^3 + 1)e^{-t^3} - 1}{t^2}
+    \implies G'(1) = 4e^{-1} - 1 = \frac{4}{e} - 1
+    $$
+    两种做法严格吻合！干扰项 A 漏掉积分内偏导项（错算成 $\frac{2}{e}$），干扰项 B 在分部积分符号处漏加 $\frac{2}{e}$ 导致算成 $\frac{2}{e} - 1$。
+
+    综上，正确答案选 **D**。
+- id: probability_011
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_ineq_limit
+  tags:
+  - monte_carlo
+  - quasi_monte_carlo
+  - sobol
+  - convergence_rate
+  difficulty: 2
+  title: 标准蒙特卡洛 O(N^{-1/2}) 维度无关性与拟蒙特卡洛（QMC）收敛对比
+  prompt: |-
+    在为 $d$ 只标的挂钩的篮子期权（Basket Option）做数值积分定价时，量化研究员对比了三种方法随采样点数（路径数）$N$ 增长的误差收敛表现：标准蒙特卡洛（Standard MC）、确定性张量积格点求积（如各维 $m$ 点梯形法则，总点数 $N = m^d$）以及基于 Sobol 低差异序列的拟蒙特卡洛（Quasi-Monte Carlo, QMC）。
+
+    关于三者的渐近误差阶与高维表现，下列陈述**正确**的是：
+  options:
+  - key: A
+    text: 标准 MC 的均方根误差收敛阶为 $O(N^{-1/(2d)})$，随着篮子资产维度 $d$ 升高，其采样效率与张量积格点求积一样出现指数级恶化
+  - key: B
+    text: 标准 MC 误差阶为 $O(N^{-1/2})$ 且指数与维度无关；Sobol QMC 在低有效维光滑问题上达 $O((\log N)^d / N)$，须借助 RQMC 估计误差棒
+  - key: C
+    text: 标准 MC 借助大数定律可将均方根误差按 $O(N^{-1})$ 速率压缩，即把定价精度提高 $10$ 倍大致需将模拟路径数扩大至原来的 $10$ 倍
+  - key: D
+    text: Sobol 低差异序列生成的确定性 QMC 点集可直接按 i.i.d. 公式计算样本标准误，且对不连续数字期权与高维路径均保持 $O(N^{-1})$ 精度
+  answer:
+  - B
+  explanation: |-
+    本题对比了高维金融数值积分的三大支柱方法：
+
+    1. **标准蒙特卡洛（Standard MC）**：
+       设 $N$ 条 i.i.d. 路径收益为 $Y_1, \dots, Y_N$，单路径标准差 $\sigma$。由中心极限定理，样本均值 $\hat{\theta}_N = \frac{1}{N}\sum_{i=1}^N Y_i$ 的标准误为：
+       $$
+       \text{SE}(\hat{\theta}_N) = \frac{\sigma}{\sqrt{N}} = O\!\left(N^{-1/2}\right)
+       $$
+       - **核心优势**：收敛指数 $-1/2$ **不随维度 $d$ 恶化**，成功打破确定性张量积求积的「维度灾难」（如梯形法则每维误差 $O(m^{-2})$，换成总点数 $N = m^d$ 后误差退化为 $O(N^{-2/d})$，当 $d > 4$ 时已慢于标准 MC）；
+       - **核心短板**：收敛较慢，欲使误差缩小 $10$ 倍（多得 $1$ 位有效数字），路径数 $N$ 须增至 $100$ 倍（排除 C，也排除把维度写进指数的 A）。
+
+    2. **拟蒙特卡洛（Quasi-Monte Carlo, QMC / Sobol 低差异序列）**：
+       - 用高度均匀铺满超立方体 $[0, 1]^d$ 的低差异点集（Sobol / Halton 序列）替代伪随机数，消除随机聚团与空洞；
+       - 由 Koksma-Hlawka 不等式，对有界变差（光滑）被积函数，确定性 QMC 误差上界为 $O\!\left(\frac{(\log N)^d}{N}\right)$，在低有效维度（例如结合布朗桥 Brownian Bridge 或 PCA 排序把主要方差集中到前几个坐标）下可呈现接近 $O(N^{-1})$ 的超快收敛；
+       - **工程要点（排除 D）**：单一确定性 Sobol 序列样本之间高度相关而非 i.i.d.，不能直接套用 $s/\sqrt{N}$ 估计置信区间，工业界需采用**随机化 QMC（Randomized QMC，如随机平移或 Owen Scrambling）**做少量独立重复来获得无偏估计与严格标准误；同时面对数字/障碍期权等不连续跳跃或未降维的超高维问题时，QMC 优势会大幅衰减。
+
+    综上，正确答案选 **B**。
+- id: probability_012
+  type: single_choice
+  module: probability
+  tracks:
+  - math
+  chapter: prob_ineq_limit
+  tags:
+  - monte_carlo
+  - control_variates
+  - variance_reduction
+  - asian_option
+  difficulty: 3
+  title: 蒙特卡洛控制变量法（Control Variates）最优系数与方差缩减计算
+  prompt: |-
+    研究员拟通过蒙特卡洛模拟估计算术平均亚式看涨期权的折现价格 $\theta = \mathbb{E}[X]$（无闭式解），并在每条模拟路径上同步计算对应的几何平均亚式看涨期权折现收益 $Y$，已知后者的精确解析价格为 $\mu_Y = \mathbb{E}[Y]$。
+
+    构造无偏控制变量估计量 $\hat{X}(c) = X + c(Y - \mu_Y)$。若单条模拟路径下测得 $\text{Var}(X) = 100$，$\text{Var}(Y) = 64$，且两者的相关系数为 $\rho_{XY} = 0.90$，则使 $\text{Var}(\hat{X}(c))$ 达到最小的最优控制系数 $c^*$ 及最小单路径方差 $\text{Var}(\hat{X}(c^*))$ 分别为：
+  options:
+  - key: A
+    text: $c^* = +1.125$，$\text{Var}(\hat{X}(c^*)) = 19$
+  - key: B
+    text: $c^* = -0.720$，$\text{Var}(\hat{X}(c^*)) = 19$
+  - key: C
+    text: $c^* = -1.125$，$\text{Var}(\hat{X}(c^*)) = 19$
+  - key: D
+    text: $c^* = -1.125$，$\text{Var}(\hat{X}(c^*)) = 10$
+  answer:
+  - C
+  explanation: |-
+    **1. 无偏性与方差展开**
+    因为 $\mathbb{E}[Y - \mu_Y] = 0$，所以对任意确定常数 $c$ 均有 $\mathbb{E}[\hat{X}(c)] = \mathbb{E}[X] = \theta$。展开单路径方差：
+    $$
+    \text{Var}\big(\hat{X}(c)\big) = \text{Var}(X) + 2c\,\text{Cov}(X, Y) + c^2\,\text{Var}(Y)
+    $$
+
+    **2. 求解最优控制系数 $c^*$**
+    将上式视为关于 $c$ 的开口向上二次函数，求导令为零：
+    $$
+    \frac{d}{dc}\text{Var}\big(\hat{X}(c)\big) = 2\,\text{Cov}(X, Y) + 2c\,\text{Var}(Y) = 0
+    \implies c^* = -\frac{\text{Cov}(X, Y)}{\text{Var}(Y)}
+    $$
+    先由相关系数求协方差（$\sigma_X = \sqrt{100} = 10,\; \sigma_Y = \sqrt{64} = 8$）：
+    $$
+    \text{Cov}(X, Y) = \rho_{XY}\sigma_X\sigma_Y = 0.90 \times 10 \times 8 = 72
+    $$
+    代入得：
+    $$
+    c^* = -\frac{72}{64} = -\frac{9}{8} = -1.125
+    $$
+    - **符号直觉**：当 $X$ 与 $Y$ 正相关时，若某批随机路径碰巧把 $Y$ 抽偏高了（$Y - \mu_Y > 0$），则 $X$ 也大概率偏高，故在 $X + c(Y - \mu_Y)$ 中应当**减去**这一偏差（$c^* < 0$，排除符号写反的 A）；同时注意分母是控制变量自身的方差 $\text{Var}(Y)$（相当于 $X$ 对 $Y$ 做线性回归的斜率取负），而非 $\text{Var}(X)$（排除错算 $-\frac{72}{100} = -0.72$ 的 B）。
+
+    **3. 计算最小方差与等价提速倍数**
+    将 $c^* = -\frac{\text{Cov}(X, Y)}{\text{Var}(Y)}$ 回代方差公式：
+    $$
+    \text{Var}\big(\hat{X}(c^*)\big) = \text{Var}(X) - \frac{\big[\text{Cov}(X, Y)\big]^2}{\text{Var}(Y)} = (1 - \rho_{XY}^2)\,\text{Var}(X)
+    $$
+    代入数值：
+    $$
+    \text{Var}\big(\hat{X}(c^*)\big) = (1 - 0.90^2) \times 100 = 0.19 \times 100 = 19
+    $$
+    （干扰项 D 漏平方错算成 $(1 - 0.90)\times 100 = 10$。）方差直接压降 $81\%$，等价于在不增加路径数的前提下把计算效率提升至约 $\frac{1}{0.19} \approx 5.26$ 倍！
+
+    **实务防坑**：若未知精确 $\text{Cov}(X, Y)$，用同一批模拟样本估计 $\hat{c}^*$ 再代回原样本会引入微弱的有限样本偏差（in-sample bias），严谨做法是用一小批独立先导路径（pilot run）估计 $\hat{c}^*$，再在主模拟样本中固定使用。
+
+    综上，正确答案选 **C**。

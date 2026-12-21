@@ -1,0 +1,5249 @@
+module: cpp
+version: 1
+questions:
+- id: cpp_001
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 临时拼接的行情键
+  prompt: C++17 中 std::string venue="SH"; std::string_view k = venue + "01"; 下一条语句读取 k[0]，哪项正确？
+  options:
+  - key: A
+    text: 保证得到 S
+  - key: B
+    text: 临时 string 已析构，读取行为未定义
+  - key: C
+    text: 视图延长临时对象寿命到作用域末
+  - key: D
+    text: 拼接表达式不能转换为视图
+  answer:
+  - B
+  explanation: 拼接产生新的临时 string，分号处销毁。venue 仍存活也保不住拼接结果。
+- id: cpp_002
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 跨批次保存代码
+  prompt: 接收器反复清空并改写同一个非空 std::string buf。哪些独立方案保证下一批到达后仍能读取原批完整内容？
+  options:
+  - key: A
+    text: 把 buf 按值复制进任务，任务持有到读取结束
+  - key: B
+    text: 把 buf.data() 和长度封装进按值传递的视图
+  - key: C
+    text: 每批新建 shared_ptr<const std::string> 指向独立副本，任务保留该指针
+  - key: D
+    text: 先 reserve 足够容量再保存对 buf 的引用
+  answer:
+  - A
+  - C
+  explanation: 稳定地址不能冻结内容。A 和 C 都把数据寿命与接收器的下一次写入分开。
+- id: cpp_003
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 两种闭包的交接
+  prompt: C++17 函数内有 std::string s="AU"; std::string_view v=s; 返回 [v]{return v[1];}，调用方稍后执行。按时间定位错误，给出 C++
+    和安全 Rust 的拥有式改写，说明 Rust 只 move 一个 &str 会怎样。
+  rubric_points:
+  - id: p1
+    text: 区分复制视图、函数退出析构与调用时读悬空字符
+    weight: 30
+  - id: p2
+    text: 用初始化捕获持有 string 并指出结果 U
+    weight: 40
+  - id: p3
+    text: 给出 Rust move 捕获 String 的实现，解释引用仍受寿命约束
+    weight: 30
+  model_answer: 闭包只复制视图，返回时 s 析构，稍后下标读取触发 UB。改为 return [x=std::string(v)]{return x[1];};，得到 U。Rust 可写 fn make()->impl
+    Fn()->u8 { let s=String::from("AU"); move || s.as_bytes()[1] }，返回字节 85。只移动指向局部字符串的 &str 不能延长其寿命，返回这种闭包会被拒绝。
+  explanation: 检查闭包字段实际拥有的对象，再沿调用时序核对最后一次读取。
+- id: cpp_004
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 插入后还能看哪一档
+  prompt: std::vector<int> v{7,9,11}; v.reserve(8); 随后保存首元素引用 a、第二元素迭代器 b 和尾后迭代器 e。在下标 1 前插入 8，哪些旧句柄保证仍有效？
+  options:
+  - key: A
+    text: a 和 b
+  - key: B
+    text: 三个都有效
+  - key: C
+    text: 仅 a
+  - key: D
+    text: 仅 e
+  answer:
+  - C
+  explanation: 没有重分配。插入位置及之后的迭代器和引用失效，包括旧尾后位置。
+- id: cpp_005
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 清理负库存标记
+  prompt: C++17 的 vector<int> 初值 [-1,4,-2,4]，调用 auto p=std::remove_if(v.begin(),v.end(),[](int x){return x<0;});
+    尚未 erase。哪些成立？
+  options:
+  - key: A
+    text: v.size() 为 2
+  - key: B
+    text: p-v.begin() 为 2
+  - key: C
+    text: 后两项一定依次是 -1 和 -2
+  - key: D
+    text: 执行 v.erase(p,v.end()) 后内容为 [4,4]
+  answer:
+  - B
+  - D
+  explanation: 算法稳定压缩保留项，尾段值未指定。实际缩短容器需要 erase。
+- id: cpp_006
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 跳过紧邻的撤单
+  prompt: 对 vector [0,0,2,0,4]，循环每轮 i++，遇零执行 erase(begin()+i)，条件每轮重读 i<size()。列出访问下标和最终内容，修复并比较全零输入的移动成本。
+  rubric_points:
+  - id: p1
+    text: 写出访问下标 0、1、2 和残留 [0,2,4]
+    weight: 30
+  - id: p2
+    text: 说明左移后漏检并给出删除时不前进的循环或等价正确实现
+    weight: 40
+  - id: p3
+    text: 推导修复后逐删的 n(n−1)/2 与批量压缩的线性时间
+    weight: 30
+  model_answer: 删下标 0 得 [0,2,0,4]，下标 1 看到 2，下标 2 删除后得 [0,2,4]，i=3 退出。后继左移，删除分支应保持 i，非零才递增。全零逐删的前移次数为 (n−1)+…+0。用
+    erase(remove(begin,end,0),end) 只需线性扫描。
+  explanation: 用连续两条撤单就能暴露无条件递增的问题。
+- id: cpp_007
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 报价数组的第三条
+  prompt: 某 ABI 下结构按声明顺序排布，大小与对齐均按字段字节数，使用最小填充。字段依次为 u16、u64、u8。数组首地址为 1000（十进制），第三条记录的 u64 起始地址是多少？
+  options:
+  - key: A
+    text: '1040'
+  - key: B
+    text: '1048'
+  - key: C
+    text: '1030'
+  - key: D
+    text: '1056'
+  answer:
+  - D
+  explanation: 偏移 0、8、16，末端 17 补至步长 24。1000+2×24+8=1056。
+- id: cpp_008
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 价差先算还是先转
+  prompt: p=2000000000，q=-1000000000。C++17 两数为 32 位 int，Rust 为 i32。哪些表达式保证得到数学价差 3000000000？
+  options:
+  - key: A
+    text: C++ 的 int64_t(p)-q
+  - key: B
+    text: Rust 的 i64::from(p-q)
+  - key: C
+    text: Rust 的 i64::from(p)-i64::from(q)
+  - key: D
+    text: C++ 的 static_cast<int64_t>(p-q)
+  answer:
+  - A
+  - C
+  explanation: B 和 D 先在窄类型做减法。Rust 可能 panic 或回绕，C++ 有符号溢出是 UB。
+- id: cpp_009
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 从五字节记录算总额
+  prompt: 一条紧凑记录为一字节市场号加四字节小端无符号金额，十六进制 07 00 00 00 80。求金额与三条相同记录之和，给出安全解码步骤，并解释为何不能套用 u8 后接 u32 的自然布局（u32
+    对齐 4）。
+  rubric_points:
+  - id: p1
+    text: 按小端算出最高字节贡献 128×2^24=2147483648
+    weight: 30
+  - id: p2
+    text: 检查长度、按偏移 1 取四字节无符号解码并在相加前拓宽，给出 6442450944
+    weight: 40
+  - id: p3
+    text: 对照内存偏移 4 和线上偏移 1，说明填充或对齐风险
+    weight: 30
+  model_answer: 市场号 7，金额为 0x80000000，即 2147483648。确认剩余至少五字节后，用 Rust 的 u32::from_le_bytes([b[1],b[2],b[3],b[4]])，转
+    u64 再累加，得 6442450944。自然结构在市场号后补 3 字节，金额从偏移 4 起，按该布局读会越过这条记录。
+  explanation: 先画线上的字节位置，再讨论主机类型和累加宽度。
+- id: cpp_010
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 原子计数漏单
+  prompt: 两个线程各一次执行 t=count.load(relaxed) 后 count.store(t+1,relaxed)，count 为初始 0 的原子整数。主线程 join 两者后读取，可能的最终值集合是什么？
+  options:
+  - key: A
+    text: 仅 2
+  - key: B
+    text: 1 或 2
+  - key: C
+    text: 0、1 或 2
+  - key: D
+    text: 发生普通数据竞争，行为未定义
+  answer:
+  - B
+  explanation: 两者都读到 0 时最后写入 1。串行执行得到 2。join 后不能读回初始化值。可用 fetch_add 原子地完成读改写。
+- id: cpp_011
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 一次性发布的条件
+  prompt: C++17 单写单读，生产者写普通对象后对原子标志 release 存 true，消费者 acquire 读到该 true 才读对象。初始 false，无其他同步。哪些说法正确？
+  options:
+  - key: A
+    text: 不再改写且对象存活时，消费者能看到发布前的写
+  - key: B
+    text: 只把读改成 relaxed 仍保证普通对象安全
+  - key: C
+    text: 消费者读完前不能仅凭发布成功就无同步地覆盖普通对象
+  - key: D
+    text: 把标志换成 volatile bool 可保留同样的保证
+  answer:
+  - A
+  - C
+  explanation: 读取发布值的 acquire 与 release 建立同步。该方向不能证明消费者何时用完。volatile 不提供线程同步。
+- id: cpp_012
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - ranges
+  difficulty: 2
+  title: 延迟的价差
+  prompt: vector<int> a{2,5} 经 views::transform([](int x){return x+1;}) 得到 v。随后 a[0]=8，首次读取 *v.begin() 得到什么？
+  options:
+  - key: A
+    text: '3'
+  - key: B
+    text: '8'
+  - key: C
+    text: '9'
+  - key: D
+    text: 迭代器必定失效
+  answer:
+  - C
+  explanation: 该左值容器由引用视图访问。改写元素没有改变存储，解引用时对 8 加一。
+- id: cpp_013
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - ranges
+  difficulty: 3
+  title: 单遍统计的接口
+  prompt: 泛型统计函数只顺序读一遍，函数体用 int x = *it。哪些说法成立？
+  options:
+  - key: A
+    text: input_range 可表达单遍遍历需求
+  - key: B
+    text: input_range 保证可以用下标
+  - key: C
+    text: 所有 filter_view 都拥有源容器
+  - key: D
+    text: 可用 convertible_to<range_reference_t<R>, int> 约束元素转换
+  answer:
+  - A
+  - D
+  explanation: 遍历能力和读出值的转换是两项要求。下标需要更强的能力，过滤左值 vector 通常借用它。
+- id: cpp_014
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - ranges
+  difficulty: 3
+  title: 午间快照
+  prompt: 函数创建局部 vector<int> a，返回 a | views::filter(正数谓词)。解释调用方遍历的风险，写出保留快照的修复，并分析 n 项中 k 项命中的成本。
+  rubric_points:
+  - id: p1
+    text: 说明局部源与视图的寿命
+    weight: 30
+  - id: p2
+    text: 写出返回拥有式结果的代码
+    weight: 40
+  - id: p3
+    text: 分析扫描时间和结果空间
+    weight: 30
+  model_answer: 视图引用 a，函数退出时 a 析构，之后遍历会访问悬空对象。可写 std::vector<int> out; for(int x:a) if(x>0) out.push_back(x);
+    return out; 在源存活时完成复制。摊还时间 O(n)，结果占 O(k)。
+  explanation: 返回值优化可以省去容器搬移，无法让借用的局部源继续存活。
+- id: cpp_015
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - expected
+  difficulty: 2
+  title: 空盘口的布尔值
+  prompt: std::expected<std::optional<int>, int> r = std::optional<int>{}; 分别求 r.has_value() 和 r->has_value()，结果如何？
+  options:
+  - key: A
+    text: false、false
+  - key: B
+    text: true、false
+  - key: C
+    text: true、true
+  - key: D
+    text: 访问内层必抛异常
+  answer:
+  - B
+  explanation: 外层构造了成功值，内层 optional 未持有整数。
+- id: cpp_016
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - expected
+  difficulty: 3
+  title: 手续费校验链
+  prompt: C++23 中 r 为 expected<int, Err>，f 返回 expected<long, Err>，g 返回 long，二者均接受 int，相关类型可复制。哪些成立？
+  options:
+  - key: A
+    text: r.transform(f) 自动展平
+  - key: B
+    text: r.and_then(f) 返回 expected<long, Err>
+  - key: C
+    text: r 失败时 transform(g) 仍调用 g
+  - key: D
+    text: r.transform(g) 成功时包装 long
+  answer:
+  - B
+  - D
+  explanation: and_then 连接可能失败的步骤。transform 按返回类型包装，f 会造成嵌套。错误路径跳过回调。
+- id: cpp_017
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - expected
+  difficulty: 3
+  title: 三态导出
+  prompt: 接口返回 expected<optional<int>, int>，错误码也可能是 0。写出按错误、缺失、有效值分类输出的 C++ 分支，说明如何保留两种零，并解释 value_or 的风险。
+  rubric_points:
+  - id: p1
+    text: 先检查外层再读错误
+    weight: 30
+  - id: p2
+    text: 检查内层并给出三路代码
+    weight: 40
+  - id: p3
+    text: 区分两种零和默认值冲突
+    weight: 30
+  model_answer: if (!r) cout<<"ERR "<<r.error(); else if (!*r) cout<<"NA"; else cout<<"OK "<<**r; 错误零输出 ERR
+    0，真零输出 OK 0。内层 value_or(0) 会把缺失也写成真零。
+  explanation: 分支应依据是否持有值，错误码和价格的数值本身不能充当状态位。
+- id: cpp_018
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - pack_indexing
+  difficulty: 2
+  title: 尾部两个固定字段
+  prompt: 模板中 auto [id, ...p, ts, crc] = std::array{3,5,7,9,11}; 表达式 p...[1] 的值是多少？
+  options:
+  - key: A
+    text: '5'
+  - key: B
+    text: '7'
+  - key: C
+    text: '9'
+  - key: D
+    text: '11'
+  answer:
+  - B
+  explanation: 两端固定字段占去 3、9、11，包依次为 5 和 7。
+- id: cpp_019
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - pack_indexing
+  difficulty: 3
+  title: 编译期列号
+  prompt: C++26 模板中 xs 是函数参数包。哪些描述正确？
+  options:
+  - key: A
+    text: 非空时 xs...[0] 选第一项
+  - key: B
+    text: xs...[sizeof...(xs)] 选末项
+  - key: C
+    text: 空包可以求 sizeof...(xs)
+  - key: D
+    text: 可用 cin 读入的普通 int 直接作包下标
+  answer:
+  - A
+  - C
+  explanation: 下标须为满足要求的常量表达式且小于包长。空包可以计数，不能取第零项。
+- id: cpp_020
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - pack_indexing
+  difficulty: 3
+  title: 空载荷报文
+  prompt: 模板对至少两列的 row 做 auto& [h,...p,t]=row;。希望有载荷就按值返回首项，否则返回整数 -1。写出 auto 返回类型下的实现片段，解释两列和三列的行为以及普通 if
+    的问题。
+  rubric_points:
+  - id: p1
+    text: 算出两种包长
+    weight: 30
+  - id: p2
+    text: 给出编译期分支和索引
+    weight: 40
+  - id: p3
+    text: 说明普通分支仍实例化越界式
+    weight: 30
+  model_answer: if constexpr (sizeof...(p) > 0) return p...[0]; else return -1; 两列时包长 0，丢弃取值分支，返回 -1。三列时包长
+    1，返回中间列。普通 if 的两支都要良构，空包取首项会使实例化失败。
+  explanation: 这里假定字段可复制。若 -1 是合法载荷，业务接口可再换用 optional。
+- id: cpp_021
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - feature_test
+  difficulty: 2
+  title: 库修订值
+  prompt: 包含 <version> 后 __cpp_lib_expected 为 202202L。仅按宏值可以选择哪条路径？
+  options:
+  - key: A
+    text: 直接用 and_then
+  - key: B
+    text: 直接用包索引
+  - key: C
+    text: 仅使用基础 expected 接口并包含 <expected>
+  - key: D
+    text: 断定正在使用 C++26
+  answer:
+  - C
+  explanation: 基础接口和单子操作对应不同修订值，语言特性也有自己的宏。
+- id: cpp_022
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - feature_test
+  difficulty: 3
+  title: 跨版本编译
+  prompt: 同一头文件要兼容 C++23 和部分实现 C++26 的工具链。哪些策略可靠？
+  options:
+  - key: A
+    text: 按 __GNUC__ 一项推断标准库能力
+  - key: B
+    text: '用 #if 在解析前移除未支持的包索引'
+  - key: C
+    text: 只要定义了绑定宏就启用绑定包
+  - key: D
+    text: 在两种模式下分别编译并比较结果
+  answer:
+  - B
+  - D
+  explanation: 编译器版本无法确定所选库。普通结构化绑定早已存在，绑定包要查修订值。
+- id: cpp_023
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - academy
+  - feature_test
+  difficulty: 3
+  title: 双特性开关
+  prompt: 实现同时出现 [head,...tail] 和 tail...[0]。写出检查两个宏的预处理条件，说明只有索引支持时如何回退，并设计一个等价性测试。
+  rubric_points:
+  - id: p1
+    text: 给出索引阈值
+    weight: 30
+  - id: p2
+    text: 给出绑定阈值与联合条件
+    weight: 40
+  - id: p3
+    text: 给出旧路径及同输入验证
+    weight: 30
+  model_answer: '用 #if defined(__cpp_pack_indexing) && __cpp_pack_indexing >= 202311L && defined(__cpp_structured_bindings)
+    && __cpp_structured_bindings >= 202411L。任一不足走 #else，对至少两项的 std::array 使用 std::get<1>(row)，最后 #endif。用 {4,8,3}
+    分别编译新旧路径，均应返回 8。'
+  explanation: 只测一个宏会把另一个特性尚未实现的编译器带入新分支。
+- id: cpp_024
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 命中后尝试独占
+  prompt: Rust 2024 中 c 是 RefCell::new(Some(4))。执行 if let Some(_) = *c.borrow() { println!("{}", c.try_borrow_mut().is_ok());
+    }; 会怎样？
+  options:
+  - key: A
+    text: 打印 true
+  - key: B
+    text: 打印 false
+  - key: C
+    text: 编译失败
+  - key: D
+    text: 必定 panic
+  answer:
+  - B
+  explanation: 命中分支内临时 Ref 仍然有效。try 版本返回错误，通配符不会释放守卫。
+- id: cpp_025
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 同一空槽的四种检查
+  prompt: 2024 中 c 为 RefCell::new(None::<u8>)。各方案独立，均在失败分支立即调用 c.try_borrow_mut()。哪些能成功？
+  options:
+  - key: A
+    text: if let Some(_) = *c.borrow() 的 else
+  - key: B
+    text: match *c.borrow() 的 None 臂
+  - key: C
+    text: 先 let x = *c.borrow(); 再 if let Some(_) = x 的 else
+  - key: D
+    text: 先 let r = c.borrow(); 再 if let Some(_) = *r 的 else，未显式 drop
+  answer:
+  - A
+  - C
+  explanation: A 在失败时释放临时守卫。C 的复制语句已结束。B 的守卫跨越匹配臂，D 的具名守卫仍在作用域内。
+- id: cpp_026
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 跨版本返回长度
+  prompt: 局部 c 是 RefCell<Vec<u8>>，函数以 c.borrow().len() 返回 usize。解释 2021 的 E0597、2024 的变化，并写出兼容两版的修复。
+  rubric_points:
+  - id: p1
+    text: 指出临时 Ref 与局部 c 的析构冲突
+    weight: 30
+  - id: p2
+    text: 说明新版尾表达式清理顺序
+    weight: 40
+  - id: p3
+    text: 给出先保存长度的代码
+    weight: 30
+  model_answer: 2021 中尾表达式的 Ref 要到 c 销毁后才清理，析构仍需访问 c，故拒绝。2024 先析构临时 Ref 再销毁 c。写 let len = c.borrow().len();
+    len 即可让守卫在分号处释放。
+  explanation: 返回的整数不携带引用，问题出在求值过程中创建的守卫。
+- id: cpp_027
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 失败的第二关
+  prompt: 2024 中 let mut q = Some(3); let mut hits = 0; if let Some(x) = q.take() && x > 3 && { hits += 1;
+    true } {} 执行后 (q,hits) 是什么？
+  options:
+  - key: A
+    text: (Some(3),0)
+  - key: B
+    text: (None,1)
+  - key: C
+    text: (Some(3),1)
+  - key: D
+    text: (None,0)
+  answer:
+  - D
+  explanation: take 先清空槽，严格大于判断失败，计数表达式被跳过。
+- id: cpp_028
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 最后一次读取
+  prompt: 2024 中 q 为可变 Option<String>，条件为 if let Some(s) = q.as_ref() && !s.is_empty()。哪些独立的分支体可以编译？
+  options:
+  - key: A
+    text: println!("{s}"); q.take();
+  - key: B
+    text: q.take(); println!("{s}");
+  - key: C
+    text: let n = s.len(); q.take(); println!("{n}");
+  - key: D
+    text: let b = s.as_bytes(); q.take(); println!("{}", b[0]);
+  answer:
+  - A
+  - C
+  explanation: 整数长度独立于字符串。B 和 D 的后续读取要求共享借用跨越可变访问。
+- id: cpp_029
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 只消费合法文本
+  prompt: 可变 q 为 Option<String>。仅当文本能解析为正 u16 时清空，否则原样保留。写 2024 条件链，解释为何可变访问合法，并比较 C++17 移动构造 optional<string>
+    的源状态。
+  rubric_points:
+  - id: p1
+    text: 先借用再解析并检查正数
+    weight: 30
+  - id: p2
+    text: 解释最后使用点和失败保留
+    weight: 40
+  - id: p3
+    text: 指出 C++ 源仍有值及字符串状态
+    weight: 30
+  model_answer: if let Some(s) = q.as_ref() && let Ok(n) = s.parse::<u16>() && n > 0 { q.take(); } 解析后无需再访问
+    s，成功路径可独占 q。失败路径未调用 take。C++ 从有值的 optional 移动构造后源仍有值，内部字符串有效但状态未指定。
+  explanation: 短路只阻止后续求值。把破坏性操作放在成功分支才能保留失败输入。
+- id: cpp_030
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 扣减后拒绝
+  prompt: let mut q = Some(12); let r = q.take_if(|v| { *v -= 5; *v < 7 }); 最终 (r,q) 是什么？
+  options:
+  - key: A
+    text: (Some(7),None)
+  - key: B
+    text: (None,Some(12))
+  - key: C
+    text: (None,Some(7))
+  - key: D
+    text: (Some(12),None)
+  answer:
+  - C
+  explanation: 减完恰为 7，严格小于不成立。谓词通过可变引用写入的值保留。
+- id: cpp_031
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 可选上限的等价式
+  prompt: cap 为 Option<u32>，x 为 u32。哪些表达式对所有输入都等价于 cap.is_none_or(|m| x <= m)？
+  options:
+  - key: A
+    text: cap.is_some_and(
+  - key: B
+    text: m
+  - key: C
+    text: ' x <= m)'
+  - key: D
+    text: 'cap.map_or(true, '
+  answer:
+  - B
+  - D
+  explanation: 缺省上限允许所有值。B 明确默认值，D 排除存在且超限的情况。C 在缺省且 x 为正时错误。
+- id: cpp_032
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 不复制名单
+  prompt: allow 为仍需复用的 Option<Vec<u8>>，q 为可变 Option<u8>。名单缺省时任意值可取，名单存在时仅取成员。写出返回被取值的表达式，说明空名单和空槽的区别。
+  rubric_points:
+  - id: p1
+    text: 借用名单且不克隆
+    weight: 30
+  - id: p2
+    text: 正确组合 take_if 与缺省规则
+    weight: 40
+  - id: p3
+    text: 区分空名单和空槽的调用路径
+    weight: 30
+  model_answer: q.take_if(|x| allow.as_ref().is_none_or(|a| a.contains(x)))。as_ref 保留名单所有权。Some(vec![]) 对任何已有值都返回
+    false，值留在槽中。空槽不执行外层谓词，直接返回 None。
+  explanation: None 与存在但长度为零的集合表示不同策略。
+- id: cpp_033
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 2
+  title: 哪个错误无法构造
+  prompt: rustc 1.100.1 下，函数返回 Result<u8,E>，调用方直接写 let Ok(v) = f();。下列哪个 E 使该模式不可失败？
+  options:
+  - key: A
+    text: ()
+  - key: B
+    text: Option<!>
+  - key: C
+    text: '!'
+  - key: D
+    text: bool
+  answer:
+  - C
+  explanation: '! 无值。Option<!> 仍可构造 None，另两项也都有值。'
+- id: cpp_034
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 升级记录审阅
+  prompt: 从旧工具链迁到 rustc 1.100.1，哪些记录准确？
+  options:
+  - key: A
+    text: 1.100.0 稳定了 Vec::new_in 等分配器接口
+  - key: B
+    text: 必须启用 2024 才可写 Result<u8,!>
+  - key: C
+    text: 1.100.1 修复部分 Iterator 实现推断回归
+  - key: D
+    text: 1.100.0 才首次允许 fn stop() -> !
+  answer:
+  - A
+  - C
+  explanation: 一般位置使用 ! 的稳定时间晚于发散函数返回位置。此处的类型与库变化并不要求切换 edition。
+- id: cpp_035
+  type: short_answer
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - academy
+  - rust_cpp
+  difficulty: 3
+  title: 指定分配器能否固定地址
+  prompt: 同事用 Vec::new_in(System) 保存字节，认为连续 push 后首元素地址必然不变。解释接口的保证，给出已知最多 1024 字节时避免 push 扩容的方案，并对照 C++ vector。
+  rubric_points:
+  - id: p1
+    text: 区分分配器选择和容量
+    weight: 30
+  - id: p2
+    text: 给出预分配和长度约束
+    weight: 40
+  - id: p3
+    text: 说明 C++ 重分配失效与 Rust 借用冲突
+    weight: 30
+  model_answer: System 选择分配器，不承诺原地增长。用 Vec::<u8, _>::with_capacity_in(1024, System)，只 push 且总数不超过 1024，就不会因
+    push 扩容。C++ vector 重分配会使旧元素引用失效。安全 Rust 若在 push 后还使用原元素引用，独占与共享借用冲突，即使提前预留也会被拒绝。
+  explanation: 分配行为和编译器对方法接收者的借用检查需要分别论证。
+- id: cpp_036
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - move
+  - moved-from
+  - nrvo
+  - value-category
+  difficulty: 2
+  title: 移动语义、移动后对象状态与 NRVO 误区
+  prompt: 关于 C++ 移动语义、移动后对象状态与返回值优化（NRVO），以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`std::move(x)` 本身不搬运任何内存数据，只是把表达式转为右值（xvalue），真正的资源接管由后续选中的移动构造或移动赋值函数执行'
+  - key: B
+    text: 在函数 `void consume(std::string&& s)` 的函数体内，有名字的形参表达式 `s` 属于左值；若要继续以移动方式传递给下游函数，需要显式写 `std::move(s)`
+  - key: C
+    text: 执行 `std::vector<int> a{1, 2}; auto b = std::move(a);` 后，`a` 仍处于有效但状态未指定（valid but unspecified）的状态：调用
+      `a.clear()` 或重新赋值均合法，但直接访问 `a[0]` 不保证满足前置条件
+  - key: D
+    text: 函数按值返回局部对象 `local` 时，显式写 `return std::move(local);` 可提示编译器优先执行具名返回值优化（NRVO），从而避免返回路径发生移动构造
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    理解移动语义的关键在于分清**类型转换**（`std::move`）、**值类别**（有名字即左值）与**真正的构造调用**。
+
+    - **正确选项 A**：`std::move` 只是一个产生右值引用的类型转换；如果目标类型没有移动构造（或被 `const` 拦住），即使写了 `std::move` 也会走拷贝或什么都不搬。
+    - **正确选项 B**：C++ 规则明确：只要表达式有名字，即使其声明类型是右值引用 `T&&`，该表达式的值类别仍是左值（lvalue），防止在函数体里无意间多次“偷走”同一参数资源。
+    - **正确选项 C**：按 C++ 标准 `[lib.types.movedfrom]`，标准库对象被移动后（除非另有规定）仍有效但状态未指定：可以安全析构、重新赋值、调用无前置条件的操作（如 `clear()`、`empty()`、`size()`），但不可直接假设 `a.size() > 0` 而越界访问 `a[0]`。
+    - **排除 D**：恰恰相反！`return std::move(local);` 使返回表达式不再是局部对象名，从而**妨碍（禁用）NRVO 拷贝消除**，迫使编译器至少做一次移动构造；直接写 `return local;` 在可消除时实现零拷贝/零移动，即便无法 NRVO 也会按语言规则自动隐式尝试移动。
+- id: cpp_037
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - raii
+  - smart-pointers
+  - unique_ptr
+  - shared_ptr
+  - rule-of-zero
+  difficulty: 2
+  title: RAII 边界、智能指针线程安全与拷贝语义
+  prompt: 关于 C++ RAII 惯用法与智能指针，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: RAII 对象在正常离开作用域或异常栈展开（stack unwinding）时都会自动调用析构函数释放资源；但若程序通过 `std::abort()` 或 `std::_Exit()` 直接终止，局部对象析构函数不会被执行
+  - key: B
+    text: 当多个线程各自持有指向同一对象的 `std::shared_ptr<T>` 副本时，控制块的原子引用计数同步机制会一并保护 `*ptr` 内部普通成员的并发读写，无需额外加锁
+  - key: C
+    text: “Rule of Zero” 建议业务类应尽量手写析构函数、拷贝构造与移动赋值函数来精确掌控堆内存，避免依赖标准容器与智能指针
+  - key: D
+    text: 拷贝一个 `std::shared_ptr<Widget>` 会使两个句柄共同拥有同一个 `Widget` 实例；而拷贝一个 `std::vector<int>` 则会构造一份独立的元素序列副本
+  answer:
+  - A
+  - D
+  explanation: |-
+    把“指向”和“拥有”、把“控制块线程安全”和“所指对象线程安全”分开，是读懂所有权代码的核心方法。
+
+    - **正确选项 A**：RAII 覆盖正常路径与异常展开（前提是异常被捕获或展开发生），但并非所有进程终止路径都会执行析构——例如 `std::abort()`、`std::_Exit()`、收到 `SIGKILL` 均直接终止进程，不会清理栈上 RAII 对象（如未刷盘的缓冲文件句柄）。
+    - **正确选项 D**：`shared_ptr` 的拷贝是共享所有权句柄（递增引用计数，仍指向同一目标对象）；`vector<int>` 是值语义容器，拷贝会分配独立缓冲区并复制每个 `int` 元素。
+    - **排除 B**：经典并发陷阱！`std::shared_ptr` 仅保证其**控制块引用计数**的增减是线程安全的，**绝不自动同步**所指向的 `*ptr` 业务数据；多线程并发读写 `*ptr` 仍构成 data race（UB），必须另行加锁或采用不可变发布。
+    - **排除 C**：把 Rule of Zero 的含义完全说反了。Rule of Zero 主张业务类应优先组合标准容器与智能指针，**不要手写**析构/拷贝/移动等特殊成员函数，让编译器自动生成的默认版本管理资源；只有专门封装底层裸资源的句柄类才需要遵循 Rule of Five。
+- id: cpp_038
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - polymorphism
+  - overload
+  - override
+  - slicing
+  - pure-virtual
+  difficulty: 2
+  title: 重载与覆盖、纯虚函数及对象切片辨析
+  prompt: 关于 C++ 多态、虚函数覆盖与继承语义，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 纯虚函数（`= 0`）仅用于声明抽象接口契约，C++ 语法不允许在类外为其提供函数体定义；若基类将析构函数声明为纯虚函数，链接器会自动跳过基类析构调用
+  - key: B
+    text: 函数重载由编译器在编译期根据候选函数集与实参类型静态决议；通过基类指针或引用调用虚函数时，覆盖版本在运行期按对象实际动态类型分派
+  - key: C
+    text: 在派生类成员函数后标注 `override` 可让编译器严格检查是否覆盖了基类虚函数；若基类虚函数带 `const` 而派生类遗漏 `const`，加 `override` 会在编译期立即报错而非静默隐藏
+  - key: D
+    text: 将派生类对象按值传递给 `void f(Base b)` 或按值存入 `std::vector<Base>` 会发生对象切片（Object Slicing），派生类独有成员与动态类型信息均会丢失
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    多态题最容易混淆的是**编译期绑定（重载/默认参数/按值切片）**与**运行期分派（指针或引用调用虚函数）**。
+
+    - **正确选项 B**：重载（overloading）属于静态多态/编译期决议，覆盖（overriding）配合基类指针或引用才触发动态多态。
+    - **正确选项 C**：遗漏 `const`（或参数类型细微差异）会让派生类无意中声明一个新函数并隐藏基类同名函数，不会进入虚表覆盖；养成写 `override` 的习惯能把这类隐蔽 bug 100% 提前到编译期暴露。
+    - **正确选项 D**：按值构造 `Base` 只会调用 `Base` 的拷贝/移动构造函数，拷贝基类子对象部分，派生类扩展字段被“切掉”，且新对象的动态类型变成 `Base`；需要多态存储时应使用 `std::vector<std::unique_ptr<Base>>`。
+    - **排除 A**：纯虚函数**完全可以提供类外定义**（且纯虚析构函数 `virtual ~Base() = 0;` **必须**提供定义，否则派生类析构链调用 `~Base()` 会报链接错误）；派生类也可以通过 `Base::func()` 显式调用纯虚函数的默认实现。
+- id: cpp_039
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - unordered_map
+  - rehash
+  - deque
+  - iterator-invalidation
+  difficulty: 2
+  title: unordered_map rehash 与 deque 的内存及失效规则
+  prompt: 关于 `std::unordered_map` 与 `std::deque` 的底层布局和迭代器/引用失效规则，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 当 `std::unordered_map` 插入新键触发 `rehash` 时，所有既有迭代器都会失效，但指向既有元素的引用与指针仍然有效（被删除元素除外）
+  - key: B
+    text: 因为 `std::deque` 不使用一整块连续内存，所以在其两端执行 `push_front` 或 `push_back` 时，既有元素的迭代器与引用都不会失效
+  - key: C
+    text: '`std::deque` 支持头部与尾部均摊 $O(1)$ 增删以及 $O(1)$ 随机访问，但底层由分段内存块组成、整体并非连续缓冲区，因此不能把 `&dq[0]` 当作连续数组传给 C 接口'
+  - key: D
+    text: '`std::unordered_map` 的 `erase` 操作不会触发 `rehash`，仅使指向被删元素的迭代器与引用失效，其余未删元素的引用和迭代器仍有效'
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    不同容器的失效规则完全由底层数据结构决定，切忌把 `vector` 的直觉直接套到 `deque` 或 `unordered_map` 上。
+
+    - **正确选项 A**：标准要求 `std::unordered_map` 采用节点式存储（bucket 挂链表节点），`rehash` 只是重新分配桶数组并重挂节点指针，节点本身的内存地址不变——因此所有迭代器失效，但元素的指针与引用依然保持有效。
+    - **正确选项 C**：`std::deque` 通常由中控指针数组（map of fixed-size chunks）管理多段小块内存，能通过一次除法/取模实现 $O(1)$ 随机访问和两端 $O(1)$ 增删，但整体不连续（标准也因此不提供 `deque::data()`）。
+    - **正确选项 D**：`unordered_map::erase` 只摘除并销毁目标节点，标准明确规定不会引发 rehash，因此未删元素的迭代器、指针、引用全部保持有效。
+    - **排除 B**：极易踩坑！`std::deque` 在头部或尾部 `push_front`/`push_back` 时，**既有元素的引用和指针**确实保持有效，但内部中控指针数组可能扩容重分配，因此标准规定**所有迭代器都会失效**！说“迭代器与引用都不会失效”是错误的。
+- id: cpp_040
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - deadlock
+  - scoped_lock
+  - ub
+  - integer-overflow
+  difficulty: 2
+  title: 死锁预防、整数溢出与未定义行为认知
+  prompt: 关于 C++ 并发死锁防治与常见未定义行为（UB），以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 两线程分别按 `mtxA -> mtxB` 与 `mtxB -> mtxA` 顺序加锁容易形成环路死锁；统一全局加锁顺序或使用 C++17 的 `std::scoped_lock lk(mtxA,
+      mtxB);` 可避免该类死锁
+  - key: B
+    text: 有符号整数溢出（如 `INT_MAX + 1`）在 C++ 中属于未定义行为（UB），编译器可据此假设其永不发生并做激进优化；而无符号整数溢出则按 $2^n$ 模回绕，语义良定义
+  - key: C
+    text: 如果一段 C++ 程序在本地测试中连续运行多次均未崩溃（无 Segfault），就可以确认该程序不存在悬垂访问、越界或 data race 等未定义行为
+  - key: D
+    text: 函数返回局部变量的引用会留下悬垂引用；一旦调用方通过该引用读写已结束生命周期的栈对象，即触发未定义行为
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    工程上排查并发与 UB 问题，核心是区分“碰巧没炸”与“标准保证安全”。
+
+    - **正确选项 A**：消除“循环等待”条件即可破除多锁死锁：要么所有调用点严格按统一全局锁序加锁，要么借助 `std::scoped_lock`（内部使用无死锁多锁算法并在析构时自动 RAII 解锁）。
+    - **正确选项 B**：标准规定有符号溢出是 UB（例如 `-O2` 下 `x + 1 > x` 可能被直接常量折叠为 `true`），而无符号整数严格按模 $2^n$ 运算（良定义，但不自动意味着算法逻辑正确，仍需提防下溢回绕）。
+    - **正确选项 D**：局部对象在函数返回时析构，通过悬垂引用访问已死对象是典型的内存生命周期 UB。
+    - **排除 C**：UB 的含义是“标准对程序行为不做任何约束”——它可能崩溃、可能输出错误结果、也可能在低优化级别下“碰巧正常工作”，直到开启 `-O2`、更换平台或高并发压力下才集中爆发。**不崩溃绝不等于没有 UB**（应配合 ASan/UBSan/TSan 主动检测）。
+- id: cpp_041
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - vector
+  - priority_queue
+  - sort
+  - complexity
+  difficulty: 2
+  title: STL 扩容均摊、堆特性、排序稳定性与擦除失效
+  prompt: 关于常用 STL 容器与算法的复杂度及语义边界，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`std::vector` 采用几何倍率扩容，因此每一次 `push_back` 的单次最坏时间复杂度都严格保证为 $O(1)$，无需在低延迟路径提前 `reserve`'
+  - key: B
+    text: '`std::priority_queue<int>` 默认是最大堆，`top()` 为 $O(1)$、`push`/`pop` 为 $O(\log n)$，且不支持直接修改堆内任意已有元素的优先级；求数据流中最大的前
+      $k$ 个元素通常使用大小为 $k$ 的最小堆'
+  - key: C
+    text: '`std::sort` 保证等价元素的原始相对顺序不被打乱，因此多关键字排序时可直接用 `std::sort` 替代 `std::stable_sort`'
+  - key: D
+    text: 对 `std::vector` 执行中间位置的 `erase` 会使擦除点及其后的所有迭代器、引用与指针失效，但擦除点之前的既有元素引用与迭代器仍保持有效
+  answer:
+  - B
+  - D
+  explanation: |-
+    在量化与低延迟开发中，分清**均摊 vs 最坏**、**稳定 vs 不稳定**、**失效范围边界**是避免线上抖动与隐蔽逻辑错的基本功。
+
+    - **正确选项 B**：`std::priority_queue<int>` 默认比较器为 `std::less<int>`（最大堆），不提供按句柄更新中间元素优先级（decrease-key）的接口；Top-K 最大值问题维护大小为 $k$ 的反向最小堆（`std::greater<int>`），堆顶即当前第 $k$ 大门槛，总时间 $O(n \log k)$、空间 $O(k)$。
+    - **正确选项 D**：`vector::erase` 只需将擦除点之后的元素向前搬移，不会重新分配缓冲区，因此擦除点之前的元素地址未变、引用和迭代器继续有效，擦除点及之后（含 `end()`）全部失效。
+    - **排除 A**：混淆了**均摊复杂度**与**单次最坏复杂度**。几何扩容使连续 $n$ 次 `push_back` 的总搬迁为 $O(n)$、均摊 $O(1)$，但触发扩容的那单次 `push_back` 仍需分配新块并搬迁全部元素，耗时 $O(n)$——对低延迟尾延迟（P99）影响显著，应提前 `reserve`。
+    - **排除 C**：`std::sort` 不保证稳定性（常用 introsort 含快排/堆排，都会打乱等价元素相对顺序）；需要保序必须使用 `std::stable_sort`。
+- id: cpp_042
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - compilation
+  - linking
+  - templates
+  - unsigned-wrap
+  - data-race
+  difficulty: 2
+  title: 编译链接过程、无符号回绕与并发 data race 辨析
+  prompt: 关于 C++ 从源码到可执行文件的构建流程、无符号算术与并发数据竞争，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 头文件声明了普通函数 `void run();`，若忘记把实现它的 `.cpp` 加入链接列表，各调用文件编译通常能通过，最终在链接阶段报“未定义引用（undefined reference）”
+  - key: B
+    text: 无符号整数（如 `size_t`）减法下溢虽然标准规定按模 $2^n$ 回绕而不构成算术 UB，但倒序遍历空 `vector` 时写 `for (size_t i = v.size() - 1;
+      i >= 0; --i)` 会使 `i` 回绕为极大正数，导致死循环与越界访问 UB
+  - key: C
+    text: 模板函数通常把完整定义放在头文件中，是因为编译器需要在实例化该模板的翻译单元中看到完整定义（除非显式安排了模板实例化）
+  - key: D
+    text: 两个线程在无同步保护下同时对同一个普通 `int counter` 执行 `++counter`，因为 `int` 宽度不超过 64 位机器字长，所以不会构成 data race，最多只是计数值略偏小
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    把“编译错 / 链接错 / 运行期 UB”与“标准良定义回绕 / 业务逻辑越界”逐层拆开，是避免低级事故的关键。
+
+    - **正确选项 A**：编译期每个翻译单元只需知道函数声明（签名）即可生成调用指令并留出未解析符号；直到链接器拼装全部目标文件时，找不到对应函数定义实体才会报 `undefined reference`。
+    - **正确选项 B**：当 `v.empty()` 时 `v.size() - 1` 回绕为 `SIZE_MAX`（如 $2^{64}-1$），且无符号数 `i >= 0` 恒为真，循环永不终止并在循环体内用 `v[i]` 立刻越界触发 UB。无符号倒序惯用法应写 `for (size_t i = v.size(); i-- > 0; )`。
+    - **正确选项 C**：模板本身不是具体函数实体，只有被具体类型实参实例化后才生成机器码；因此定义通常放头文件，或由库作者在 `.cpp` 中针对有限类型做显式实例化（`template void f<int>();`）。
+    - **排除 D**：极高发误区！普通 `int` 的 `++` 是读-改-写三步操作；更重要的是在 C++ 内存模型下，**任何未同步的冲突访问（至少一方为写）作用于非原子对象，无论字节宽度多少，都是 data race（未定义行为）**，绝非“最多计数少加几次”——编译器甚至可以合法地把非原子读取提到循环外导致程序逻辑彻底失常。
+- id: cpp_043
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - memory-layout
+  - alignment
+  - alignas
+  - ebo
+  - vptr
+  difficulty: 2
+  title: 类对象内存布局、alignas 缓存行对齐与虚表开销辨析
+  prompt: 关于 C++ 对象内存布局、对齐控制、空类与虚函数表指针，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 类的非虚普通成员函数与 `static` 数据成员均不存放在每个对象实例内部，因此向类新增 10 个非虚成员函数不会增大 `sizeof(MyClass)`
+  - key: B
+    text: 在单继承多态类中每多声明一个 `virtual` 成员函数，该类每个对象实例的体积都会额外增加一个指针大小（64 位下多 8 字节）
+  - key: C
+    text: 在低延迟并发编程中，可使用 `alignas(64)` 将两个被不同核心高频写入的原子计数器隔离到不同缓存行（Cache Line），从而消除伪共享（False Sharing）
+  - key: D
+    text: 若空类 `Empty` 作为结构体的数据成员（非基类且未标注 C++20 `[[no_unique_address]]`），它至少占用 1 字节并可能触发额外对齐填充；而作为基类继承时通常可由空基类优化（EBO）消除额外体积
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    看透 C++ 对象的真实内存占用，就能既写得出紧凑的高频数据结构，又避得开缓存行伪共享与体积膨胀。
+
+    - **正确选项 A**：普通成员函数代码存放在程序代码段（`.text`），`static` 数据成员存放在全局静态存储区（`.data`/`.bss`），均由所有实例共享，不计入单个对象的 `sizeof`。
+    - **正确选项 C**：主流 x86-64 CPU 的缓存行大小通常为 64 字节，使用 `alignas(64)`（或 C++17 的 `std::hardware_destructive_interference_size`）可强制热点原子变量独占缓存行，避免跨核缓存一致性协议（MESI）乒乓抖动。
+    - **正确选项 D**：空类作为独立数据成员必须拥有独立地址故至少占 1 字节（后接 `int` 时还可能被填成 4 字节）；作为基类时编译器普遍应用 EBO 折叠为 0 额外开销（C++20 则允许对数据成员标注 `[[no_unique_address]]` 实现类似压缩）。
+    - **排除 B**：单继承下无论类有 1 个还是 20 个虚函数，每个对象实例通常都只保存 **1 个 `vptr`**，新增虚函数只会在类共享的 `vtable` 中增加条目，不增加实例体积。
+- id: cpp_044
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - string
+  - sso
+  - string_view
+  - c_str
+  - data
+  difficulty: 2
+  title: std::string SSO、std::string_view 切片与 C 接口互操作
+  prompt: 关于 `std::string`、`std::string_view` 及二者与 C 风格字符串接口交互的规则，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 对 `std::string_view sv` 调用 `sv.substr(pos, len)` 或 `sv.remove_prefix(n)` 均为 $O(1)$ 时间复杂度且不发生堆内存分配，因为它仅修改内部指针与长度字段
+  - key: B
+    text: 若函数仅需只读审视字符串内容且不将其转交给要求 NUL 结尾的 C API，形参优先使用按值传递的 `std::string_view` 可统一零拷贝接收 `std::string`、字符串字面量及字符数组切片
+  - key: C
+    text: 把函数返回的局部 `std::string` 隐式转换为 `std::string_view` 并作为函数返回值传出是安全的，因为编译器会自动将局部字符缓冲提升到静态只读区
+  - key: D
+    text: 自 C++17 起，`std::string::data()` 新增了返回非常量 `char*` 的重载（允许直接写入 `[0, size())` 区间且保证 `[size()]` 为 NUL），而将
+      `std::string_view::data()` 直接传给 `fopen`/`strcmp` 等期待 NUL 终止符的 C 函数存在越界读取隐患
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    `std::string_view` 是零拷贝解析文本/行情协议的利器，但必须严守两条纪律：**① 不能比它观察的底层缓冲活得更久；② 不能默认它以 NUL 结尾**。
+
+    - **正确选项 A**：与 `std::string::substr()` 每次拷贝新字符串（$O(len)$，长串还会堆分配）截然不同，`std::string_view::substr()` 只做指针加法与长度截断，纯 $O(1)$ 零分配。
+    - **正确选项 B**：按值传 `std::string_view`（仅两个寄存器大小，通常比传 `const std::string_view&` 更轻）能同时零拷贝接受 `"IF2612"` 字面量（避免像 `const std::string&` 那样构造临时 `std::string`）与既有 `std::string` / 子串视图。
+    - **正确选项 D**：C++17 放开了 `std::string::data()` 的非 `const` `char*` 版本，方便直接对接 `read()`/`recv()` 等 C 写入接口；而 `string_view` 可能只是大缓冲区的中间片段，末尾并无 NUL 字符，传给 C 字符串 API 极易越界读或崩溃。
+    - **排除 C**：函数返回指向局部 `std::string` 的 `std::string_view` 与返回局部引用本质相同——函数退出瞬间局部 `std::string` 析构，返回的 `string_view` 立刻悬垂（UB）；编译器绝不会把局部动态字符串神奇提升到静态区。
+- id: cpp_045
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - stl
+  - emplace_back
+  - push_back
+  - vector-bool
+  - proxy
+  difficulty: 2
+  title: emplace_back 与 push_back 辨析及 vector<bool> 边界
+  prompt: 关于 `std::vector::emplace_back`、`push_back` 以及 `std::vector<bool>`，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 使用 `emplace_back` 在容器尾部原地构造对象时，由于省去了临时对象的创建与搬移步骤，即使 `size()` 达到当前 `capacity()` 也不会引发缓冲区重分配或使既有迭代器失效
+  - key: B
+    text: 传入构造参数（如 `emplace_back(price, qty)`）时可在尾部就地构造，省去 `push_back(Order(price, qty))` 的临时对象移动/拷贝；但若传入已构造好的现成对象
+      `obj`，二者构造开销基本一致
+  - key: C
+    text: '遍历 `std::vector<bool> vb` 并原地修改时，`for (bool& b : vb)` 会因位代理临时对象无法绑定非 `const bool&` 而编译失败，需改写为 `for
+      (auto&& b : vb)` 或改用 `std::vector<uint8_t>`'
+  - key: D
+    text: '`emplace_back` 在底层通过 `std::allocator_traits::construct` 执行拷贝初始化，与 `push_back` 相同，会拒绝匹配元素类型的 `explicit`
+      单参数构造函数以防止隐式转换'
+  answer:
+  - B
+  - C
+  explanation: |-
+    不要把 `emplace_back` 当成无条件取代 `push_back` 的魔法银弹，也不要把 `std::vector<bool>` 当成普通 `std::vector<T>`。
+
+    - **正确选项 B**：`emplace_back` 真正省掉的是“从构造参数先造临时对象、再搬进容器”的那一步；如果手头已经有了一个现成左值 `Order o`，`vec.emplace_back(o)` 依然调用拷贝构造，和 `vec.push_back(o)` 成本一样（且 `emplace_back` 有时还容易因 `explicit` 构造带来可读性或安全隐患）。
+    - **正确选项 C**：`std::vector<bool>` 的迭代器解引用返回的是临时代理对象（右值）而非 `bool&`，因此 `for (bool& b : vb)` 直接编译报错；使用转发引用 `auto&&` 可以绑定该临时代理并经由其 `operator=` 回写底层比特位（更彻底的工程解法是避免 `vector<bool>`，改用 `std::vector<uint8_t>` 或 `std::bitset`）。
+    - **排除 A**：只要 `size() == capacity()`，无论是 `push_back` 还是 `emplace_back` 都会触发扩容重分配并使全部既有迭代器、指针、引用失效。
+    - **排除 D**：恰恰相反，`emplace_back` 底层通过 `allocator_traits::construct`（placement `new`）执行的是**直接初始化**，能够且确实会调用 `explicit` 构造函数（例如 `vector<vector<int>> v; v.emplace_back(10);` 会悄悄塞进一个长度 10 的全零向量）。
+- id: cpp_046
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - smart-pointers
+  - make_shared
+  - unique_ptr
+  - shared_ptr
+  - custom-deleter
+  difficulty: 2
+  title: 智能指针进阶：make_shared、数组形式与自定义删除器
+  prompt: 关于 C++ 智能指针的进阶机制与常见误用，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 托管动态数组 `new int[100]` 时应使用 `std::unique_ptr<int[]>`（或优先直接用 `std::vector<int>`）；若误用 `std::unique_ptr<int>(new
+      int[100])`，默认删除器会调用 `delete` 而非 `delete[]`，触发未定义行为（UB）
+  - key: B
+    text: 使用 `std::make_shared<T>(args...)` 可将控制块与对象合并为单次堆分配提升局部性，且能避免 C++17 以前 `foo(shared_ptr<T>(new T),
+      may_throw())` 因实参求值顺序未指定引发的内存泄漏；但若同时有长生命周期 `weak_ptr` 指向它，对象本体所占大块内存需等弱引用归零才能归还分配器
+  - key: C
+    text: 通过向 `std::shared_ptr<Base>` 传入 `new Derived()`，即便 `Base` 的析构函数不是 `virtual`，`shared_ptr` 仍能在销毁时正确调用
+      `~Derived()`，因为其控制块在构造瞬间按静态类型 `Derived*` 类型擦除并保存了对应删除器
+  - key: D
+    text: 在公有继承 `std::enable_shared_from_this<T>` 的类构造函数体内，由于基类子对象已先于派生类完成构造，此时直接调用 `shared_from_this()` 可将自身安全注册到异步事件循环中
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    深入理解智能指针的控制块布局、数组特化与类型擦除机制，能帮你在代码评审中一眼揪出隐蔽内存 bug。
+
+    - **正确选项 A**：`std::unique_ptr<T[]>` 偏特化版本默认使用 `std::default_delete<T[]>`（内部调用 `delete[]`）并提供 `operator[]`；若误用非数组版 `unique_ptr<T>` 接管 `new T[]`，配对错用 `delete` 属于标准 UB。
+    - **正确选项 B**：完整总结了 `std::make_shared` 的两大优势（单次分配 + 异常安全）与一大权衡（与 `weak_ptr` 共存时对象内存块延迟释放；另注：`make_shared` 也不支持传入自定义删除器）。
+    - **正确选项 C**：这是 `shared_ptr` 与 `unique_ptr` 的一处精妙差异：`shared_ptr<Base> p(new Derived());` 的模板构造函数拿到的是 `Derived*`，因此类型擦除存进控制块的是 `delete static_cast<Derived*>(ptr)`；即便 `~Base()` 非虚也能正确析构 `Derived`！（注意：`unique_ptr<Base>(new Derived())` 没有控制块类型擦除，如果 `~Base()` 非虚则直接 UB；工程上多态基类仍应一律声明 `virtual ~Base()`）。
+    - **排除 D**：在构造函数运行期间，管理当前对象的 `shared_ptr` 尚未构造完成，内部 `weak_ptr` 仍为空，此时调用 `shared_from_this()` 会抛出 `std::bad_weak_ptr`。
+- id: cpp_047
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - lambda
+  - capture
+  - move-capture
+  - dangling-reference
+  - function-pointer
+  difficulty: 2
+  title: Lambda 捕获安全、初始化捕获与函数指针转换
+  prompt: 关于现代 C++（C++14/17）Lambda 表达式的捕获机制与生命周期边界，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 若使用 `[&]` 捕获了当前栈帧的局部变量，并把该 Lambda 存入全局回调表或异步任务队列使其存活超过当前函数作用域，后续调用该 Lambda 将访问悬垂引用构成 UB
+  - key: B
+    text: 在类成员函数中声明 `[=]` 按值默认捕获时，闭包会按值拷贝当前对象 `*this` 及被访问成员的独立副本，因此将闭包投递至异步回调队列后，即便原对象析构仍可正常访问成员数据
+  - key: C
+    text: 借助 C++14 的广义初始化捕获 `[ptr = std::move(up)]()`，可以将只移动不可拷贝的资源（如 `std::unique_ptr`）安全地移入 Lambda 闭包内部持有
+  - key: D
+    text: 无捕获的 Lambda（如 `[](int a, int b){ return a + b; }`）可隐式转换为匹配签名的普通 C 函数指针，而捕获了任意变量的闭包因携带状态无法转为普通函数指针
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    Lambda 并非特殊黑盒，它就是编译期生成的局部仿函数类；所有生命周期与类型规则都直接由闭包成员变量推导出来。
+
+    - **正确选项 A**：`[&]` 保存的是指向局部栈变量的引用，一旦外层函数返回栈帧销毁，引用立即悬垂；凡是会逃逸出当前作用域（异步线程、返回值、回调注册表）的 Lambda，应避免盲目写 `[&]`。
+    - **正确选项 C**：C++11 捕获列表不支持移动语义，导致 `unique_ptr` 很难装进 Lambda；C++14 引入的初始化捕获（init-capture）`[ptr = std::move(up)]` 直接在闭包成员初始化时执行移动构造，注意含 `unique_ptr` 成员的闭包自身也将变成只移动类型（无法装入要求可拷贝的 `std::function`，需用 C++23 `std::move_only_function` 或改用 `shared_ptr`）。
+    - **正确选项 D**：无捕获 Lambda 不需要 `this` 状态指针，编译器会为其生成到对应签名普通函数指针的隐式转换函数（对接 C 回调库如 `qsort`/POSIX API 极方便）；带捕获的 Lambda 需要绑定闭包实例状态，无法降级为裸函数指针。
+    - **排除 B**：成员函数里的 `[=]` 只按值捕获裸指针 `this`，绝不拷贝 `*this`；需要拷贝整个对象必须显式写 C++17 的 `[*this]`，或配合 `shared_from_this()` / `weak_from_this()` 管理生命周期。
+- id: cpp_048
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - modern-cpp
+  - optional
+  - variant
+  - span
+  - polymorphism
+  - final
+  - virtual-inheritance
+  difficulty: 2
+  title: 现代词汇类型与高级多态/继承规则综合辨析
+  prompt: 关于现代 C++ 词汇类型与面向对象继承多态的高级规则，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`std::variant<A, B, C>` 在编译期即可确定所占栈/内联大小（按最大候选类型对齐并附加类型索引标签），配合 `std::visit` 可实现无堆分配、编译期检查完备性的静态多态分发'
+  - key: B
+    text: 在基类的构造函数或析构函数执行期间，调用虚函数不会分派至派生类的覆盖版本，因为此时派生类子对象尚未构造或已经析构
+  - key: C
+    text: '在菱形虚继承结构（`B : virtual A`，`C : virtual A`，`D : B, C`）中，由最底层派生类 `D` 直接负责初始化共享的虚基类 `A`，中间类 `B` 与 `C`
+      对 `A` 的构造初始化调用在构造 `D` 时会被忽略'
+  - key: D
+    text: 对不再需要被进一步派生的热点实现类或虚方法添加 `final`，既能在编译期阻止误继承/误重写，又能帮助编译器在持有具体类指针或引用时实施去虚化（Devirtualization）甚至内联优化
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    这四条分别涵盖现代低延迟 C++ 常用的无堆多态方案（`std::variant` + `std::visit`）与传统面向对象的三条核心硬规则（构造/析构虚调用、虚基类初始化权、`final` 去虚化），**全部正确**。
+
+    - **正确选项 A**：在量化行情/回报分发等已知封闭类型集合场景中，`std::variant` + `std::visit` 避免了虚继承指针解引用与堆分配，且新增消息类型时若 `visitor` 未覆盖所有分支会直接编译报错，安全性与缓存友好性俱佳。
+    - **正确选项 B**：构造基类时对象动态类型是基类，析构基类时派生类已销毁、动态类型退回基类，故虚调用均绑定到当前层级（绝不调用派生类重写版）。
+    - **正确选项 C**：虚继承的核心语义保证共享基类只构造一次且归属明确，因此标准强制由最底层派生类 `D` 统一初始化虚基类 `A`。
+    - **正确选项 D**：`final` 既表达设计意图（封闭扩展），又向优化器提供“无未知子类”的静态证明，使通过 `FinalClass*`/`FinalClass&` 的调用可去虚化并内联。
+- id: cpp_049
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - cas
+  - aba
+  - call_once
+  - singleton
+  difficulty: 3
+  title: 无锁 CAS 原语、ABA 风险与单次线程安全初始化
+  prompt: 关于无锁 CAS 操作（`compare_exchange_weak`/`strong`）、ABA 问题以及线程安全单次初始化机制，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`compare_exchange_weak` 允许发生虚假失败（因此必须配合重试循环使用），而 `compare_exchange_strong` 保证不会虚假失败，更适合不在循环中的单次状态切换判断'
+  - key: B
+    text: 当 `compare_exchange_weak` 或 `compare_exchange_strong` 返回 `false` 时，会自动将原子对象当前观测到的最新值覆盖写入引用参数 `expected`
+  - key: C
+    text: 对于无锁链表或栈中的指针 CAS，将内存序提升至 `std::memory_order_seq_cst` 并改用 `compare_exchange_strong`，可检测出节点地址被释放后重新分配复用的
+      ABA 场景
+  - key: D
+    text: C++11 提供的 `std::call_once`（配合 `std::once_flag`）与函数内局部 `static` 变量（Meyer 单例）均保证初始化函数在多线程竞争下至多成功执行一次，且若首次初始化抛出异常，后续等待线程会继续重试初始化
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    写对无锁与单次初始化代码，关键是把**硬件原语语义（weak/strong、expected 回写）**与**算法层生命周期问题（ABA）**严格区分开。
+
+    - **正确选项 A**：在重试循环里优先用 `compare_exchange_weak`（避免在 ARM/RISC-V 等 LL/SC 平台上产生双层循环）；如果逻辑只需要尝试一次 CAS（例如 `if (state.compare_exchange_strong(IDLE, RUNNING))`），则用 `strong` 避免因虚假失败错失执行权。
+    - **正确选项 B**：无论 `weak` 还是 `strong`，失败时都会把最新值写回 `expected`（这同时省去了一次多余的 `load()`，也防止调用者忘记更新而死循环）。
+    - **正确选项 D**：`std::call_once` 与 C++11+ 块作用域 `static` 均内置同步与异常重试语义，比手写双检锁（DCL）简洁且不易出错；`std::call_once` 还更适合延迟初始化类成员变量（而非全局单例）。
+    - **排除 C**：ABA 是“值/地址复用导致的状态身份混淆”，与内存序强弱（`seq_cst`）或 CAS 是否虚假失败（`strong`）无关，必须借助版本号标记指针（Tagged Pointer）或安全内存回收（Hazard Pointers / Epoch）来解决。
+- id: cpp_050
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - compilation
+  - linking
+  - siof
+  - extern-c
+  - include-guard
+  difficulty: 2
+  title: 静态初始化顺序灾难、extern "C" 与头文件防重包含
+  prompt: 关于跨翻译单元静态初始化、`extern "C"` 链接规范以及 `#pragma once` 与 `#ifndef` 宏守卫，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 不同 `.cpp` 翻译单元中定义的非局部全局静态对象，C++ 标准保证严格按照文件名字母顺序依次完成动态初始化，因此可放心在 `b.cpp` 的全局对象构造函数中引用 `a.cpp` 的全局对象
+  - key: B
+    text: 静态初始化顺序灾难（Static Initialization Order Fiasco）源于跨翻译单元非局部静态对象动态初始化次序未指定；经典修复方式是“首次使用时构造（Construct-On-First-Use）”，即封装为函数内局部
+      `static` 变量（或使用 C++20 `constinit` 保证编译期常量初始化）
+  - key: C
+    text: '`extern "C"` 会禁用 C++ 的名字修饰（Name Mangling）并采用 C 链接约定，使 C 与 C++ 目标文件能互相解析符号；也正因不再把参数类型编入符号名，同一作用域下不能将两个重载函数同时声明为
+      `extern "C"`'
+  - key: D
+    text: '`#pragma once` 并非 ISO C++ 标准指令（尽管主流编译器普遍支持），在硬链接、符号链接或复制的多份相同头文件并存时可能失效；传统 `#ifndef` 宏守卫完全符合标准但需防止宏名撞车——且两者都只能防止单个翻译单元内重复展开头文件，无法解决跨
+      `.cpp` 定义非 `inline` 函数的 ODR 链接冲突'
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    大型 C++ 工程（尤其对接 C 交易所行情/交易动态库）里，构建与初始化期的隐蔽问题往往比业务逻辑本身更难排查。
+
+    - **正确选项 B**：同一 `.cpp` 内非局部静态对象按定义顺序初始化，但**不同 `.cpp` 之间**的动态初始化顺序完全未指定（甚至会随链接器目标文件排列顺序变化！）。把全局对象改写成返回函数内 `static` 引用的访问器（Construct-On-First-Use），可确保被依赖对象在首次访问时必然先完成初始化（另需注意析构逆序问题，必要时在进程退出前显式清理）。
+    - **正确选项 C**：C++ 支持函数重载的底层机制是 Name Mangling（把参数类型、命名空间、类名编进导出符号，如 `_Z3fooi` vs `_Z3food`）。加上 `extern "C"` 后符号直接导出为裸名 `foo`，既能无缝对接 C 库与 `dlsym`，也自然无法在链接层区分同名重载函数。
+    - **正确选项 D**：精准对比了 `#pragma once` 与 `#ifndef` 的权衡，并点明两者共同边界——它们工作在**预处理阶段**、作用域限于单个翻译单元，绝不能替代 `inline` 或声明/定义分离来消除跨翻译单元的链接期 `multiple definition`。
+    - **排除 A**：标准明确未指定跨翻译单元的动态初始化次序，按链接顺序不同随时可能读取到尚未构造的零内存甚至崩溃。
+- id: cpp_051
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - ub
+  - optimization
+  - strict-aliasing
+  - integer-promotion
+  - signed-unsigned
+  difficulty: 3
+  title: -O2 UB 激进优化、严格别名规则与整型算术陷阱
+  prompt: 关于开启 `-O2` 优化后的未定义行为（UB）后果、严格别名规则（Strict Aliasing）与整型提升规则，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 若代码先解引用指针 `int v = *p;` 再判断 `if (!p) return;` ，优化器可由先前的解引用断定 `p != nullptr` 从而把后续判空分支整体消除
+  - key: B
+    text: 在 C++17 中，通过 `reinterpret_cast<uint32_t*>(&float_val)` 直接读取 `float` 的底层比特位违反严格别名规则（UB），在 `-O2` 下可能导致寄存器缓存错乱；安全且零开销的标准做法是使用
+      `std::memcpy`（现代编译器可优化为单条寄存器传送指令）或 C++20 `std::bit_cast`，而通过 `char*`/`unsigned char*`/`std::byte*` 检查对象字节表示属于标准允许的例外
+  - key: C
+    text: 表达式 `int(-1) < unsigned(1)` 求值为 `false`（有符号转无符号回绕为 `UINT_MAX`），而两个 `uint8_t` 相加前会先经整型提升转为 `int` 再计算
+  - key: D
+    text: 在 ISO C++17 中，向 `union { float f; uint32_t u; }` 写入成员 `f` 后再读取非活跃成员 `u` 属于标准明确良定义的类型双关（Type Punning），不存在任何
+      UB 风险
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    在高频交易系统（常涉及二进制协议解析、位级浮点编码与 `-O2`/`-O3` 极致优化）中，任何对 UB 的侥幸心理都会在升级编译器后变成生产事故。
+
+    - **正确选项 A**：解引用空指针是 UB，编译器在 `-O2` 下据此假设 `p` 非空并安全删去后面的死分支 `if (!p)`。
+    - **正确选项 B**：严格别名规则允许编译器假设互不兼容类型的指针（如 `float*` 与 `uint32_t*`）不指向同一内存，从而放心缓存或重排读写。通过 `reinterpret_cast` 跨类型别名读写会破坏该假设引发难以复现的 `-O2` 错算！标准允许的两条合规路径是：① 用 `std::memcpy(&bits, &f, sizeof(f))`（或 C++20 `std::bit_cast<uint32_t>(f)`），GCC/Clang 在 `-O2` 下会直接编译成零函数调用的 `movd` 指令；② 用 `char*` / `unsigned char*` / `std::byte*` 按字节访问底层对象表示。
+    - **正确选项 C**：准确总结了常规算术转换（同级有符号遇无符号转无符号）与窄整型提升（`uint8_t`/`short` 先升为 `int`）两大 C++ 算术基础规则。
+    - **排除 D**：这是极容易和 C99/C11 混淆的经典坑！C 语言允许通过 `union` 读非活跃成员做 type punning，但 **ISO C++ 标准明确规定读取 `union` 的非活跃成员属于未定义行为（UB）**（除标准布局结构体公共初始序列等极窄例外）；尽管部分编译器将其作为非标准扩展放行，在规范 C++ 中仍应统一使用 `std::memcpy` 或 `std::bit_cast`。
+- id: cpp_052
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - const
+  - pointer
+  - reference
+  - binding
+  difficulty: 1
+  title: const 指针语义与引用赋值绑定边界
+  prompt: |-
+    阅读以下 C++ 代码片段：
+
+    ```cpp
+    int x = 10, y = 20;
+    const int* p = &x;
+    int* const q = &x;
+    int& r = x;
+    ```
+
+    关于后续各条语句的编译与运行语义，以下哪项说法**正确**？
+  options:
+  - key: A
+    text: '`*p = 30;` 合法，而 `p = &y;` 会因 `p` 带有 `const` 修饰而编译报错'
+  - key: B
+    text: '`*q = 30;` 与 `p = &y;` 均合法，而 `q = &y;` 会因指针本身为 `const` 而编译报错'
+  - key: C
+    text: 执行 `r = y;` 会把引用 `r` 重新绑定到 `y`，因此 `x` 的值仍保持 `10`
+  - key: D
+    text: '`const int* p` 与 `int const* p` 语义不同，前者限定指针变量 `p` 本身不可修改'
+  answer:
+  - B
+  explanation: |-
+    判断指针的 `const` 归属只需**从右向左读**：`const int* p`（等价于 `int const* p`）是“指向常量 `int` 的指针”，`int* const q` 是“指向 `int` 的常量指针”。
+
+    - **正确选项 B**：`p` 本身可变，因此 `p = &y;` 合法；`q` 指向的是非 `const` 的 `int`，因此 `*q = 30;` 合法（会改写 `x`），而 `q` 本身不可重新指向，故 `q = &y;` 编译失败。
+    - **排除 A**：说反了 `const int*` 的语义——`*p` 只读（`*p = 30;` 编译报错），但 `p` 可以换目标（`p = &y;` 合法）。
+    - **排除 C**：引用在初始化时必须绑定对象，之后**永远不能换绑**；`r = y;` 是给被引用对象 `x` 赋值，执行后 `x` 变为 `20`。只有指针可以为空、可以重新指向其他对象。
+    - **排除 D**：`const int*` 与 `int const*` 在 C++ 类型系统中完全等价，均表示“不能通过该指针修改目标对象”，真正修饰指针本身不可变的是 `int* const`。
+- id: cpp_053
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - move
+  - const
+  - value-category
+  - overload-resolution
+  difficulty: 2
+  title: 对 const 对象调用 std::move 的重载决议
+  prompt: |-
+    假设头文件齐全，阅读以下 C++ 代码：
+
+    ```cpp
+    struct Buffer {
+        std::vector<int> data;
+        Buffer(std::vector<int> d) : data(std::move(d)) {}
+        Buffer(const Buffer&) { std::cout << "copy"; }
+        Buffer(Buffer&&) noexcept { std::cout << "move"; }
+    };
+
+    int main() {
+        const Buffer a({1, 2, 3});
+        Buffer b = std::move(a);
+    }
+    ```
+
+    该程序的编译与输出结果是什么？
+  options:
+  - key: A
+    text: 输出 `move`：`std::move(a)` 会强制将对象转为右值引用并剥离顶层 `const` 限定，从而在重载决议中优先匹配 `Buffer(Buffer&&)`
+  - key: B
+    text: 编译报错：标准库 `std::move` 的模板参数约束拒绝接收顶层 `const` 修饰的左值对象，防止调用方误移动只读实例
+  - key: C
+    text: 输出 `copy`：`std::move(a)` 产生 `const Buffer&&`，无法绑定非 `const` 形参 `Buffer&&`，转而匹配拷贝构造函数
+  - key: D
+    text: 编译通过但运行期触发未定义行为（UB）：`std::move(a)` 绑定到移动构造函数后，内部成员交换会篡改 `const` 对象的只读存储
+  answer:
+  - C
+  explanation: |-
+    `std::move(x)` 不会搬运数据，也不会剥离 `const`；它本质上是 `static_cast<std::remove_reference_t<T>&&>(x)`。
+
+    - **正确选项 C**：`a` 的类型是 `const Buffer`，因此 `std::move(a)` 的结果类型是 `const Buffer&&`（xvalue）。重载决议时，移动构造 `Buffer(Buffer&&)` 不能丢弃 `const` 限定，不可行；而拷贝构造 `Buffer(const Buffer&)` 的常量左值引用可以绑定右值（含 `const` 右值），于是静默退化为拷贝，输出 `copy`。工程上给需要被 move 的局部变量加 `const` 是经典性能暗坑。
+    - **排除 A**：`std::move` 绝不去除 `const`（那是 `const_cast` 的行为），因此不会命中 `Buffer(Buffer&&)`。
+    - **排除 B**：`std::move` 模板对 `const` 对象完全可以合法实例化，不会因调用 `std::move` 本身报错（仅当类型**显式删除**拷贝构造且只剩 `T&&` 移动构造时，后续构造才无法匹配而报错）。
+    - **排除 D**：既然最终走的是 `Buffer(const Buffer&)`，就不存在篡改只读对象内存或触发 UB 的问题。
+- id: cpp_054
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - raii
+  - smart-pointers
+  - shared_ptr
+  - weak_ptr
+  difficulty: 2
+  title: shared_ptr 循环引用泄漏与 weak_ptr::lock
+  prompt: 在某对象树结构中，`Parent` 与 `Child` 通过 `std::shared_ptr` 互相持有对方。当外部最后一个局部 `shared_ptr` 离开作用域后，监控发现两者析构函数均未执行且内存持续增长。关于根因与修复方案，以下哪项**最准确**？
+  options:
+  - key: A
+    text: 外部句柄销毁后两者强引用计数仍各自维持为 1 形成闭环无法归零；应将非拥有侧改为 `std::weak_ptr`，访问前调用 `lock()` 原子提升为临时 `std::shared_ptr`
+      再判空
+  - key: B
+    text: 将 `Parent` 与 `Child` 的析构函数均声明为 `virtual`，使 `std::shared_ptr` 控制块在析构链中能借助 RTTI 探测引用闭环并释放成对节点
+  - key: C
+    text: 将其中一侧改为 `std::weak_ptr` 后，在多线程环境下先调用 `if (!wp.expired())` 校验对象存活状态，随后直接通过 `*wp` 解引用即可访问目标对象
+  - key: D
+    text: 将双方的 `std::shared_ptr` 均替换为 `std::unique_ptr`，借助独占句柄的轻量语义在父子节点间共享同一对象所有权，同时省去控制块引用计数开销
+  answer:
+  - A
+  explanation: |-
+    `std::shared_ptr` 基于引用计数管理共享所有权，本身不带垃圾回收式的环检测器。
+
+    - **正确选项 A**：当外部 `shared_ptr` 析构时，`Parent` 和 `Child` 的强引用计数从 2 降为 1，互相保活导致析构永不触发。把非拥有侧（回指边）改为不增加强引用计数的 `std::weak_ptr` 可打破闭环；访问前必须调用 `auto sp = wp.lock();`，它以原子方式检查对象是否存活并临时加 1 保活，随后判空 `if (sp)` 即可安全使用。
+    - **排除 B**：虚析构函数解决的是“通过基类指针 `delete` 派生类对象”的析构分派问题，与引用计数环无关，`std::shared_ptr` 控制块也不具备基于 RTTI 的环检测能力。
+    - **排除 C**：第一，`std::weak_ptr` 根本没有重载 `operator*` / `operator->`，不能直接解引用；第二，多线程下“先 `expired()` 再 `lock()`”存在经典 TOCTOU 竞态窗口——两次调用之间对象可能已被另一线程销毁。
+    - **排除 D**：`std::unique_ptr` 表达的是**独占所有权**，不可拷贝共享，无法让两个所有者同时共同拥有同一对象。
+- id: cpp_055
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - polymorphism
+  - virtual
+  - default-argument
+  - override
+  difficulty: 2
+  title: 虚函数动态分派与默认实参静态绑定
+  prompt: |-
+    阅读以下 C++17 代码（假设头文件齐全）：
+
+    ```cpp
+    struct Base {
+        virtual void show(int x = 1) const { std::cout << "B:" << x; }
+        virtual ~Base() = default;
+    };
+    struct Derived : Base {
+        void show(int x = 2) const override { std::cout << "D:" << x; }
+    };
+
+    int main() {
+        std::unique_ptr<Base> p = std::make_unique<Derived>();
+        p->show();
+    }
+    ```
+
+    运行该程序后的输出结果是什么？
+  options:
+  - key: A
+    text: '`D:2`'
+  - key: B
+    text: '`B:1`'
+  - key: C
+    text: '`D:1`'
+  - key: D
+    text: 编译失败，因为 `override` 要求派生类覆盖函数的默认实参必须与基类一致
+  answer:
+  - C
+  explanation: |-
+    C++ 中存在一条极具迷惑性的核心规则：**虚函数体按动态类型分派，但默认实参在编译期按静态类型绑定**。
+
+    - **正确选项 C**：`p` 的静态类型是 `std::unique_ptr<Base>`，因此 `p->show()` 在编译期就由 `Base::show` 填入了默认实参 `x = 1`；到了运行期，虚函数调用按 `p` 实际指向的动态类型 `Derived` 分派至 `Derived::show(int)`，最终输出 `D:1`。这也是工程规范（如 Effective C++）强调“绝不要重定义继承而来的默认参数值”的原因。
+    - **排除 A**：误以为默认实参也参与动态分派。
+    - **排除 B**：误以为虚函数分派失效；实际上 `Derived::show` 与 `Base::show` 参数列表和 `const` 限定完全一致，已成功覆盖。
+    - **排除 D**：默认实参不属于函数签名的一部分，`override` 只检查函数名、形参类型列表、`const`/引用限定等签名要素，不会因默认实参不同而报错。
+- id: cpp_056
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - polymorphism
+  - virtual-destructor
+  - ub
+  difficulty: 1
+  title: 非虚析构基类指针 delete 派生对象的标准行为
+  prompt: |-
+    阅读以下 C++ 代码：
+
+    ```cpp
+    struct Base {
+        ~Base() { /* 释放基类资源 */ }
+    };
+    struct Derived : Base {
+        std::vector<int> buf{1, 2, 3, 4};
+        ~Derived() { /* 释放派生类资源 */ }
+    };
+
+    Base* ptr = new Derived();
+    delete ptr;
+    ```
+
+    按照 C++ 标准，执行 `delete ptr;` 的行为是？
+  options:
+  - key: A
+    text: 行为良定义：运行期按静态类型仅调用 `~Base()` 并跳过 `~Derived()`，保证仅泄漏 `buf` 的堆内存，不会破坏分配器堆元数据或导致崩溃
+  - key: B
+    text: 构成未定义行为（UB）：通过静态类型 `Base*` 执行 `delete` 时动态类型为 `Derived`，且基类 `~Base()` 非虚函数
+  - key: C
+    text: 运行时会依据堆分配器在对象头中记录的实际类型元数据查找到 `~Derived()`，按先派生后基类的顺序完整完成析构
+  - key: D
+    text: 编译期直接报错：当派生类包含非平凡析构成员 `std::vector<int>` 时，C++ 语法禁止对非虚析构基类指针执行 `delete`
+  answer:
+  - B
+  explanation: |-
+    根据 C++ 标准 `[expr.delete]/3`：通过基类指针 `delete` 一个动态类型为派生类的对象时，如果基类析构函数不是 `virtual`，程序直接进入**未定义行为（UB）**。
+
+    - **正确选项 B**：在标准层面这不仅仅是“漏调 `~Derived()` 导致内存泄漏”，在 C++14+ 的 sized deallocation（传入 `sizeof(Base)` 而非 `sizeof(Derived)` 给 `operator delete`）或多重继承指针偏移场景下，可能直接破坏分配器元数据或当场崩溃。凡是打算作为多态基类通过基类指针删除的类型，必须提供 `virtual ~Base()`（或将非虚析构设为 `protected` 禁止外部通过基类指针 `delete`）。
+    - **排除 A**：这是最常见误区。某些编译器在单继承下“恰好”只调了 `~Base()` 并泄漏 `buf`，只是 UB 的一种具体表现，绝非标准保证的良定义行为。
+    - **排除 C**：C++ 不会为非多态类型维护运行时析构元数据；注意如果是 `std::shared_ptr<Base>(new Derived())`，它能安全析构是因为控制块在构造时类型擦除了 `Derived*` 的删除器，与裸 `delete ptr` 完全不同。
+    - **排除 D**：即便派生类含有非平凡成员，编译器对这类跨继承体系的裸指针 `delete` 最多发告警（如 `-Wdelete-non-virtual-dtor`），不会按语法错误拦截。
+- id: cpp_057
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - vector
+  - reserve
+  - resize
+  - iterator-invalidation
+  difficulty: 1
+  title: vector::reserve 与 resize 及扩容失效边界
+  prompt: |-
+    执行以下两行 C++ 代码后：
+
+    ```cpp
+    std::vector<int> v;
+    v.reserve(10);
+    ```
+
+    以下哪项操作与判断**安全且符合 C++ 标准**？
+  options:
+  - key: A
+    text: 可直接执行 `v[0] = 42;`，因为底层已经预分配了至少 10 个 `int` 的缓冲区
+  - key: B
+    text: 此时 `v.size()` 与 `v.capacity()` 均为 `10`，且 10 个元素已默认初始化为 `0`
+  - key: C
+    text: 先保存 `auto old_end = v.end();`，执行一次 `v.push_back(1);` 后，因为没有扩容所以 `old_end` 仍有效并指向新的尾后位置
+  - key: D
+    text: 先执行 `v.push_back(1);` 并保存引用 `int& ref = v[0];`，再继续 `push_back` 9 个元素；在此期间由于不触发重分配，`ref` 始终有效
+  answer:
+  - D
+  explanation: |-
+    `reserve(n)` 只设定**容量下限**（`capacity() >= n`），不改变 `size()`，也不构造任何元素；`resize(n)` 才会真正改变元素个数并默认构造新增元素。
+
+    - **正确选项 D**：首次 `push_back(1)` 后 `v.size() == 1`，取 `int& ref = v[0]` 合法；再连续 `push_back` 9 个元素后总元素数达到 `10 <= v.capacity()`，全程不会发生内存重分配。根据 `vector` 标准规则，未触发重分配的尾部追加不会使既有元素的引用/指针/迭代器失效，因此 `ref` 始终有效。
+    - **排除 A**：`v.size()` 仍为 `0`，通过 `operator[]` 访问下标 `0` 属于越界未定义行为（即使那块原始内存已经分配，对象生命周期尚未开始）。
+    - **排除 B**：混淆了 `reserve(10)` 与 `resize(10)`；`reserve(10)` 后 `v.size() == 0`，且 `v.capacity()` 只保证 `>= 10`（未必严格等于 `10`）。
+    - **排除 C**：即使没有发生重分配，尾部 `push_back` 改变了序列末端，**原有的 `end()` 迭代器依然会失效**。
+- id: cpp_058
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - map
+  - unordered_map
+  - complexity
+  difficulty: 1
+  title: std::map 与 std::unordered_map 复杂度及场景选型
+  prompt: 在行情回放引擎中，需要按时间戳有序遍历快照、支持“查询首个时间 $\ge t$ 的记录”，同时希望避免哈希冲突引发单次查询退化到线性时间。关于 `std::map` 与 `std::unordered_map`
+    的选型与性质，以下哪项**正确**？
+  options:
+  - key: A
+    text: 应选用 `std::map`：其基于平衡搜索树（常见实现为红黑树），查找、插入、删除的最坏时间复杂度均为 $O(\log n)$，并原生支持有序遍历与 `lower_bound` 范围检索
+  - key: B
+    text: 应选用 `std::unordered_map`：其查找在所有输入分布下均严格保证最坏 $O(1)$，且自带 `lower_bound` 方法用于范围查询
+  - key: C
+    text: 两者均在单块连续堆内存中紧凑存储元素节点，因此顺序遍历时的 CPU Cache 局部性与 `std::vector` 相同
+  - key: D
+    text: '`std::map` 的迭代器仅支持单向前进（ForwardIterator），无法逆序遍历，因此无法快速获取最大时间戳'
+  answer:
+  - A
+  explanation: |-
+    选容器的核心是先明确操作集合（有序/范围查询 vs 点查）与最坏延迟边界。
+
+    - **正确选项 A**：`std::map` 按键有序组织，标准保证查找、插入、删除均为对数复杂度 $O(\log n)$，无哈希冲突退化风险，且成员函数 `lower_bound(t)` 可在 $O(\log n)$ 内定位首个 $\ge t$ 的记录。
+    - **排除 B**：`std::unordered_map` 是**平均** $O(1)$、**最坏** $O(n)$（哈希碰撞或触发 `rehash` 时单次延迟抖动显著），并且元素无序，不提供 `lower_bound`。
+    - **排除 C**：`std::map` 和 `std::unordered_map` 都属于基于独立堆节点的容器（node-based），节点在内存中离散分布，指针追踪导致缓存局部性远差于连续内存的 `std::vector`。
+    - **排除 D**：`std::map` 提供双向迭代器（BidirectionalIterator），可通过 `rbegin()` 在 $O(1)$（均摊/常规实现直接由哨兵维护最右节点或 `--end()`）定位最大键并支持逆序遍历。
+- id: cpp_059
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - erase
+  - iterator-invalidation
+  - vector
+  - list
+  difficulty: 2
+  title: 遍历过程中 erase 容器元素的迭代器失效陷阱
+  prompt: |-
+    阅读以下企图删除 `vector` 中全部偶数的代码：
+
+    ```cpp
+    std::vector<int> v = {1, 2, 3, 4, 5};
+    for (auto it = v.begin(); it != v.end(); ++it) {
+        if (*it % 2 == 0) {
+            v.erase(it);
+        }
+    }
+    ```
+
+    关于该代码的问题诊断与修复方案，以下哪项**正确**？
+  options:
+  - key: A
+    text: 代码在遍历与内存访问上符合标准，仅会因删除后元素前移导致漏删相邻偶数；在 `v.erase(it)` 后追加 `--it` 回退一步即可处理所有连续偶数情况
+  - key: B
+    text: 将容器类型从 `std::vector<int>` 替换为节点式存储的 `std::list<int>` 后，由于其他节点内存地址不变，原循环的 `v.erase(it)` 与 `++it` 便不再触发迭代器失效
+  - key: C
+    text: '`v.erase(it)` 会使 `it` 及后续迭代器失效，随后执行 `++it` 构成 UB；应改为删除分支 `it = v.erase(it)`、仅未删除时 `++it`（或用 C++20
+      `std::erase_if`）'
+  - key: D
+    text: '`v.erase(it)` 仅使原有的尾后迭代器 `v.end()` 失效而不会令当前迭代位置 `it` 失效，因此在循环外提前缓存 `auto end_it = v.end();` 即可避免越界问题'
+  answer:
+  - C
+  explanation: |-
+    迭代器失效的本质是底层存储位置或节点生命周期已变更，而非单纯的下标错位。
+
+    - **正确选项 C**：对 `std::vector` 调用 `v.erase(it)` 后，被擦除点及之后的全部迭代器（含 `it` 本身和 `end()`）都会失效，继续在 `for` 头部执行 `++it` 直接构成 UB。标准写法是：
+      ```cpp
+      for (auto it = v.begin(); it != v.end(); ) {
+          if (*it % 2 == 0) it = v.erase(it);
+          else ++it;
+      }
+      ```
+      对 `vector` 批量按条件删除更推荐使用 `std::erase_if`（或 `v.erase(std::remove_if(...), v.end())`），可将时间复杂度从多次前移的 $O(n^2)$ 降至 $O(n)$。
+    - **排除 A**：对已经失效的 `it` 执行 `--it` 同样是 UB；而且若首元素即偶数，对 `begin()` 执行 `--it` 会越界前退。
+    - **排除 B**：经典误区！`std::list::erase(it)` 虽然不使其他节点迭代器失效，但**被删除节点自身对应的 `it` 立刻失效**（节点内存已释放），随后在循环头再 `++it` 依然是释放后使用（UB）。链表也必须写 `it = lst.erase(it)`。
+    - **排除 D**：提前缓存 `end_it` 会雪上加霜——一旦发生 `erase`，旧的 `end_it` 失效，循环终止条件彻底失控。
+- id: cpp_060
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - atomic
+  - rmw
+  - seq_cst
+  difficulty: 2
+  title: std::atomic 拆分为 load 与 store 的丢更新问题
+  prompt: |-
+    阅读以下多线程计数代码：
+
+    ```cpp
+    std::atomic<int> cnt{0};
+
+    void worker() {
+        for (int i = 0; i < 100000; ++i) {
+            int x = cnt.load(std::memory_order_seq_cst);
+            cnt.store(x + 1, std::memory_order_seq_cst);
+        }
+    }
+    ```
+
+    启动两个线程分别运行 `worker()` 并 `join()` 后，关于 `cnt` 最终值与并发语义的分析，以下哪项**正确**？
+  options:
+  - key: A
+    text: 最终结果等于 `200000`：`load` 与 `store` 均采用 `memory_order_seq_cst`，可在全局全序下保证每次读取与回写之间不被另一线程插入修改
+  - key: B
+    text: 两线程并发调用同一 `std::atomic<int>` 的 `load` 与 `store` 构成 C++ 标准意义上的 data race（UB），优化器可将整个自增循环消除
+  - key: C
+    text: 把 `load` 改为 `memory_order_acquire`、把 `store` 改为 `memory_order_release` 即可让自增变为原子操作，保证结果为 `200000`
+  - key: D
+    text: 最终结果可能小于 `200000`，因为分开的 `load` 与 `store` 并不构成不可分割的原子读改写（RMW），存在更新丢失；应改用 `cnt.fetch_add(1)`（或 `++cnt`）
+  answer:
+  - D
+  explanation: |-
+    单个原子操作不可分割，并不意味着把两个原子操作拼在一起就自动成为原子的“读-改-写”事务。
+
+    - **正确选项 D**：线程 1 和线程 2 可能同时 `load` 到同一个旧值 `k`，各自算出 `k + 1` 后先后 `store` 写回，导致一次增量凭空丢失，因此最终结果完全可能小于 `200000`。应使用原子 RMW 原语 `cnt.fetch_add(1, std::memory_order_relaxed)`（纯计数不发布其他数据时 `relaxed` 足够）或 `++cnt`。
+    - **排除 A**：`memory_order_seq_cst` 约束的是各个独立原子操作之间的全局顺序可见性，无法阻止两个线程在 `load` 与 `store` 之间交错调度。
+    - **排除 B**：高级辨析——由于 `cnt` 是 `std::atomic<int>`，多线程并发调用其原子成员函数**不构成** C++ 语言标准定义下的 data race（不是 UB）；它属于高层逻辑竞态条件（race condition / lost update）。
+    - **排除 C**：`acquire`/`release` 同样只能修饰单次 `load`/`store` 的同步边界，不能把两条独立操作合并成一条原子 RMW。
+- id: cpp_061
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - condition_variable
+  - spurious-wakeup
+  - mutex
+  difficulty: 2
+  title: condition_variable 虚假唤醒与谓词重查
+  prompt: |-
+    某多消费者任务队列使用 `std::mutex mtx` 与 `std::condition_variable cv` 同步，消费者线程的出队逻辑如下：
+
+    ```cpp
+    std::unique_lock<std::mutex> lk(mtx);
+    if (q.empty()) {
+        cv.wait(lk);
+    }
+    auto task = q.front();
+    q.pop();
+    ```
+
+    关于该代码隐患与修复方案，以下哪项**最准确**？
+  options:
+  - key: A
+    text: 调用 `cv.wait(lk)` 前必须先显式调用 `lk.unlock()` 释放互斥量，待唤醒返回后再重新 `lk.lock()`，否则消费者持锁阻塞会导致生产者无法入队
+  - key: B
+    text: 可能遭遇虚假唤醒或在重获锁前任务已被其他消费者取走，导致空队列上调用 `q.front()` 触发 UB；应改为 `while (q.empty()) cv.wait(lk);` 或带谓词的 `cv.wait(lk,
+      pred)`
+  - key: C
+    text: 让生产者在持有 `mtx` 期间调用 `cv.notify_one()`，利用互斥量串行化通知与等待队列，可避免底层发生虚假唤醒，使原 `if` 判断保持安全
+  - key: D
+    text: 将 `std::unique_lock<std::mutex>` 替换为更轻量的 `std::lock_guard<std::mutex>` 传入 `cv.wait`，借助其不可中途释放的特性在唤醒后自动复核非空状态
+  answer:
+  - B
+  explanation: |-
+    条件变量等待必须始终配合**循环重查谓词**，这是所有多线程队列的标准底线。
+
+    - **正确选项 B**：`cv.wait(lk)` 返回时只保证当前线程重新拿回了 `lk`，**不保证**业务条件 `!q.empty()` 成立——一方面操作系统可能触发无通知的虚假唤醒（spurious wakeup），另一方面在多消费者场景中，从被唤醒到重新抢到 `mtx` 之间，队列元素可能已被另一个消费者提前消费完毕。使用 `cv.wait(lk, pred)` 等价于 `while (!pred()) cv.wait(lk);`，确保退出等待时既持有锁又满足 `!q.empty()`。
+    - **排除 A**：`cv.wait(lk)` 内部会**原子地释放锁并进入阻塞**，唤醒返回前再自动重新加锁；调用者若提前手动 `unlock()`，反而违反 `wait` 的持锁前置条件（构成 UB）。
+    - **排除 C**：生产者持锁或解锁后调用 `notify_one()` 都无法消除底层系统信号/futex 等导致的虚假唤醒，也无法阻止锁竞争中其他消费者抢先消费。
+    - **排除 D**：`std::lock_guard` 不支持中途解锁与重加锁，根本不能传给 `std::condition_variable::wait`（直接编译失败），更不存在自动复核业务条件的能力。
+- id: cpp_062
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - memory-order
+  - acquire-release
+  - happens-before
+  difficulty: 3
+  title: Acquire-Release 建立跨线程 happens-before 发布
+  prompt: |-
+    假设除以下代码外没有其他线程访问 `payload` 与 `ready`：
+
+    ```cpp
+    int payload = 0;
+    std::atomic<bool> ready{false};
+
+    // 线程 1（生产者）
+    payload = 42;
+    ready.store(true, std::memory_order_release);
+
+    // 线程 2（消费者）
+    if (ready.load(std::memory_order_acquire)) {
+        assert(payload == 42);
+    }
+    ```
+
+    关于上述程序的 C++ 内存模型语义，以下哪项**正确**？
+  options:
+  - key: A
+    text: 线程 2 的 `acquire` 读到线程 1 的 `release` 写入值 `true` 后建立 `synchronizes-with`，使 `payload = 42` happens-before
+      读取 `payload`，无 data race 且断言成立
+  - key: B
+    text: 将 `release` 与 `acquire` 均降级为 `memory_order_relaxed` 后断言仍会成立，因为线程 1 中 `payload = 42` 在源码顺序上位于 `ready.store`
+      之前
+  - key: C
+    text: 因为 `payload` 是普通 `int` 而非 `std::atomic<int>`，所以即便配对了 `release`/`acquire`，线程 2 读取 `payload` 仍构成 data
+      race
+  - key: D
+    text: '`memory_order_relaxed` 不保证单个原子变量自身读写的原子性与修改顺序，因此即使仅用于累加全局计数器、不发布其他共享数据，也不应使用 `relaxed`'
+  answer:
+  - A
+  explanation: |-
+    Release-Acquire 是 C++ 无锁发布-订阅最核心的同步模式：它用一次原子配对为**普通非原子数据**建立跨线程有序可见性。
+
+    - **正确选项 A**：在线程 1 中，`payload = 42` sequenced-before `ready.store(true, release)`；当线程 2 的 `ready.load(acquire)` 读到该 `release` 写入的 `true` 时，形成 `synchronizes-with`；再结合线程 2 内部的 sequenced-before，传递推导出 `payload = 42` **happens-before** `assert(payload == 42)`，因此既无 data race，又保证必然看到 `42`。
+    - **排除 B**：源码顺序仅约束单线程内语义（sequenced-before），`relaxed` 不建立跨线程 `synchronizes-with`。编译器和弱序 CPU（如 ARM）都可能重排两条指令，导致线程 2 看到 `ready == true` 却读到旧值 `0`，直接构成对 `payload` 的 data race（UB）。
+    - **排除 C**：正是因为 `happens-before` 排除了并发冲突，普通非原子变量 `payload` 才能在无锁发布后被安全读取；这也是 `release`/`acquire` 存在的核心价值。
+    - **排除 D**：`memory_order_relaxed` 仍然严格保证该原子对象单次操作的原子性以及该对象的修改顺序（modification order）；仅做全局计数统计（不借助该计数发布其他共享数据）正是 `relaxed` 的典型合法场景。
+- id: cpp_063
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - compilation
+  - linking
+  - odr
+  - inline
+  - header
+  difficulty: 2
+  title: 头文件定义非 inline 函数的链接期 ODR 报错
+  prompt: |-
+    某项目在头文件 `math_util.h` 中写下了如下代码：
+
+    ```cpp
+    // math_util.h
+    #pragma once
+    int add_one(int x) { return x + 1; }
+    ```
+
+    随后 `a.cpp` 和 `b.cpp` 均 `#include "math_util.h"`，并一起编译链接为同一个可执行程序。以下哪项描述最符合实际构建结果与原因？
+  options:
+  - key: A
+    text: 预处理阶段直接报错：`#pragma once` 在多翻译单元构建中无法跨文件去重，将其替换为标准 `#ifndef` 宏守卫即可阻止多个 `.cpp` 重复展开该函数定义
+  - key: B
+    text: '`a.cpp` 与 `b.cpp` 编译均可通过，但链接期报 `multiple definition`（违反 ODR）；应将实现移入单个 `.cpp` 而在头文件仅留声明，或为该函数加上 `inline`'
+  - key: C
+    text: 编译与链接阶段均可正常通过，但目标文件中同时保留两份 `add_one` 机器码副本，运行期动态解析会随机跳转到其中一份从而构成未定义行为
+  - key: D
+    text: 出于相同的外部链接 ODR 约束，C++ 函数模板同样不能把函数体定义直接写在头文件中，必须与普通非 `inline` 函数一致将实现分离到 `.cpp` 文件中
+  answer:
+  - B
+  explanation: |-
+    理解“预处理 → 各翻译单元独立编译 → 链接合并符号”三阶段，就能一眼分清编译错、链接错与运行期 UB。
+
+    - **正确选项 B**：`a.cpp` 和 `b.cpp` 是两个独立的翻译单元（TU），各自预处理展开 `math_util.h` 后都能顺利编译出 `.o` 目标文件，且每个 `.o` 都包含一个具有外部链接的强符号 `add_one`。进入链接阶段合并目标文件时，链接器发现重复定义（违反 One Definition Rule）而报 `multiple definition`。修复方式：要么头文件只留声明 `int add_one(int x);`、实现放进唯一的 `math_util.cpp`；要么将其标记为 `inline int add_one(int x)`（允许在多个 TU 出现完全等价的定义，由链接器去重合并）。
+    - **排除 A**：`#pragma once` 与 `#ifndef` 宏守卫作用范围完全一致，都只能防止**同一个翻译单元内**重复包含同一头文件，无法阻止两个不同 `.cpp` 各自包含一次。
+    - **排除 C**：普通非 `inline` 函数的多重定义在标准链接器下会在链接期直接硬报错，而非静默拖到运行期。
+    - **排除 D**：恰恰相反，模板需要在被使用的翻译单元按具体类型参数即时实例化，因此模板定义通常必须放在头文件中（C++ 对模板实例化有专门的 ODR 与符号去重规则），除非显式做了模板实例化。
+- id: cpp_064
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - stl
+  - sort
+  - strict-weak-ordering
+  - ub
+  difficulty: 2
+  title: std::sort 比较器误用 <= 违反严格弱序
+  prompt: |-
+    阅读以下 C++ 代码：
+
+    ```cpp
+    std::vector<int> v(100, 7); // 100 个全为 7 的元素
+    std::sort(v.begin(), v.end(), [](int a, int b) {
+        return a <= b;
+    });
+    ```
+
+    关于上述代码在主流标准库（如 libstdc++ / libc++）中的行为，以下哪项**正确**？
+  options:
+  - key: A
+    text: 违反严格弱序的非自反性要求（`comp(x, x)` 须为 `false`），构成未定义行为，主流实现在快排分区扫描时极易越界读写触发段错误（Segfault）
+  - key: B
+    text: 符合 `std::sort` 对比较器的合法性要求，且将 `<` 改为 `<=` 可使相等元素在分区交换中保持原始相对次序，达到 `std::stable_sort` 的稳定性效果
+  - key: C
+    text: 仅会使比较逻辑反转而将区间排成降序，算法仍能在 $O(n \log n)$ 时间内正常终止，只是在全相等输入下比较次数会比使用 `<` 略多
+  - key: D
+    text: 会在编译阶段被 `std::sort` 内部的概念约束（`std::strict_weak_order`）或 `static_assert` 静态检测出 `comp(x, x) == true`
+      并直接报错
+  answer:
+  - A
+  explanation: |-
+    `std::sort`、`std::map`、`std::set` 等有序组件都严格要求比较器满足**严格弱序（Strict Weak Ordering）**，其第一条公理即非自反性：对任意 `x`，`comp(x, x)` 必须为 `false`。
+
+    - **正确选项 A**：写成 `a <= b` 后，对相等元素 `comp(7, 7)` 返回 `true`。在典型的 introsort 分区循环（如 `while (comp(*first, pivot)) ++first;`）中，算法依赖 `pivot` 自身充当天然哨兵来停下指针；当所有元素都等于 `pivot` 且 `comp(7, 7)` 为真时，指针会一路越过容器尾端并访问非法内存，直接触发段错误或内存损坏（标准上属 UB）。正确比较器应严格使用 `<`（降序用 `>`）。
+    - **排除 B**：修改比较器为 `<=` 绝不会让 `std::sort` 变稳定，反而直接破坏算法终止不变量；需要稳定排序应调用 `std::stable_sort`。
+    - **排除 C**：`<=` 既不表示降序（降序应是 `a > b`），也不满足合法比较器前置条件。
+    - **排除 D**：严格弱序是运行期数学语义契约，C++ 编译器无法在编译期静态判定任意 lambda 是否满足非自反性与传递性。
+- id: cpp_065
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - binary-search
+  - lower_bound
+  - upper_bound
+  - iterator
+  difficulty: 2
+  title: lower_bound/upper_bound 语义与非随机访问迭代器代价
+  prompt: |-
+    阅读以下 C++ 代码：
+
+    ```cpp
+    std::vector<int> v = {1, 2, 2, 5};
+    auto lo = std::lower_bound(v.begin(), v.end(), 2);
+    auto hi = std::upper_bound(v.begin(), v.end(), 2);
+    ```
+
+    关于上述结果的下标计算，以及二分算法在不同容器上的复杂度特征，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`lo - v.begin()` 为 `1`，`hi - v.begin()` 为 `2`（指向最后一个等于 `2` 的元素），因此统计区间内 `2` 的出现次数应写为闭区间差值 `hi -
+      lo + 1`'
+  - key: B
+    text: 对 `std::set<int> s` 调用全局算法 `std::lower_bound(s.begin(), s.end(), x)` 与调用成员函数 `s.lower_bound(x)` 总时间复杂度一致，均为
+      $O(\log n)$
+  - key: C
+    text: '`std::lower_bound` 内部会先检查输入区间是否有序，若检测到局部无序则先原地分区再执行二分查找，因此无需调用方预先保证序列按同一比较器有序'
+  - key: D
+    text: '`lo - v.begin()` 为 `1`、`hi - v.begin()` 为 `3`，`hi - lo` 即 `2` 的出现次数；对 `std::list` 调 `std::lower_bound`
+      虽只比较 $O(\log n)$ 次，但步进总代价为 $O(n)$'
+  answer:
+  - D
+  explanation: |-
+    半开区间语义下，`lower_bound` 找**首个 $\ge x$** 的位置，`upper_bound` 找**首个 $> x$** 的位置。
+
+    - **正确选项 D**：在 `{1, 2, 2, 5}` 中，首个 $\ge 2$ 在下标 `1`，首个 $> 2$ 在下标 `3`（指向 `5`），半开区间 `[lo, hi)` 精确覆盖全部等于 `2` 的元素，长度 `hi - lo = 3 - 1 = 2` 即出现次数。对于非随机访问迭代器（如 `std::list`、`std::set`），`std::lower_bound` 虽然仍只做 $O(\log n)$ 次值比较，但每次定位中点需要用 `std::advance` 逐节点步进，累加步进次数为 $\frac{n}{2} + \frac{n}{4} + \dots = O(n)$！
+    - **排除 A**：误把 `upper_bound` 当成“最后一个等于 `x` 的闭区间右端”；若 `x` 不存在，`lower_bound` 与 `upper_bound` 指向同一位置，此时 `hi - lo == 0` 恰好正确，而 `hi - lo + 1` 会错算成 `1`。
+    - **排除 B**：同上，`std::set` 迭代器是双向迭代器而非随机访问迭代器，全局 `std::lower_bound` 总耗时为 $O(n)$；必须优先调用关联容器自带的成员函数 `s.lower_bound(x)` 沿红黑树向下查找才是 $O(\log n)$。
+    - **排除 C**：`std::lower_bound` 要求区间按同一比较规则已分区/有序，不会自动排序；对无序序列调用不会得到正确结果（违背前置条件）。
+- id: cpp_066
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - ownership
+  - lifetime
+  - dangling-reference
+  - ub
+  difficulty: 1
+  title: 返回局部对象引用导致的悬垂引用陷阱
+  prompt: |-
+    阅读以下 C++ 代码：
+
+    ```cpp
+    const std::string& make_symbol() {
+        std::string s = "IF2612";
+        return s;
+    }
+
+    void foo() {
+        const std::string& ref = make_symbol();
+        std::cout << ref << "\n";
+    }
+    ```
+
+    关于上述代码及局部对象析构后的引用/指针状态，以下哪项**正确**？
+  options:
+  - key: A
+    text: 因为调用方使用了 `const std::string& ref` 接收返回值，C++ 的“常量引用延长生命周期”机制会把局部对象 `s` 延续到 `foo()` 结束，因此代码安全
+  - key: B
+    text: 局部对象 `s` 析构时，C++ 运行时会自动将指向它的普通裸指针重置为 `nullptr`，将返回类型改为 `const std::string*` 并在调用处判空可安全规避悬垂
+  - key: C
+    text: '`make_symbol()` 返回局部变量 `s` 的引用，函数退出瞬间 `s` 即被析构，`ref` 成为悬垂引用，后续打印属于未定义行为（UB）；正确做法是按值返回 `std::string`'
+  - key: D
+    text: 保持返回类型 `const std::string&` 不变，将 `return s;` 改写为 `return std::move(s);` 可把局部字符串的资源所有权移出函数栈帧，从而避免
+      `ref` 悬垂
+  answer:
+  - C
+  explanation: |-
+    分析任何 C++ 返回值时先问两句：**对象何时析构？调用方拿到的只是借用还是所有权？**
+
+    - **正确选项 C**：`s` 是 `make_symbol()` 栈帧上的局部自动对象，离开函数时立即析构，返回的引用指向一块已结束生命周期的对象，随后在 `foo()` 中解引用读取即触发 UB。正确修复是将返回类型改为按值返回 `std::string`（现代 C++ 会通过 NRVO 或隐式移动高效完成返回，无需额外手写 `std::move`）。
+    - **排除 A**：高频大坑！`const T&` 延长生命周期**仅在引用直接绑定到纯右值临时对象（如 `const std::string& ref = std::string("IF2612");` 或按值返回的函数结果）时生效**；跨越函数返回引用边界时绝不会延长被调函数内局部变量的生命周期。
+    - **排除 B**：C++ 的普通裸指针不具备弱引用追踪机制，目标对象析构后裸指针仍保留原来的旧栈地址（变成野指针），绝不会自动变为 `nullptr`。
+    - **排除 D**：`std::move(s)` 只做类型转换而不创建新对象，返回类型仍是引用，函数退出后 `s` 依然析构，悬垂问题分毫未解。
+- id: cpp_067
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - atomic
+  - mutex
+  - try_lock
+  - cas
+  difficulty: 2
+  title: 多字段不变量保护、try_lock 与 CAS 边界
+  prompt: |-
+    某风控账户结构维护两个原子变量 `std::atomic<int64_t> cash{1000}` 与 `std::atomic<int64_t> margin{0}`（均采用默认 `memory_order_seq_cst`），业务不变量要求任意观测时刻满足 `cash + margin == 1000`。线程 A 执行：
+
+    ```cpp
+    cash.fetch_sub(200);
+    margin.fetch_add(200);
+    ```
+
+    线程 B 并发执行 `int64_t total = cash.load() + margin.load();`。以下哪项说法**正确**？
+  options:
+  - key: A
+    text: 由于 `cash` 与 `margin` 均为 `std::atomic` 且默认采用 `memory_order_seq_cst`，两步修改按全局全序对其他核心原子可见，线程 B 读到的 `total`
+      保持为 `1000`
+  - key: B
+    text: 若改用互斥锁保护跨字段不变量，线程 A 调用 `mtx.try_lock()` 会在锁被占用时阻塞等待直至获取锁，从而将两步更新合并为临界区
+  - key: C
+    text: 对 `std::atomic<T>` 执行的 `load`、`store` 与 `fetch_add` 在硬件层面均编译为 CAS（Compare-And-Swap）循环指令，因此天然具备跨操作事务隔离能力
+  - key: D
+    text: 线程 B 仍可能读到 `total == 800`，因两个独立 `std::atomic` 操作不构成多对象原子事务；保护跨字段不变量应共用同一 `std::mutex`，或打包进单一原子对象配合无锁协议
+  answer:
+  - D
+  explanation: |-
+    并发设计的首要问题不是“用不用原子变量”，而是**明确同步要保护哪一个业务不变量**。
+
+    - **正确选项 D**：尽管 `cash.fetch_sub(200)` 与 `margin.fetch_add(200)` 各自独立原子，但两行之间存在可见窗口：线程 B 完全可能在 `cash` 刚变为 `800`、`margin` 仍为 `0` 时完成两次 `load`，算得 `total == 800` 破坏业务不变量。保护跨字段一致性应使用同一把 `std::mutex`（如 `std::lock_guard`），或在性能剖析确有瓶颈时采用单一打包原子状态（如单字位域 + CAS / seqlock）。
+    - **排除 A**：`memory_order_seq_cst` 再强也只是单次原子操作的全局顺序一致性，绝不把跨多个原子对象的多条语句打包成一个事务。
+    - **排除 B**：`mutex::lock()` 才会阻塞等待；`mutex::try_lock()` 在锁已被占用时会**立即返回 `false`** 而非等待，若不检查返回值直接改数据会导致无锁保护的 data race。
+    - **排除 C**：CAS（`compare_exchange_weak`/`strong`）只是原子操作中的一类比较并交换原语，不是 `std::atomic` 的同义词；例如 x86-64 上普通的原子 `load`/`store` 往往是普通 `MOV`，`fetch_add` 常用 `LOCK XADD`，并非都走 CAS 循环。
+- id: cpp_068
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - memory-layout
+  - alignment
+  - padding
+  - sizeof
+  difficulty: 2
+  title: 结构体内存对齐、填充字节与字段重排优化
+  prompt: |-
+    在主流 64 位 Linux（x86-64 LP64，默认自然对齐，无 `#pragma pack`）下，阅读以下两个用于存储行情快照的结构体定义：
+
+    ```cpp
+    struct BadLayout {
+        char tag;      // 1 字节
+        double price;  // 8 字节
+        int qty;       // 4 字节
+        char side;     // 1 字节
+    };
+
+    struct GoodLayout {
+        double price;  // 8 字节
+        int qty;       // 4 字节
+        char tag;      // 1 字节
+        char side;     // 1 字节
+    };
+    ```
+
+    关于 `sizeof(BadLayout)` 与 `sizeof(GoodLayout)` 及其对齐原因，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`sizeof` 均为 `14`：两者成员集合相同，开启优化后编译器会按对齐大小自动重排标准布局结构体的成员顺序以消除内部空洞'
+  - key: B
+    text: '`sizeof(BadLayout)` 为 `24`，`sizeof(GoodLayout)` 为 `16`；按对齐要求从大到小排列可减少内部空洞，结构体末尾仍须补齐至最大成员对齐（8 字节）的整数倍'
+  - key: C
+    text: '`sizeof(BadLayout)` 为 `21`，`sizeof(GoodLayout)` 为 `14`；编译器仅在相邻成员间插入对齐填充，结构体末尾不追加尾部填充字节'
+  - key: D
+    text: '`sizeof(BadLayout)` 为 `32`，`sizeof(GoodLayout)` 为 `24`；64 位 LP64 平台上每个数据成员均按机器字长（8 字节）独立对齐占位'
+  answer:
+  - B
+  explanation: |-
+    C++ 标准严格要求标准布局结构体成员**按声明顺序**排布，每个成员偏移量必须满足自身 `alignof`，且整个结构体总大小必须是其最大对齐要求 `alignof(Struct)` 的整数倍。
+
+    - **正确选项 B**：在 `BadLayout` 中，`tag` 占偏移 `0`（1B），后补 7B 填充使 `price` 对齐到偏移 `8`（8B），`qty` 在偏移 `16`（4B），`side` 在偏移 `20`（1B），末尾补 3B 填充使总大小对齐到 8 的倍数，故为 **24 字节**。在 `GoodLayout` 中，`price`（0..7）、`qty`（8..11）、`tag`（12）、`side`（13），末尾补 2B 对齐到 8 的倍数，故为 **16 字节**。末尾填充的必要性在于保证 `GoodLayout arr[N]` 数组中每个后续元素都满足 8 字节对齐。
+    - **排除 A**：C++ 编译器无权私自重排同一访问权限块内的结构体字段顺序，否则会破坏 ABI 兼容与二进制协议布局；且无填充的 14 字节不满足 8 字节对齐。
+    - **排除 C**：忽略了结构体末尾填充（tail padding）；若 `sizeof` 为 14 或 21，连续数组中的第 2 个元素其 `double price` 将落到非 8 字节对齐地址。
+    - **排除 D**：自然对齐是按各字段自身 `alignof`（`char`=1、`int`=4、`double`=8）对齐，并非所有成员都按 8 字节对齐。
+- id: cpp_069
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - sizeof
+  - empty-class
+  - ebo
+  - vptr
+  - polymorphism
+  difficulty: 2
+  title: 空类大小、空基类优化（EBO）与虚表指针 vptr 开销
+  prompt: |-
+    在主流 64 位 Linux（GCC / Clang，Itanium C++ ABI）下，阅读以下类型定义：
+
+    ```cpp
+    struct Empty {};
+    struct DerivedEmpty : Empty { int x; };
+    struct Poly {
+        int x;
+        virtual void f() {}
+        virtual void g() {}
+        static double rate;
+    };
+    ```
+
+    关于 `sizeof(Empty)`、`sizeof(DerivedEmpty)` 与 `sizeof(Poly)` 的取值，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`sizeof(Empty) == 0`，`sizeof(DerivedEmpty) == 4`，`sizeof(Poly) == 16`'
+  - key: B
+    text: '`sizeof(Empty) == 1`，`sizeof(DerivedEmpty) == 8`，`sizeof(Poly) == 24`（每个虚函数在对象内各占一个 8 字节指针）'
+  - key: C
+    text: '`sizeof(Empty) == 1`，`sizeof(DerivedEmpty) == 4`（空基类优化 EBO 生效），`sizeof(Poly) == 16`（单继承多虚函数仅共用 1
+      个 `vptr`，`static` 成员不占实例体积）'
+  - key: D
+    text: '`sizeof(Empty) == 1`，`sizeof(DerivedEmpty) == 4`，`sizeof(Poly) == 24`（对象内部同时存储 `vptr`、`int x` 与
+      `static double rate`）'
+  answer:
+  - C
+  explanation: |-
+    判断类对象 `sizeof` 时，抓住三条铁律：**空完整对象至少 1 字节、空基类可被 EBO 折叠、`static` 成员与成员函数代码本体不进入对象实例内存**。
+
+    - **正确选项 C**：C++ 要求数组中两个不同完整对象必须有不同地址，因此 `sizeof(Empty)` 至少为 `1`。作为基类继承时，编译器可实施**空基类优化（EBO）**使空基类子对象不占额外空间，因此 `sizeof(DerivedEmpty) == 4`（这也是 `std::unique_ptr` / `std::vector` 压缩无状态删除器或分配器的底层基础）。对于 `Poly`，虽然定义了两个虚函数 `f()` 和 `g()`，但它们只是类共享的 `vtable` 中的两个表项，对象内部仅存放 **1 个 8 字节 `vptr`**，加上 `int x`（4B）和 4B 尾部对齐填充，总计 **16 字节**；`static double rate` 位于全局静态存储区，不计入 `sizeof(Poly)`。
+    - **排除 A**：C++ 禁止任何完整对象类型为 0 字节，否则 `Empty arr[2]` 的 `&arr[0] == &arr[1]` 将破坏指针唯一性与算术语义。
+    - **排除 B**：既忽略了 EBO，也误以为对象内部为每个虚函数单独保存一个函数指针。
+    - **排除 D**：误将 `static` 静态数据成员算进了对象实例布局中。
+- id: cpp_070
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - string_view
+  - lifetime
+  - dangling-reference
+  - ub
+  difficulty: 2
+  title: std::string_view 绑定临时 std::string 导致的悬垂陷阱
+  prompt: |-
+    阅读以下 C++17 代码片段：
+
+    ```cpp
+    std::string make_ticker(int id) {
+        return "FUT_" + std::to_string(id);
+    }
+
+    void log_order() {
+        std::string_view sv = make_ticker(2612);
+        std::cout << sv << "\n";
+    }
+    ```
+
+    关于上述代码的行为分析与修复方式，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`make_ticker(2612)` 返回的临时 `std::string` 在语句末尾分号处析构，`sv` 仅保存非拥有指针与长度而不延长临时对象生命期，后续输出属悬垂读取（UB），应改用
+      `std::string` 接住'
+  - key: B
+    text: 代码无悬垂风险：`std::string_view` 作为只读引用视图与 `const std::string&` 遵循相同的生命期延长规则，会将右侧临时 `std::string` 延续至 `log_order()`
+      返回
+  - key: C
+    text: 仅当字符串长度超过 SSO 阈值触发堆分配时才悬垂；本例 `"FUT_2612"` 仅 8 字节落入短字符串内联区，`sv` 构造时会复制内联字符内容，运行期安全
+  - key: D
+    text: '`std::string_view` 内部持有与 `std::shared_ptr` 类似的轻量引用计数，当 `sv` 尚未析构时，底层临时 `std::string` 的字符缓冲区会推迟释放'
+  answer:
+  - A
+  explanation: |-
+    `std::string_view` 本质上只是 `{const char* data, size_t size}` 的轻量只读借用视图，**不拥有内存，也不会延长任何临时对象的生命周期**。
+
+    - **正确选项 A**：`make_ticker(2612)` 按值返回一个临时 `std::string`，`sv` 借用其内部字符缓冲地址后，该临时对象在语句结束分号处立刻析构。无论该临时字符串是在堆上还是在栈上 SSO 缓冲区内，其存储均已失效，`std::cout << sv` 构成未定义行为（UB）。局部保存返回值应直接用 `std::string s = make_ticker(2612);`；`std::string_view` 应优先用于函数只读形参（此时调用处传入的临时对象会存活至整个函数调用表达式结束）。
+    - **排除 B**：只有引用类型（如 `const std::string&`）直接绑定到纯右值临时对象时才触发 C++ 生命周期延长规则；`std::string_view` 是一个普通类对象而非引用，不具备延长能力。
+    - **排除 C**：恰恰相反，短字符串存于临时 `std::string` 对象的栈内局部缓冲中，临时对象析构后栈空间随时可被复用，同样悬垂；且 `std::string_view` 永远只存指针与长度，绝不拷贝字符内容。
+    - **排除 D**：`std::string_view` 是零开销非拥有视图，没有任何引用计数或内存管理能力。
+- id: cpp_071
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - string
+  - sso
+  - string_view
+  - c_str
+  - data
+  difficulty: 2
+  title: std::string 短字符串优化（SSO）与 c_str() / data() 边界
+  prompt: 关于现代 C++（C++17）中 `std::string` 的短字符串优化（SSO）、移动语义以及 `c_str()` / `data()` 的空终止符（NUL）语义，以下哪项说法**正确**？
+  options:
+  - key: A
+    text: '`std::string` 移动构造通过 $O(1)$ 窃取底层堆缓冲指针完成，因此 `auto s2 = std::move(s1);` 执行后，原先指向 `s1[0]` 的指针或 `std::string_view`
+      仍指向有效字符序列'
+  - key: B
+    text: 在 C++17 中，只有 `std::string::c_str()` 保证返回以 NUL 字节结尾的缓冲；`std::string::data()` 面向原始字节数组访问，不保证末尾位置存放
+      NUL 终止符
+  - key: C
+    text: '`std::string_view::data()` 保证指向以 NUL 字节结尾的 C 风格字符串，因此对子串视图 `sv.substr(0, 4).data()` 可直接传入 `printf("%s",
+      ...)` 而不越界'
+  - key: D
+    text: SSO 将短串内联存放于对象自身以避开堆分配，但移动 SSO 串需复制内联字节并令原指针/视图失效；C++11 起 `string::data()` 与 `c_str()` 均保证 NUL 结尾，而
+      `string_view::data()` 不保证
+  answer:
+  - D
+  explanation: |-
+    SSO 是现代 `std::string` 高性能的关键，但它也打破了很多人把 `std::vector` 移动直觉直接套到 `std::string` 上的误判。
+
+    - **正确选项 D**：短字符串（例如 libstdc++ 中 $\le 15$ 字节、libc++ 中 $\le 22$ 字节）存放在 `std::string` 对象内部的固定缓冲区中，零堆分配。正因字符住在对象内部，执行 `s2 = std::move(s1)` 时无法只转移堆指针，必须按字节复制内联内容到 `s2`，原指针指向的仍是 `s1`（有效但状态未指定），因此 C++ 标准不保证移动 `std::string` 后既有指针/迭代器/引用有效。此外，C++11 起 `std::string::data()` 与 `c_str()` 等价地保证 `data()[size()] == '\0'`（C++17 还为 `data()` 增加了非 `const` 的 `char*` 重载）；而 `std::string_view` 可能是原串的任意切片（如 `substr`、`remove_suffix`），其 `data()` 后方通常不是 NUL 字节，绝不能直接当作 C 字符串传给 `printf`/`open`/`atoi`。
+    - **排除 A**：对 `std::vector`（无小缓冲区优化）移动通常可窃取堆指针，但对启用 SSO 的 `std::string` 移动会令原指针和 `string_view` 失效或脱离新对象。
+    - **排除 B**：这是 C++98 时代的过时认知；自 C++11 以来标准强制 `std::string` 连续存储且 `data()` 与 `c_str()` 均以 NUL 结尾。
+    - **排除 C**：`sv.substr(0, 4)` 仅调整视图长度而不修改底层字符数组，末尾第 4 位之后是原串剩余字符而非 NUL，直接传给 `printf("%s")` 会越界打印直至撞到随机 `0` 字节甚至触发崩溃（UB）。
+- id: cpp_072
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - stl
+  - vector-bool
+  - proxy
+  - auto
+  - concurrency
+  difficulty: 2
+  title: std::vector<bool> 的位压缩代理对象陷阱
+  prompt: |-
+    阅读以下 C++17 代码片段：
+
+    ```cpp
+    std::vector<bool> flags = {true, false, true};
+    bool& r = flags[0];          // 语句 1
+    auto x = flags[0];           // 语句 2
+    ```
+
+    关于 `std::vector<bool>` 的底层实现及上述两条语句的行为，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`std::vector<bool>` 按位压缩存储，无法返回真实 `bool&`，`flags[0]` 返回临时代理对象：语句 1 编译失败，语句 2 的 `auto` 推导出代理类型而非
+      `bool`（底层扩容或析构时易悬垂）'
+  - key: B
+    text: 语句 1 与语句 2 均可编译通过；`flags[0]` 返回可绑定左值引用的压缩槽位引用，且语句 2 中的 `auto` 按值推导为标准 `bool`，后续修改 `flags` 不会影响 `x`
+  - key: C
+    text: 由于 `std::vector<bool>` 采用位压缩存储且每个元素对应独立比特下标，多线程无锁并发修改不同下标（如线程 1 写 `flags[0]`、线程 2 写 `flags[1]`）不会产生数据竞争
+  - key: D
+    text: '`std::vector<bool>` 与普通 `std::vector<T>` 满足相同的连续容器要求，提供返回 `bool*` 裸指针的 `data()` 成员函数，可直接传给 C 接口按字节读取'
+  answer:
+  - A
+  explanation: |-
+    `std::vector<bool>` 是 C++ 标准库中最著名的“历史特化坑”：它把每个布尔值压缩成 1 个 bit，不再满足标准连续容器对元素引用和独立内存位置的要求。
+
+    - **正确选项 A**：因为 C++ 无法对单个比特取地址，`flags[0]` 返回的是一个轻量**代理类临时对象**（含指向底层位字 `word` 的指针和 bit 掩码）。因此：语句 1 用非 `const` 左值引用 `bool&` 绑定临时代理对象会直接编译报错；语句 2 中 `auto` 忠实推导出该代理类型而非 `bool`——在 `auto x = get_flags()[0];` 等场景中，临时 `vector<bool>` 析构后使用 `x` 会立刻触发悬垂 UB！需要按值取出应显式写 `bool x = flags[0];` 或 `static_cast<bool>(flags[0])`，工程中更常直接改用 `std::vector<uint8_t>` / `std::deque<bool>`。
+    - **排除 B**：语句 1 根本无法编译通过，且语句 2 的 `auto` 推导出的不是 `bool`。
+    - **排除 C**：极其致命的并发反例！C++ 内存模型保证不同元素并发修改无 data race 的前提是元素占据不同内存位置，但 `std::vector<bool>` 的多个相邻元素共享同一个底层字节/机器字（bitfield/word），两线程并发写 `flags[0]` 和 `flags[1]` 会通过读-改-写同一机器字构成 **data race（UB）**！
+    - **排除 D**：`std::vector<bool>` 特化版本并不提供返回 `bool*` 的 `data()` 成员函数。
+- id: cpp_073
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - smart-pointers
+  - make_shared
+  - weak_ptr
+  - control-block
+  - memory
+  difficulty: 2
+  title: std::make_shared 单次分配与 weak_ptr 延迟释放大块内存
+  prompt: |-
+    某量化回测程序用 `std::make_shared` 创建了一个内联包含 200 MB 固定数组成员的大对象：
+
+    ```cpp
+    struct HugeSnapshot {
+        std::array<char, 200 * 1024 * 1024> raw_buf;
+        ~HugeSnapshot() { /* 析构逻辑 */ }
+    };
+
+    std::weak_ptr<HugeSnapshot> cache_wp;
+    {
+        auto sp = std::make_shared<HugeSnapshot>();
+        cache_wp = sp;
+    } // sp 离开作用域，强引用计数归零，但 cache_wp 仍长期存活
+    ```
+
+    离开内部作用域后（`cache_wp` 仍未销毁或 `reset()`），关于析构执行与那 200 MB 堆内存的释放时机，以下哪项**正确**？
+  options:
+  - key: A
+    text: 由于 `cache_wp` 仍然存活，控制块的强引用计数在 `sp` 析构后仍保持为 1，因此 `~HugeSnapshot()` 不会执行，200 MB 内存也不会归还分配器
+  - key: B
+    text: '`~HugeSnapshot()` 立即执行，且那 200 MB 的对象内存也立即归还给内存分配器，仅在堆上保留约 16~24 字节的独立控制块供 `cache_wp` 查询'
+  - key: C
+    text: 将 `std::make_shared<HugeSnapshot>()` 替换为 `std::shared_ptr<HugeSnapshot>(new HugeSnapshot())`，可减少一次堆内存分配并将控制块与对象紧凑布局以提升缓存局部性
+  - key: D
+    text: '`~HugeSnapshot()` 会立即执行销毁对象语义，但因为 `std::make_shared` 将控制块与对象存储合并在单次连续堆分配中，那 200 MB 原始内存块必须等到最后一个
+      `weak_ptr` 也销毁后才能整体释放'
+  answer:
+  - D
+  explanation: |-
+    `std::make_shared` 的最大优点（**单次分配合并对象与控制块**，省一次 `new`、缓存局部性好）恰恰也是它在配合长生命周期 `weak_ptr` 管理大对象时的唯一显著代价。
+
+    - **正确选项 D**：当 `sp` 离开作用域时，强引用计数（use count）归零，`~HugeSnapshot()` 立刻被调用（若对象内部有指向其他堆区的成员如 `std::vector`，那些子堆区会在析构时释放）；但 `HugeSnapshot` 对象本体（内联 200 MB `raw_buf`）与控制块共用同一块底层 `operator new` 分配的内存，而控制块必须存活到弱引用计数（weak count）归零才能被销毁，因此整块 200 MB 内存会被滞留直至 `cache_wp` 释放！如果业务确有“超大内联对象 + 长生命周期 `weak_ptr`”组合，反倒应使用 `std::shared_ptr<HugeSnapshot>(new HugeSnapshot())` 将对象内存与控制块分离。
+    - **排除 A**：`weak_ptr` 只增加弱引用计数，不增加强引用计数，因此 `sp` 析构时 `~HugeSnapshot()` 必然立即执行。
+    - **排除 B**：描述的是分离分配 `shared_ptr<T>(new T)` 的行为，而非 `make_shared` 的合并分配行为。
+    - **排除 C**：说反了——`shared_ptr<T>(new T)` 需要**两次**独立堆分配（对象一次 + 控制块一次），分配开销更大且局部性更差。
+- id: cpp_074
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - smart-pointers
+  - unique_ptr
+  - shared_ptr
+  - custom-deleter
+  - sizeof
+  difficulty: 3
+  title: 自定义删除器对 unique_ptr 与 shared_ptr 体积和类型的影响
+  prompt: |-
+    在 64 位 Linux（指针占 8 字节，libstdc++ / libc++）下，阅读以下智能指针声明：
+
+    ```cpp
+    struct EmptyDel {
+        void operator()(int* p) const { delete p; }
+    };
+    void fn_del(int* p) { delete p; }
+
+    std::unique_ptr<int> u1;
+    std::unique_ptr<int, EmptyDel> u2;
+    std::unique_ptr<int, void(*)(int*)> u3(nullptr, fn_del);
+    std::shared_ptr<int> s1(nullptr, fn_del);
+    ```
+
+    关于四个智能指针对象的 `sizeof`（按 `u1, u2, u3, s1` 顺序）及其删除器实现机制，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`8, 16, 16, 24`；使用自定义删除器时，`unique_ptr` 与 `shared_ptr` 都须在智能指针对象内部额外存放 8 字节删除器成员，使 `u2`、`u3` 与 `s1`
+      各自增大一个指针宽度'
+  - key: B
+    text: '`8, 8, 16, 16`；`unique_ptr` 将删除器编码于模板参数（空仿函数经 EBO 维持 8 字节，函数指针须内嵌存储占 16 字节），`shared_ptr` 将删除器类型擦除存入堆控制块，句柄恒占
+      16 字节'
+  - key: C
+    text: '`8, 8, 8, 16`；编译器在实例化 `u3` 时可将函数指针 `fn_del` 的静态目标地址编码进类型信息并经由 EBO 压缩，因此 `u3` 与 `u1`、`u2` 一样仅占 8
+      字节'
+  - key: D
+    text: '`16, 16, 16, 16`；标准库实现为了统一自定义删除器与空状态接口，令 `unique_ptr` 与 `shared_ptr` 均在对象内同时保存裸指针与删除器控制块指针'
+  answer:
+  - B
+  explanation: |-
+    `std::unique_ptr` 与 `std::shared_ptr` 在删除器设计上代表了 C++ 两种经典权衡：**编译期零开销静态绑定（模板参数）** vs **运行期类型擦除（堆控制块）**。
+
+    - **正确选项 B**：
+      - `u1` 使用默认空删除器 `std::default_delete<int>`，通过 EBO（压缩对/元组）与裸指针合并，占 **8 字节**。
+      - `u2` 的 `EmptyDel` 是无状态仿函数（无非静态成员），同样享受 EBO，保持 **8 字节**（无捕获 lambda `auto d = [](int* p){ delete p; };` 同理）。
+      - `u3` 的删除器类型是函数指针 `void(*)(int*)`，由于同一类型可在运行期指向不同函数，必须在 `u3` 实例内部实际存储这 8 字节函数指针，因此 `sizeof(u3) == 16`！
+      - `s1` 的删除器**不是** `std::shared_ptr<int>` 的模板参数，而是通过虚函数/类型擦除保存在堆上控制块中；`s1` 对象本身始终只包含“所指对象指针 + 控制块指针”，恒为 **16 字节**（不同删除器的 `shared_ptr<int>` 甚至可以放进同一个 `std::vector<std::shared_ptr<int>>`）。
+    - **排除 A**：忽略了 `unique_ptr` 对无状态删除器的 EBO，也误以为 `shared_ptr` 对象本身会随自定义删除器变大。
+    - **排除 C**：函数指针类型 `void(*)(int*)` 只编码了签名而非具体函数地址，不能通过 EBO 省掉存储空间（若想零体积包装 C 函数如 `fclose`，应封装成无状态仿函数或无捕获 lambda）。
+    - **排除 D**：`unique_ptr` 没有控制块，零开销默认仅占 1 个裸指针大小（8 字节）。
+- id: cpp_075
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - lambda
+  - mutable
+  - capture
+  - closure
+  difficulty: 2
+  title: Lambda 按值捕获与 mutable 关键字的行为语义
+  prompt: |-
+    阅读以下 C++17 代码片段（假设头文件齐全）：
+
+    ```cpp
+    int x = 10;
+    auto f = [x]() mutable {
+        x += 5;
+        return x;
+    };
+    int r1 = f();
+    int r2 = f();
+    std::cout << r1 << "," << r2 << "," << x << "\n";
+    ```
+
+    该程序的编译与输出结果是什么？
+  options:
+  - key: A
+    text: 输出 `15,20,20`：`mutable` 修饰符会将按值捕获的变量转为可变引用成员，使闭包内对 `x` 的修改直接同步回外部局部变量 `x`
+  - key: B
+    text: 输出 `15,15,10`：按值捕获的 `x` 在每次调用 `f()` 进入函数体时都会重新从外部变量 `x` 拷贝初值 `10`，不会在多次调用间保留修改
+  - key: C
+    text: 编译报错：按值捕获生成的闭包数据成员本身带有 `const` 类型限定，添加 `mutable` 仅影响外部静态变量访问权限，无法修改值捕获成员
+  - key: D
+    text: 输出 `15,20,10`：按值捕获的 `x` 为闭包成员变量，默认 `operator()` 带 `const`，加 `mutable` 允许修改该内部副本并跨调用保留状态，不影响外部 `x`
+  answer:
+  - D
+  explanation: |-
+    理解 Lambda 只需把它还原成编译器自动生成的**匿名仿函数类（Closure Type）**：捕获列表是类的成员变量，函数体是 `operator()`。
+
+    - **正确选项 D**：`[x]` 在创建闭包 `f` 时把 `x` 的当前值 `10` 拷贝为 `f` 的成员变量 `int x_`。默认情况下编译器生成的 `operator()` 是 `const` 成员函数，因此不加 `mutable` 时 `x += 5` 会直接编译报错；加上 `mutable` 仅仅是去掉了 `operator()` 的 `const` 限定，允许修改闭包对象 `f` 自身的成员 `x_`。于是第一次 `f()` 返回 `15`，第二次基于同一闭包对象继续累加返回 `20`，而外部局部变量 `x` 始终保持 `10`。
+    - **排除 A**：`mutable` 绝不改变捕获方式（值捕获依然是独立副本），外部 `x` 纹丝不动。
+    - **排除 B**：捕获发生在**创建闭包 `f` 的那一刻**，而不是每次调用 `f()` 时重新拷贝。
+    - **排除 C**：按值捕获生成的闭包成员本身并非 `const`，默认报错是因为 `operator()` 被声明为 `const` 成员函数；加上 `mutable` 正是去掉 `operator()` 的 `const` 限定以允许修改该副本。
+- id: cpp_076
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - lambda
+  - async-callback
+  - this-capture
+  - use-after-free
+  - smart-pointers
+  difficulty: 3
+  title: 异步交易回调中 [=] 隐式捕获 this 引发的 Use-After-Free
+  prompt: |-
+    某低延迟交易网关采用异步回调模型，策略对象由 `std::shared_ptr<OrderStrategy>` 管理，代码如下：
+
+    ```cpp
+    class OrderStrategy : public std::enable_shared_from_this<OrderStrategy> {
+        int strategy_id_ = 7;
+    public:
+        void send_order(AsyncGateway& gw) {
+            gw.post_callback([=]() {
+                std::cout << strategy_id_ << "\n"; // 异步工作线程稍后回调
+            });
+        }
+    };
+    ```
+
+    当策略被提前下线销毁、而 `AsyncGateway` 的回调队列稍后才执行该 Lambda 时，以下分析与修复方案哪项**最准确**？
+  options:
+  - key: A
+    text: 由于使用了默认按值捕获 `[=]`，闭包创建时会按值深拷贝当前 `*this` 对象及 `strategy_id_` 的独立副本，因此原 `OrderStrategy` 析构后异步回调仍可安全执行
+  - key: B
+    text: 成员函数内 `[=]` 仅按值捕获裸指针 `this` 而非 `*this` 副本，原对象析构后异步访问 `strategy_id_` 触发 UAF；应捕获局部值副本，或用 `shared_from_this()`
+      / `weak_from_this()` 管理生命期
+  - key: C
+    text: 将捕获列表由 `[=]` 改为显式 `[this]` 后，编译器会探测到类继承自 `enable_shared_from_this` 并在闭包构造时自动递增强引用计数，保障对象存活至回调结束
+  - key: D
+    text: 为该 Lambda 补充 `mutable` 限定后，闭包会在调用前通过 `enable_shared_from_this` 的内部状态检查原 `OrderStrategy` 是否已析构，若已销毁则自动跳过回调执行
+  answer:
+  - B
+  explanation: |-
+    这是 C++ 异步网络/交易 SDK（如 ASIO、CTP/交易所回报线程）中最臭名昭著的线上崩溃源头之一。
+
+    - **正确选项 B**：在类成员函数内部，成员变量 `strategy_id_` 实质上是 `this->strategy_id_`。因此写 `[=]` 时，Lambda **既没有拷贝 `strategy_id_`，也没有拷贝 `*this`**——它仅仅把裸指针 `this` 按值复制进了闭包！（C++20 甚至正式弃用了 `[=]` 对 `this` 的隐式捕获，要求显式写出 `[=, this]` 或 `[=, *this]`）。一旦原对象销毁，异步线程访问 `this->strategy_id_` 就是典型的释放后使用（Use-After-Free）。工程修复通常有三条路：① 只捕获需要的值 `[id = strategy_id_]`；② 需要对象保持存活时用 `[self = shared_from_this()]`；③ 允许策略提前下线并静默放弃延迟回报时，用 `[wp = weak_from_this()]` 并在回调首行 `if (auto self = wp.lock())` 原子判活。
+    - **排除 A**：这是 `[=]` 在成员函数中的头号认知陷阱——需要真正拷贝整个对象必须显式写 C++17 的 `[*this]`（且对象需可拷贝且无共享状态依赖）。
+    - **排除 C**：`[this]` 同样只捕获裸指针 `this`，绝不会触发 `enable_shared_from_this` 增计数。
+    - **排除 D**：`mutable` 只控制闭包 `operator()` 是否带 `const`，不会检查对象是否析构，与生命周期管理和线程同步毫无关系。
+- id: cpp_077
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - type-deduction
+  - auto
+  - decltype-auto
+  - reference
+  - const
+  difficulty: 3
+  title: auto 剥离 cv/引用 vs decltype(auto) 精确保留类型
+  prompt: |-
+    阅读以下 C++17 代码片段（假设头文件齐全）：
+
+    ```cpp
+    int g = 10;
+    const int& get_ref() { return g; }
+
+    int main() {
+        auto a = get_ref();
+        decltype(auto) b = get_ref();
+        g = 20;
+        std::cout << a << "," << b << "\n";
+    }
+    ```
+
+    关于变量 `a`、`b` 的推导类型与程序输出，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`a` 与 `b` 均推导为 `const int&` 并直接绑定至全局变量 `g`，因 `get_ref()` 返回引用类型，后续 `g = 20` 会同步反映到二者，输出 `20,20`'
+  - key: B
+    text: '`a` 推导为 `const int`（保留顶层 `const` 但剥离引用）、`b` 推导为普通值类型 `int`，两者均在初始化时拷贝了 `10`，输出 `10,10`'
+  - key: C
+    text: '`a` 推导为 `int`（`auto` 剥离引用与顶层 `const` 并拷贝 `10`），`b` 推导为 `const int&`（`decltype(auto)` 保留完整类型并绑定 `g`），输出
+      `10,20`'
+  - key: D
+    text: 编译报错：`decltype(auto)` 在 C++14/17 中仅允许用作函数返回类型占位符，不能用于声明局部变量，此处须改写为 `decltype(get_ref()) b`
+  answer:
+  - C
+  explanation: |-
+    记住 `auto` 与 `decltype(auto)` 的核心分水岭：**`auto` 会丢弃引用和顶层 `const`（像按值传参模板 `template<class T> void f(T)`），而 `decltype(auto)` 原封不动保留表达式的精确类型（包括引用和 `const`）**。
+
+    - **正确选项 C**：`get_ref()` 返回 `const int&`。`auto a = get_ref();` 剥离了 `&` 与顶层 `const`，推导出普通值类型 `int`，拷贝此时 `g` 的值 `10`；随后 `g = 20` 不影响 `a`。而 `decltype(auto) b = get_ref();` 遵循 `decltype(get_ref())` 规则，精确推导出 `const int&` 直接绑定到 `g`，因此 `g = 20` 后 `b` 读到 `20`，输出 `10,20`。顺便提防 `decltype(auto)` 的经典坑：在函数里写 `decltype(auto) f() { int x = 1; return (x); }`，括号把标识符 `x` 变成了左值表达式 `(x)`，推导返回类型为 `int&` 造成悬垂引用！
+    - **排除 A**：`auto`（非 `auto&`）永远不会推导出引用类型。
+    - **排除 B**：既弄反了 `a` 的顶层 `const` 剥离规则，又弄反了 `decltype(auto)` 保留引用的语义。
+    - **排除 D**：C++14 引入的 `decltype(auto)` 既可用于函数返回类型，也完全合法用于局部变量声明。
+- id: cpp_078
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - casts
+  - static_cast
+  - dynamic_cast
+  - reinterpret_cast
+  - polymorphism
+  difficulty: 2
+  title: static_cast、dynamic_cast 与 reinterpret_cast 的向下转型边界
+  prompt: '设有继承体系 `struct Base { virtual ~Base() = default; };` 以及两个互不相关的派生类 `DerivedA : Base` 与 `DerivedB
+    : Base`。已知 `Base* p = new DerivedA();`，以下关于 C++ 类型转换行为的说法哪项**正确**？'
+  options:
+  - key: A
+    text: '`dynamic_cast<DerivedB*>(p)` 经运行期 RTTI 校验返回 `nullptr`，引用版抛 `std::bad_cast`；`static_cast<DerivedB*>(p)`
+      不做运行期检查，后续按 `DerivedB` 使用构成 UB'
+  - key: B
+    text: 即便 `Base` 未声明任何虚函数，仍可对 `Base* p` 使用 `dynamic_cast<DerivedA*>(p)` 执行运行期向下转型，编译器会为继承体系隐式生成 RTTI 元数据
+  - key: C
+    text: 在多重继承体系中，`reinterpret_cast<Derived*>(base_ptr)` 与 `static_cast<Derived*>(base_ptr)` 均会按基类子对象布局自动调整指针偏移量，二者结果一致
+  - key: D
+    text: '`static_cast<DerivedB*>(p)` 会在运行期通过虚表比对 `p` 的实际动态类型，发现其指向 `DerivedA` 而非 `DerivedB` 时安全返回 `nullptr`
+      避免非法访问'
+  answer:
+  - A
+  explanation: |-
+    C++ 四种命名转换各有严格职责，绝不能混为一谈，尤其是类层次向下转型时的**运行期检查**与**指针偏移调整**。
+
+    - **正确选项 A**：`dynamic_cast` 依赖多态类型的 RTTI 信息在运行期验证实际动态类型：指针转型失败返回 `nullptr`（方便 `if (auto* d = dynamic_cast<...>(p))`），引用因不能为“空引用”，失败时抛出 `std::bad_cast`。`static_cast` 只做编译期静态合法性检查，若程序员保证错了动态类型（把 `DerivedA` 强转成 `DerivedB*`），运行期毫无保护，直接进入未定义行为。
+    - **排除 B**：向下转型或跨分支转型使用 `dynamic_cast` 时，源类型必须是**多态类型**（至少声明或继承了一个 `virtual` 函数），否则直接编译报错（仅向上转型 `Derived* -> Base*` 时不要求多态）。
+    - **排除 C**：严重错误！多重继承时，第二个基类子对象在派生类内存中的地址往往不等于派生类首地址。`static_cast` 会由编译器自动加减固定偏移量完成指针调整，而 `reinterpret_cast` 仅按原样重新解释指针比特位，**绝不做偏移修正**，结果指针直接指歪！
+    - **排除 D**：`static_cast` 是纯编译期静态转换，没有任何运行期类型检查开销，失败时不会返回 `nullptr`。
+- id: cpp_079
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - modern-cpp
+  - optional
+  - variant
+  - span
+  - memory
+  difficulty: 2
+  title: std::optional、std::variant 与 std::span 的内存模型与用法边界
+  prompt: 在高频行情解码器中，开发团队准备使用 `std::optional<double>` 表示可选成交价、`std::variant<TradeMsg, QuoteMsg>` 表示联合消息类型，并用
+    C++20 的 `std::span<const int>` 传递定长或变长序列视图。以下哪项说法**正确**？
+  options:
+  - key: A
+    text: '`std::optional<T>` 与 `std::variant<Ts...>` 为支持空态切换与多类型承载，内部默认在堆上 `new` 分配实际载荷对象，并在对象析构时由内部指针释放'
+  - key: B
+    text: 对空状态 `std::optional<double> opt;` 解引用 `*opt` 会先检查是否有值并在为空时抛出 `std::bad_optional_access` 异常，与调用 `opt.value()`
+      行为一致
+  - key: C
+    text: '`std::optional` 与 `std::variant` 均内联存储载荷（零堆分配），空 `optional` 调 `value()` 抛异常而 `*opt` 属 UB；`std::span`
+      是非拥有连续内存视图，不能直接绑定 `list` 或 `deque`'
+  - key: D
+    text: '`std::span<const int>` 可直接绑定任意提供前向迭代器的 STL 容器（包括 `std::list<int>` 与 `std::deque<int>`），并在构造视图时自动拷贝出一份连续元素缓冲'
+  answer:
+  - C
+  explanation: |-
+    现代 C++ 词汇类型（vocabulary types）在量化低延迟系统中极受青睐，核心原因就是**零堆分配 + 显式类型安全 + 非拥有视图避免拷贝**。
+
+    - **正确选项 C**：`std::optional<T>` 内部是“对齐存储槽 + bool 标志”，`std::variant<Ts...>` 是“按最大成员对齐的标签联合体（tagged union）”，二者载荷均**内联存放，不产生任何堆分配**（与可能触发堆分配的 `std::any` 或 `std::unique_ptr` 截然不同）。取值方面：`opt.value()` 会做状态检查并在空时抛出 `std::bad_optional_access`，而 `*opt` / `opt->` 属于无检查快速路径，对空 `optional` 调用直接是 UB。`std::span<T>` 仅保存起点指针和长度（非拥有、不拷贝），要求底层元素物理连续，因此能接 `std::vector`、`std::array`、原生数组，但绝不能接节点式 `std::list` 或分段块式 `std::deque`。
+    - **排除 A**：误把 `optional`/`variant` 当成了堆分配包装器；正是零堆分配使它们适用于行情热路径。
+    - **排除 B**：把 `value()` 与 `operator*` 混为一谈；`*opt` 类似裸指针解引用，空值解引用不抛异常而是 UB。
+    - **排除 D**：`std::span` 既不拷贝拥有数据，也绝不支持非连续容器 `list`/`deque`。
+- id: cpp_080
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - polymorphism
+  - virtual
+  - constructor
+  - destructor
+  difficulty: 2
+  title: 构造函数与析构函数中调用虚函数的绑定规则
+  prompt: |-
+    阅读以下 C++17 代码（假设头文件齐全）：
+
+    ```cpp
+    struct Base {
+        Base() { log(); }
+        virtual ~Base() { log(); }
+        virtual void log() const { std::cout << "B"; }
+    };
+
+    struct Derived : Base {
+        void log() const override { std::cout << "D"; }
+    };
+
+    int main() {
+        Derived d;
+    }
+    ```
+
+    运行该程序的输出结果是什么？
+  options:
+  - key: A
+    text: '`DD`'
+  - key: B
+    text: '`BB`'
+  - key: C
+    text: '`BD`'
+  - key: D
+    text: 编译报错，C++ 语法禁止在构造函数或析构函数内调用任何虚成员函数
+  answer:
+  - B
+  explanation: |-
+    C++ 中对象是**逐层构造、逆序析构**的：在基类构造与基类析构执行期间，派生类部分**要么尚未诞生，要么已经消亡**，因此动态分派绝不会向下落到派生类版本！
+
+    - **正确选项 B**：构造 `Derived d` 时先执行 `Base::Base()`，此时 `Derived` 的成员变量尚未初始化，对象的动态类型被 C++ 标准定义为就是 `Base`（底层表现即 `vptr` 此时指向 `Base` 的虚表），因此 `log()` 调用的是 `Base::log()`，输出 `B`。离开 `main()` 销毁 `d` 时，先执行 `~Derived()` 销毁派生类成员，再进入 `~Base()`，此时 `Derived` 子对象生命周期已结束，动态类型退回 `Base`，`log()` 再次调用 `Base::log()`，输出第二个 `B`，总输出 **`BB`**。如果基类在构造/析构中（直接或通过辅助函数间接）调用了一个**纯虚函数**，则会直接触发未定义行为（运行时常报 `pure virtual method called` 崩溃）。
+    - **排除 A**：若在 `Base()` 中调用 `Derived::log()`，可能会访问 `Derived` 中尚未构造的成员（如未初始化的 `std::string`），极度危险，因此标准明确禁止向派生类分派。
+    - **排除 C**：忽略了析构顺序——进入 `~Base()` 时 `Derived` 已经析构完毕，同样绑定到 `Base::log()`。
+    - **排除 D**：语法上并不禁止在构造/析构函数中调用虚函数，只是它按当前正在构造/析构的类层级决议而非多态向下分派。
+- id: cpp_081
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - inheritance
+  - virtual-inheritance
+  - diamond
+  - constructor
+  difficulty: 3
+  title: 菱形继承与虚继承中虚基类的初始化权归属
+  prompt: |-
+    阅读以下采用 `virtual` 虚继承解决菱形继承问题的 C++17 代码：
+
+    ```cpp
+    struct A {
+        A(int x) { std::cout << x; }
+    };
+    struct B : virtual A {
+        B() : A(1) {}
+    };
+    struct C : virtual A {
+        C() : A(2) {}
+    };
+    struct D : B, C {
+        D() : A(3), B(), C() {}
+    };
+
+    int main() {
+        D d;
+    }
+    ```
+
+    该程序的编译与输出结果是什么？
+  options:
+  - key: A
+    text: 输出 `123`：虚继承虽合并了数据成员，但构造阶段仍按继承拓扑顺序分别执行 `B`、`C`、`D` 初始化列表中的 `A(1)`、`A(2)`、`A(3)`
+  - key: B
+    text: 输出 `312`：先按最底层派生类 `D` 的初始化列表执行 `A(3)`，随后在构造中间基类 `B` 与 `C` 时各自再次执行 `A(1)` 与 `A(2)`
+  - key: C
+    text: 输出 `3`：虚继承使 `D` 仅含一份共享的 `A` 子对象，标准规定由最底层派生类 `D` 直接初始化虚基类 `A`，中间类 `B`、`C` 对 `A` 的初始化调用被忽略
+  - key: D
+    text: 编译报错：因为 `A` 不是 `D` 的直接基类，C++ 禁止在 `D` 的成员初始化列表中跨层调用 `A(3)`，必须经由直接基类 `B` 或 `C` 间接构造
+  answer:
+  - C
+  explanation: |-
+    菱形继承若不用虚继承，`D` 内部会存在两份独立的 `A` 子对象（产生二义性与存储冗余）；启用 `virtual` 继承后，`D` 中只保留**一份共享的 `A` 子对象**，随之而来的问题就是：究竟该听 `B` 的 `A(1)` 还是听 `C` 的 `A(2)`？
+
+    - **正确选项 C**：C++ 标准给出了唯一无歧义的规则——**虚基类永远由最终（最底层）派生类（most-derived class）优先直接初始化**！构造 `D d` 时，仅执行 `D` 初始化列表里的 `A(3)`，随后构造 `B` 和 `C` 时，它们各自初始化列表里对虚基类 `A(1)`、`A(2)` 的调用会被**完全忽略**，因此最终仅输出 `3`。（仅当直接实例化 `B b;` 时，`B` 自己成为最底层派生类，才会调用 `A(1)`）。
+    - **排除 A** 与 **排除 B**：若多次调用 `A` 的构造函数，就会对同一份共享内存重复构造，彻底违背虚继承“单实例”初衷。
+    - **排除 D**：对于普通非虚间接基类确实不能越级初始化，但**虚基类是明确例外**——最底层派生类不仅允许、而且必须能初始化虚基类（若 `A` 没有默认构造且 `D` 不显式写出 `A(...)`，反而会编译报错！）。
+- id: cpp_082
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - polymorphism
+  - final
+  - devirtualization
+  - optimization
+  difficulty: 1
+  title: final 说明符的语义约束与去虚化（Devirtualization）优化
+  prompt: |-
+    在低延迟撮合路由模块中，某叶子实现类定义如下：
+
+    ```cpp
+    struct IRouter {
+        virtual ~IRouter() = default;
+        virtual int route(int price) const = 0;
+    };
+
+    struct FastRouter final : IRouter {
+        int route(int price) const override final { return price + 1; }
+    };
+    ```
+
+    关于 `final` 说明符的作用与编译器优化影响，以下哪项**正确**？
+  options:
+  - key: A
+    text: 给 `FastRouter` 标注 `final` 后，因不存在更深层派生类，对象实例内部可省去 `vptr` 指针槽位，`sizeof(FastRouter)` 由此从 `8` 降为 `1`
+  - key: B
+    text: '`final` 同样可用于修饰普通非虚成员函数，用以阻止派生类定义同名函数隐藏基类接口，与 `override` 的适用范围不同'
+  - key: C
+    text: '`final` 的继承与重写限制属于运行期动态类型校验机制：若有派生类继承 `FastRouter`，程序会在构造初始化阶段抛出 `std::logic_error`'
+  - key: D
+    text: '`final` 在编译期禁止继承 `FastRouter` 或重写 `route`；通过 `FastRouter*`/`FastRouter&` 调用 `route()` 时，编译器可去虚化为直接调用甚至内联'
+  answer:
+  - D
+  explanation: |-
+    在量化交易系统里，接口抽象带来的虚函数间接跳转可能阻断内联；合理对叶子实现类或方法标注 `final` 兼具设计约束与性能优化双重价值。
+
+    - **正确选项 D**：标注在类后的 `final` 禁止继续派生，标注在虚函数后的 `final` 禁止进一步重写，任何违背都在**编译期直接报错**。更重要的是，当调用点持有 `FastRouter*` 或 `FastRouter&` 时，编译器借助 `final` 静态获知不可能存在更深层派生类覆盖 `route`，因而跳过 `vptr -> vtable` 间接寻址，实施**去虚化（devirtualization）**，直接静态调用甚至将其内联展开消除函数调用开销。
+    - **排除 A**：`FastRouter` 依然继承自多态基类 `IRouter`，业务代码仍可能通过 `IRouter*` 指向 `FastRouter` 实例进行多态调用，因此 `FastRouter` 对象内仍然必须保留 `vptr`（64 位下 `sizeof(FastRouter) == 8`）。
+    - **排除 B**：C++ 语法规定 `final` 修饰成员函数时**只能用于虚函数**，修饰非虚成员函数会直接报编译错误（`marked 'final', but is not virtual`）。
+    - **排除 C**：`final` 是纯编译期语义约束，违反时直接报编译错，不存在运行期抛出异常的机制。
+- id: cpp_083
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - atomic
+  - cas
+  - compare_exchange_weak
+  - compare_exchange_strong
+  difficulty: 3
+  title: compare_exchange_weak 虚假失败与 expected 自动回写语义
+  prompt: |-
+    某多线程监控指标采用无锁 CAS 循环维护历史最大值：
+
+    ```cpp
+    std::atomic<int> max_val{0};
+
+    void update_max(int candidate) {
+        int expected = max_val.load(std::memory_order_relaxed);
+        while (expected < candidate &&
+               !max_val.compare_exchange_weak(expected, candidate,
+                                              std::memory_order_relaxed)) {
+            // 循环体有意留空
+        }
+    }
+    ```
+
+    关于上述代码与 `compare_exchange_weak` / `compare_exchange_strong` 的区别，以下哪项**正确**？
+  options:
+  - key: A
+    text: 代码正确：`compare_exchange_weak` 允许虚假失败（如 ARM LL/SC 被中断），适合置于外层循环避免嵌套重试；无论冲突还是虚假失败，CAS 均会自动将 `max_val`
+      最新值写回引用参数 `expected`
+  - key: B
+    text: 代码存在死循环风险：循环体留空而未重新执行 `expected = max_val.load()`，一旦首次 CAS 因并发竞争失败，`expected` 会保持旧值导致循环无法收敛
+  - key: C
+    text: '`compare_exchange_weak` 在高并发下可能发生“虚假成功”——即 `max_val != expected` 时仍意外写入 `candidate`，因此生产环境应避免 `weak`
+      而统一改用 `compare_exchange_strong`'
+  - key: D
+    text: 在 x86-64 与 ARM 等 LL/SC 架构上，将 `compare_exchange_strong` 置于重试循环内的执行开销都低于 `compare_exchange_weak`，因其省去了外层重试分支预测惩罚
+  answer:
+  - A
+  explanation: |-
+    掌握 C++ `compare_exchange_*` 必须同时记住两点：**① 第一个参数 `expected` 是按引用传入并在失败时自动刷新；② `weak` 只允许虚假失败，绝不允许虚假成功**。
+
+    - **正确选项 A**：当 `max_val` 的当前值等于 `expected` 时，CAS 尝试将其原子更新为 `candidate` 并返回 `true`；若不相等（或 `weak` 发生虚假失败），CAS 返回 `false` 并**自动把观测到的最新值覆盖写入 `expected`**，因此空循环体回到 `while (expected < candidate ...)` 时立刻用最新值重新判断是否仍需更新。在采用 LL/SC（Load-Linked / Store-Conditional，如 ARM、RISC-V）指令集的 CPU 上，单次 `weak` 直接映射为一对 LL/SC，在已有外层 `while` 循环时可避免 `strong` 内部再包一层隐式循环。
+    - **排除 B**：误以为 `expected` 是按值传入；标准签名中首参是 `T& expected`，失败时必然回写最新值。
+    - **排除 C**：只有**虚假失败（spurious failure）**，绝无虚假成功！当 `max_val != expected` 时 `weak` 绝不会写入 `candidate`；若业务是单次判断（不在循环里），才应使用 `compare_exchange_strong` 避免无谓的虚假失败分支。
+    - **排除 D**：在 x86-64（硬件 `LOCK CMPXCHG`）上两者通常编译为相同指令，但在 LL/SC 架构上循环内用 `weak` 往往优于 `strong`。
+- id: cpp_084
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - singleton
+  - static-init
+  - call_once
+  - data-race
+  difficulty: 2
+  title: Meyer 单例（函数内静态变量）与 std::call_once 的线程安全边界
+  prompt: |-
+    阅读以下采用 Meyer 单例（Meyers' Singleton）实现的风控配置类（C++17）：
+
+    ```cpp
+    class RiskConfig {
+    public:
+        static RiskConfig& instance() {
+            static RiskConfig cfg;
+            return cfg;
+        }
+        void set_limit(int v) { limit_ = v; }
+        int limit() const { return limit_; }
+    private:
+        int limit_ = 100;
+        RiskConfig() = default;
+    };
+    ```
+
+    多线程同时首次调用 `RiskConfig::instance()` 并在之后并发调用 `set_limit` / `limit`，以下说法哪项**正确**？
+  options:
+  - key: A
+    text: C++11 起函数内局部 `static` 变量首次初始化由标准保证线程安全（并发线程阻塞等待，构造抛异常则重试）；但该保证仅限初始化本身，后续并发调用 `set_limit()` 与 `limit()`
+      仍存在 data race
+  - key: B
+    text: 在 C++17 中，块作用域 `static RiskConfig cfg;` 的初始化仍不保证线程安全，多线程首次进入 `instance()` 可能重复构造 `cfg`，须额外配合手写双重检查锁（DCL）
+  - key: C
+    text: 因为局部静态单例 `cfg` 的初始化由标准提供并发同步保证，编译器会为该静态实例的 `set_limit` 与 `limit` 成员函数隐式插入临界区保护，后续读写均线程安全
+  - key: D
+    text: 若 `RiskConfig` 构造函数首次初始化时抛出异常，运行时保护守卫会将 `cfg` 标记为“已完成初始化”，后续线程调用 `instance()` 会拿到未构造完毕的残缺对象
+  answer:
+  - A
+  explanation: |-
+    把“**初始化阶段线程安全**”与“**运行期读写线程安全**”清晰切分，是评估单例与 `std::call_once` 时的第一原则。
+
+    - **正确选项 A**：C++11 标准 `[stmt.dcl]`（俗称 Magic Statics）明确规定：当控制流首次并发经过块作用域 `static` 变量声明时，只有一个线程执行初始化，其余并发线程阻塞等待直至初始化成功完成；若初始化因抛出异常退出，则视为尚未完成，等待线程可再次尝试初始化（这与 `std::call_once` + `std::once_flag` 的异常重试语义一致）。然而，一旦 `cfg` 构造完毕返回引用，后续对 `cfg.limit_` 的无保护并发读写依然构成标准的 **data race（UB）**，仍需使用 `std::atomic<int>` 或 `std::mutex` / `std::shared_mutex` 保护。
+    - **排除 B**：C++11 之前确实存在该问题，但 C++11+ 标准已内置线程安全初始化（底层如 Itanium ABI 的 `__cxa_guard_acquire` / `__cxa_guard_release`）；而且手写不带原子内存序的朴素 DCL 反而会因指令重排引入更隐蔽的 UB。
+    - **排除 C**：语言绝不会自动为类成员函数加锁。
+    - **排除 D**：与标准相反，初始化期间抛异常不会标记为完成，下一次进入会重试构造，绝不会把半成品对象暴露出去。
+- id: cpp_085
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - integer-promotion
+  - signed-unsigned
+  - arithmetic-conversion
+  difficulty: 1
+  title: 整型提升与有符号/无符号混合比较陷阱
+  prompt: |-
+    在常规 32 位 `int` 的 64 位 Linux 平台上，阅读以下 C++17 代码片段（假设头文件齐全）：
+
+    ```cpp
+    int a = -1;
+    unsigned int b = 1;
+    uint8_t c = 200, d = 200;
+    std::cout << std::boolalpha << (a < b) << "," << (c + d) << "\n";
+    ```
+
+    该程序的输出结果是什么？
+  options:
+  - key: A
+    text: '`true,144`'
+  - key: B
+    text: '`true,400`'
+  - key: C
+    text: '`false,144`'
+  - key: D
+    text: '`false,400`'
+  answer:
+  - D
+  explanation: |-
+    C++ 的算术运算前会先触发两套极易踩坑的隐式类型规则：**整型提升（Integral Promotion）**与**常规算术转换（Usual Arithmetic Conversions）**。
+
+    - **正确选项 D**：
+      1. 比较 `a < b` 时，`a` 是 `int`、`b` 是 `unsigned int`，两者转换等级（rank）相同但一正一负（有符号/无符号）。按 C++ 常规算术转换规则，**有符号 `int` 会先被转换为 `unsigned int`**，于是 `-1` 按模 $2^{32}$ 回绕为 `4294967295u`（`UINT_MAX`），比较 `4294967295u < 1u` 结果为 **`false`**！（C++20 提供了 `std::cmp_less(a, b)` 专治此坑）。
+      2. 计算 `c + d` 时，两个操作数均为比 `int` 窄的 `uint8_t`（`unsigned char`）。在执行 `+` 之前，两者均触发**整型提升**转为 `int`（范围足以表示 `0..255`），因此实际计算的是 `int(200) + int(200) = 400`，结果类型也是 `int`（顺带也不会被 `std::cout` 当成字符 ASCII 码打印），故输出 **`400`**！
+    - **排除 A** 与 **排除 B**：误按数学直觉认为 `-1 < 1` 为 `true`，忽略了有符号转无符号的规则（这也是用 `int i = -1; i < vec.size()` 时常直接跳过循环的原因！）。
+    - **排除 C**：误以为两个 `uint8_t` 相加在 8 位内回绕成 `(400 % 256) = 144`，忽略了窄整型参与算术运算前必然先提升为 `int`。
+- id: cpp_086
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - ub
+  - optimization
+  - null-check
+  - compiler
+  difficulty: 3
+  title: -O2 优化器利用空指针解引用 UB 消除后续判空分支
+  prompt: |-
+    阅读以下 C++ 代码（开启 `-O2` 编译优化）：
+
+    ```cpp
+    int read_or_default(int* p) {
+        int v = *p;           // 第 1 行
+        if (p == nullptr) {   // 第 2 行
+            return -1;
+        }
+        return v;
+    }
+    ```
+
+    关于编译器在 `-O2` 下对上述函数的合法优化行为与原因，以下哪项**正确**？
+  options:
+  - key: A
+    text: 开启 `-O2` 后，编译器识别出第 2 行的防御性判空意图，会自动将 `if (p == nullptr)` 调度至第 1 行 `*p` 之前执行，防止空指针解引用引发崩溃
+  - key: B
+    text: 按照 C++ 标准，对空指针解引用时第 1 行会将读取结果 `v` 默认置为 `0` 并继续向下执行，随后命中第 2 行判空分支安全返回 `-1`
+  - key: C
+    text: 第 1 行解引用在 `p == nullptr` 时构成 UB；`-O2` 下优化器假设良定义执行不触发 UB，由此推导第 1 行后 `p != nullptr`，可直接删除第 2 行判空分支
+  - key: D
+    text: 仅当形参声明为 `int* const p`（顶层只读指针）时优化器才能确定指针未变并删除判空分支；对于普通非 `const` 形参 `int* p`，编译器必须保留第 2 行检查
+  answer:
+  - C
+  explanation: |-
+    理解现代优化编译器（GCC / Clang）的底层逻辑：**优化器把“程序不会触发 UB”当成铁打的数学公理来参与路径推导和死代码消除**。
+
+    - **正确选项 C**：第 1 行无条件执行 `*p`。按 C++ 标准，如果 `p == nullptr`，程序在第 1 行就已进入 UB，后续任何行为标准都不做保证；如果 `p != nullptr`，第 2 行的 `if (p == nullptr)` 恒为假。无论哪种情况，编译器在 `-O2` 下都可以合法地证明第 2 行分支“在一切良定义执行中不可达”，于是将整个判空与 `return -1` **彻底删掉**（在 x86-64 GCC `-O2` 实测中整个函数仅生成 `movl (%rdi), %eax; ret` 两条指令！这也是历史上著名 Linux 内核提权漏洞 CVE-2009-1897 的根因模式）。判空防御检查**必须**写在解引用之前。
+    - **排除 A**：优化器绝不会把程序员写错顺序的判空往前“好心挪动”去修补 UB；相反，它会反向利用先前的 UB 删掉后面的检查。
+    - **排除 B**：C++ 标准不对空指针解引用定义任何默认值或可捕获异常，它就是纯粹的 UB。
+    - **排除 D**：第 1 行与第 2 行之间没有修改 `p`，无论 `p` 是否顶层 `const`，编译器都能静态确定两处使用的是同一个指针值。
+- id: cpp_087
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rule-of-five
+  - copy-and-swap
+  - special-member-functions
+  - exception-safety
+  - move
+  difficulty: 2
+  title: Rule of Five、拷贝并交换（Copy-and-Swap）与特殊成员函数抑制规则
+  prompt: |-
+    在手动管理堆内存缓冲区的 C++17 资源句柄类 `RawBuffer` 中，开发团队准备遵循 Rule of Five 并采用 Copy-and-Swap 惯用法实现赋值运算符：
+
+    ```cpp
+    class RawBuffer {
+        size_t size_ = 0;
+        char* data_ = nullptr;
+    public:
+        RawBuffer(size_t n = 0) : size_(n), data_(n ? new char[n]{} : nullptr) {}
+        ~RawBuffer() { delete[] data_; }
+        RawBuffer(const RawBuffer& rhs)
+            : size_(rhs.size_), data_(rhs.size_ ? new char[rhs.size_] : nullptr) {
+            if (data_) std::copy_n(rhs.data_, size_, data_);
+        }
+        RawBuffer(RawBuffer&& rhs) noexcept
+            : size_(std::exchange(rhs.size_, 0)), data_(std::exchange(rhs.data_, nullptr)) {}
+        friend void swap(RawBuffer& a, RawBuffer& b) noexcept {
+            using std::swap;
+            swap(a.size_, b.size_);
+            swap(a.data_, b.data_);
+        }
+        RawBuffer& operator=(RawBuffer rhs) noexcept {
+            swap(*this, rhs);
+            return *this;
+        }
+    };
+    ```
+
+    关于 Rule of Five、特殊成员函数自动生成规则与上述 Copy-and-Swap 实现，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 若某类仅手写了自定义析构函数（`~T()`）而未显式声明移动构造/移动赋值，编译器会抑制移动构造与移动赋值的隐式生成，导致对该类执行 `std::move` 时静默退化为拷贝操作
+  - key: B
+    text: 按值传参的 `operator=(RawBuffer rhs) noexcept` 统一处理拷贝与移动赋值：左值实参拷贝构造 `rhs`、右值实参移动构造 `rhs`，再经 `noexcept`
+      `swap` 交换资源并由 `rhs` 析构释放旧缓冲
+  - key: C
+    text: 当类中显式定义了自定义拷贝构造函数而未声明移动操作时，编译器仍会按成员逐个移动隐式合成默认移动构造函数，使右值实参继续优先走移动路径
+  - key: D
+    text: Copy-and-Swap 赋值天然提供强异常安全保证（若为形参 `rhs` 分配内存时抛出 `std::bad_alloc`，`*this` 的原始状态完好无损），且在 `a = a;` 自赋值时不会提前破坏自身内存
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    Rule of Five 的底层动因正是 C++11 起引入的**特殊成员函数隐式生成与抑制矩阵**，而 Copy-and-Swap 则是编写异常安全赋值运算符的标准范式。
+
+    - **正确选项 A**：只要用户显式声明了析构函数、拷贝构造或拷贝赋值中的任意一个（即使是 `= default`），编译器就不会再隐式生成移动构造与移动赋值函数；这经常导致“加了一行空析构打日志，整个 `std::vector` 性能暴跌回深拷贝”的真实线上回归事故。
+    - **正确选项 B**：按值接收 `rhs` 将资源构造的责任前移到形参构造阶段——左值实参调用拷贝构造，右值实参调用移动构造；函数体内仅做 `noexcept` 指针/长度交换，旧缓冲区在 `rhs` 离开作用域析构时自动释放，一份代码统一处理两种赋值。
+    - **正确选项 D**：如果拷贝构造 `rhs` 时 `new char[n]` 抛出 `std::bad_alloc`，`operator=` 函数体根本尚未进入，`*this` 保持完全未改动（Strong Exception Guarantee）；自赋值 `a = a` 虽然会多一次临时拷贝与交换，但绝不会像手写 `delete[] data_;` 那样发生悬垂读写。
+    - **排除 C**：声明了自定义拷贝构造函数会直接**抑制**编译器隐式生成移动构造函数与移动赋值运算符，绝不会“仍然自动生成”。
+- id: cpp_088
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - placement-new
+  - destructor
+  - alignment
+  - object-pool
+  - launder
+  difficulty: 3
+  title: Placement new、显式析构调用与对象池存储复用边界
+  prompt: |-
+    在低延迟撮合引擎中，为避免热路径频繁调用系统 `malloc`/`new`，团队在一块预分配并按 `alignof(Order)` 对齐的原始字节缓冲 `buf` 上使用 placement `new` 构造 `Order` 对象：
+
+    ```cpp
+    alignas(Order) std::byte buf[sizeof(Order)];
+    Order* p = new (buf) Order(1001, 99.5);
+    ```
+
+    关于 placement `new`、对象生命周期终止以及原始存储复用，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 当 `buf` 所在的栈帧退出时，编译器会根据块内曾执行的 placement `new` 记录自动为 `*p` 调用 `~Order()`，因此离开作用域前无需手动析构
+  - key: B
+    text: 销毁 `*p` 时必须显式调用 `p->~Order();`，不能对 `p` 执行 `delete p;`——因为 `p` 指向栈或对象池预分配缓冲而非独立堆块，调用 `delete` 会触发未定义行为（UB）
+  - key: C
+    text: 若在同一块原始内存 `buf` 上显式析构旧对象后，又用 placement `new` 原地构造了一个包含 `const` 成员或引用成员的新对象，直接通过旧指针 `p` 访问新对象属于 UB，需保存新返回的指针或配合
+      C++17 `std::launder(p)` 获取有效指针
+  - key: D
+    text: placement `new` 会自动将传入的任意未对齐裸字节地址向下对齐到 `alignof(Order)` 边界，因此无需用 `alignas(Order)` 保证 `buf` 的起始对齐
+  answer:
+  - B
+  - C
+  explanation: |-
+    placement `new` 把传统 `new` 的两步（① 分配内存 + ② 构造对象）拆开，只执行第 ② 步；因此销毁时也只能只做 `delete` 的第一步（显式调析构），而绝不能走释放内存那一步。
+
+    - **正确选项 B**：`p->~Order()` 是标准允许且必须的显式析构调用，它仅运行析构逻辑而保留底层原始存储供对象池下次复用；若误写 `delete p`，会试图把栈数组或池内切片交给全局 `operator delete` 释放，立刻导致堆损坏或崩溃（UB）。
+    - **正确选项 C**：按 C++ 对象模型（`[basic.life]`），在旧地址上重建含有 `const` 成员、引用成员或不同动态类型的对象后，优化器有权认为原指针 `p` 指向的 `const` 字段永不改变；必须使用 `new (buf) Order(...)` 的返回值，或使用 `std::launder(p)` 向编译器宣告指针指向新生命周期对象。
+    - **排除 A**：`std::byte[]` 是平凡类型数组，离开作用域只会回收栈空间，编译器并不知道这块字节里是否存活着 placement `new` 构造的 `Order`，因此**绝不会**自动调用 `~Order()`（会导致资源泄漏）。
+    - **排除 D**：placement `new` 不会调整地址对齐；把未满足 `alignof(Order)` 对齐要求的缓冲传给 placement `new` 直接构成 UB（在严格对齐架构甚至触发 `SIGBUS`）。
+- id: cpp_089
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - vtable
+  - vptr
+  - multiple-inheritance
+  - polymorphism
+  - memory-layout
+  difficulty: 2
+  title: 虚函数表（vtable）类级共享、多重继承 vptr 与构造期切换
+  prompt: 在主流 64 位 Linux（GCC / Clang，Itanium C++ ABI）下，关于多态类的虚函数表（`vtable`）与虚表指针（`vptr`）的内存归属和运行期维护机制，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 虚函数表（`vtable`）是按多态类（per-class）在编译/链接期静态生成并存放在只读数据段（如 `.rodata`）中的，同一类的所有对象实例共享同一份 `vtable`，而非每个对象拷贝一份表
+  - key: B
+    text: 当程序在堆上创建 10,000 个 `Derived` 对象时，每个 `Derived` 实例都会在堆上单独分配并保存一份完整的虚函数指针数组副本，以便互不干扰地重写虚函数
+  - key: C
+    text: '若 `class Hybrid : public PolyA, public PolyB` 多重继承自两个各自拥有虚函数的独立多态基类，则每个 `Hybrid` 实例内部通常包含 2 个 `vptr`（分别位于
+      `PolyA` 与 `PolyB` 子对象起始处）'
+  - key: D
+    text: 在构造派生类 `Derived` 对象时，对象的 `vptr` 会分阶段写入：进入 `Base` 构造函数体前指向 `Base` 的 `vtable`，待 `Base` 构造完成、进入 `Derived`
+      构造函数体前再改写指向 `Derived` 的 `vtable`
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    分清 **per-class 的 `vtable`** 与 **per-object 的 `vptr`**，就能自然推导出多态类的体积计算、多重继承内存布局以及构造/析构期虚函数静态化绑定的底层原因。
+
+    - **正确选项 A**：每个多态类只生成一份静态只读 `vtable`（含虚函数地址表、RTTI `type_info` 指针及偏移信息），全部该类对象共享它；单个对象只保存轻量级的 `vptr`（64 位下 8 字节）。
+    - **正确选项 C**：多重继承下 `PolyA` 与 `PolyB` 两个基类子对象在 `Hybrid` 内存中顺序排布，各自都必须保持与独立 `PolyA`/`PolyB` 兼容的首部 `vptr` 布局，这样通过 `PolyB*` 指针才能直接从偏移 0 解引用到对应的 `vtable`（通常称为次虚表/secondary vtable）。
+    - **正确选项 D**：这正是“基类构造函数中调用虚函数不会落入派生类版本”的硬件/ABI 级实现原理——执行 `Base::Base()` 时，`vptr` 尚未更新为 `Derived` 的虚表指针，此时对象动态类型就是 `Base`。
+    - **排除 B**：把 `vtable` 误当成了 per-object 数据；10,000 个实例只多出 10,000 个 `vptr`，`vtable` 永远只按类生成一份。
+- id: cpp_090
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - std-array
+  - c-array
+  - decay
+  - zero-overhead
+  difficulty: 2
+  title: std::array 零开销栈布局与原生 C 数组指针退化对比
+  prompt: 在低延迟行情结构体中存储固定 5 档买卖盘价位时，工程师在 `std::array<double, 5>` 与原生 C 数组 `double[5]` 之间做技术评估。以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`std::array<double, 5>` 是直接内联在栈上或外层结构体中的定长聚合类型，不发生任何堆分配，且 `sizeof(std::array<double, 5>) == sizeof(double[5])
+      == 40`，没有额外的长度字段或指针开销'
+  - key: B
+    text: 原生 C 数组作为实参传给 `void process(double levels[5])` 时会隐式退化（Decay）为 `double*` 裸指针并丢失长度信息（函数内 `sizeof(levels)`
+      等于指针大小 8 字节）；而 `std::array<double, 5>` 按值或按引用传递均不会退化，始终保留编译期维度 `size()`
+  - key: C
+    text: 与 `std::vector` 类似，`std::array<double, 5>` 内部在超过初始 5 档容量时会切换到堆缓冲区，因此在运行期可调用 `push_back()` 将档位动态扩展到
+      10 档
+  - key: D
+    text: '`std::array` 的 `operator[]` 无越界检查以保证零开销（越界访问为 UB），而 `at(i)` 会做边界检查并在越界时抛出 `std::out_of_range`；此外它还直接支持
+      `=` 赋值、按值作为函数返回类型以及 `==`/`<` 字典序比较'
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    `std::array<T, N>` 是 C++ 零开销抽象（Zero-Overhead Abstraction）的典范：内存布局与性能完全等价于 `T[N]`，但补齐了值语义、STL 容器接口与防退化安全性。
+
+    - **正确选项 A**：`std::array<double, 5>` 本质上就是包裹了 `double elems_[5];` 的聚合结构体，长度 `5` 是编译期模板常量，零额外字节、零堆分配，且可通过 `.data()` 无缝对接 C API。
+    - **正确选项 B**：C 风格形参 `double levels[5]` 与 `double* levels` 在语法上完全等价，极易因忘记同步传递长度引发越界读；`std::array<double, 5>` 彻底杜绝了隐式数组到指针退化，且可与 `<algorithm>` 及范围 `for` 完美配合。
+    - **正确选项 D**：`operator[]` 零开销、`at()` 带异常边界检查，同时修复了原生 C 数组不能直接拷贝赋值（`a = b`）、不能直接作为函数返回值以及 `a == b` 实际在比较首地址而非内容的诸多反直觉陷阱。
+    - **排除 C**：`std::array` 容量在编译期写死，无堆分配也不提供 `push_back`/`resize`；需要动态扩容应选用 `std::vector`（或小容量定长内联方案如 Boost `static_vector` / C++26 `inplace_vector`）。
+- id: cpp_091
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - flat_map
+  - vector
+  - map
+  - cache-locality
+  difficulty: 2
+  title: 有序 std::vector / std::flat_map 缓存局部性与 std::map 权衡
+  prompt: 在高频交易策略中，经常需要维护规模较小（如 $N \in [16, 512]$）且“读远多于写”的有序合约映射表或有限档位订单簿。关于用有序 `std::vector` / C++23 `std::flat_map`
+    替代红黑树 `std::map` 的性能与语义权衡，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 由于有序 `std::vector` 与 `std::flat_map` 均可通过 $O(\log n)$ 二分定位插入点，其任意位置插入与删除的总体时间复杂度同样为 $O(\log n)$，且插入操作不会使既有元素的引用与指针失效
+  - key: B
+    text: '`std::map` 每个节点单独在堆上动态分配，除了键值外还附加左/右/父指针与颜色位（64 位下常多出 32 字节以上开销），遍历与查找时的指针追逐（Pointer Chasing）极易引发频繁的
+      L1/L2 Cache Miss'
+  - key: C
+    text: 对于规模较小且读多写少的查找表，有序连续数组凭借极佳的空间局部性、硬件预取友好度以及更少的缓存行加载次数，在实际实测中往往显著快于 `std::map`（在 $N$ 很小时甚至可能快于计算哈希并跳链的
+      `std::unordered_map`）
+  - key: D
+    text: C++23 引入的容器适配器 `std::flat_map` 默认将所有键和所有值分别存放在两个独立的连续容器（如两个 `std::vector`，即 SoA 布局）中，从而在二分查找扫描键数组时让单条
+      64 字节 Cache Line 装载尽可能多的 Key
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    在现代 CPU（L1 命中 ~1ns、主存未命中 ~60–100ns）的硬件现实下，**大 $O$ 复杂度之外的缓存局部性（Cache Locality）与内存分配次数**往往才是实盘延迟的决定性因素。
+
+    - **正确选项 B**：红黑树节点离散分布在堆的各个位置，每次向下跳一层指针都可能触发一次新的缓存未命中；同时每次 `insert` 都要走分配器，内存碎片与体积开销都很可观。
+    - **正确选项 C**：连续内存让二分查找后几步完全落在同一条 64B Cache Line 内，范围遍历更是顺序预取满速；对于盘前初始化好、盘中只读高频查询的合约信息表（如 500 只成分股），有序 `vector` / `flat_map` 是量化工程中的标配优化。
+    - **正确选项 D**：`std::flat_map<Key, T>` 采用 Key 与 Value 分离的 SoA（Structure of Arrays）存储：`keys_` 紧凑连续、`values_` 紧凑连续。即便 `Value` 结构体高达 256 字节，二分查找过程中也只需把紧凑的 `Key`（如 8 字节 `int64_t`）拉入 L1 缓存，命中率远超 AoS 的 `vector<pair<Key, Value>>`。
+    - **排除 A**：这是连续有序容器的核心代价——虽然查找是 $O(\log n)$，但中间插入/删除需要整体搬移后续元素，时间复杂度为 **$O(n)$**，且会**使移动区间及扩容后的全部迭代器、指针、引用失效**！若业务是高频随机增删且要求引用稳定性，仍应考虑树或节点容器。
+- id: cpp_092
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - variant
+  - visit
+  - overloaded
+  - ctad
+  - valueless_by_exception
+  difficulty: 3
+  title: std::visit + overloaded 模式、多 variant 派发与异常无值状态
+  prompt: |-
+    在行情回报消息处理器中，常见如下基于 C++17 `overloaded` 惯用法的 `std::visit` 写法：
+
+    ```cpp
+    template <class... Ts>
+    struct overloaded : Ts... { using Ts::operator()...; };
+    template <class... Ts>
+    overloaded(Ts...) -> overloaded<Ts...>; // C++17 推导指引
+    ```
+
+    关于 `overloaded`、`std::visit`、`std::get` / `std::get_if` 及 `std::variant` 的异常边界，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '`overloaded` 通过变参继承聚合多个 Lambda，配合 `using Ts::operator()...;` 引入同一重载集并借助 CTAD 指引，使 `std::visit` 在编译期检查是否覆盖全部候选类型'
+  - key: B
+    text: 当 `std::variant<int, double> v` 当前持有 `double` 时，调用 `std::get<int>(v)` 会安全返回 `nullptr` 而不会抛出异常，适合热路径直接判空使用
+  - key: C
+    text: '`std::visit` 在 C++17 标准中一次仅支持接收单个 `std::variant` 参数，若要对两个 `std::variant` 做双重分派（Multi-dispatch），必须手工嵌套两层
+      `std::visit` 调用'
+  - key: D
+    text: 若 `std::variant` 在切换所存类型并执行新值构造或移动赋值的中途抛出异常，可能进入 `valueless_by_exception() == true` 状态，后续调用 `std::visit`
+      或 `std::get` 将抛 `std::bad_variant_access`
+  answer:
+  - A
+  - D
+  explanation: |-
+    `std::variant` + `std::visit` + `overloaded` 是现代 C++ 实现模式匹配（Pattern Matching）与封闭集合零堆多态的黄金组合，但需清楚其访问接口差异与极端异常状态。
+
+    - **正确选项 A**：如果不写 `using Ts::operator()...;`，直接调用继承自多个基类的 `operator()` 会因名字查找歧义而报错；引入同一作用域后即可正常参与重载决议。一旦 `variant` 新增了一种消息类型而 `overloaded` 忘记补分支，立刻在编译期报错，杜绝漏处理。
+    - **正确选项 D**：C++ 标准为了避免双缓冲内存翻倍或堆分配，允许 `std::variant` 在类型切换的“先销毁旧值、后构造新值”间隙因异常失败而变为无值状态（`valueless_by_exception()` 返回 `true`，`index() == std::variant_npos`）；如果所有候选类型都有 `noexcept` 移动构造，则切换赋值通常可避免该状态。
+    - **排除 B**：弄混了 `std::get` 与 `std::get_if`！类型不匹配时，`std::get<int>(v)` 会**抛出 `std::bad_variant_access` 异常**；无异常、返回指针（失败返回 `nullptr`）的接口是接收指针参数的 `std::get_if<int>(&v)`。
+    - **排除 C**：`std::visit` 原生支持同时传入**多个** `std::variant`（例如 `std::visit(visitor, v1, v2)` 实现双分派，如“订单状态 × 事件类型”状态机转换矩阵），编译器会生成对应笛卡尔积维度的跳转表。
+- id: cpp_093
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - exceptions
+  - zero-cost-exceptions
+  - expected
+  - error-handling
+  - low-latency
+  difficulty: 3
+  title: 零开销异常表热路径代价与 C++23 std::expected 错误处理
+  prompt: 在低延迟量化交易系统中，订单风控校验与协议解码的错误处理机制直接关系到 P99.9 尾延迟。关于现代 C++ 的“零开销异常处理（Zero-Cost Exception Handling）”与
+    C++23 `std::expected<T, E>`，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: x86-64 Linux（Itanium ABI）采用静态展开表（`.eh_frame`）实现零开销异常：不抛异常的正常路径几乎无额外检查，但真正 `throw` 时栈展开与 RTTI 匹配耗时常达微秒级，不适合高频可预期失败
+  - key: B
+    text: 既然现代 C++ 采用基于静态展开表的零开销异常模型，在每秒百万次的订单风控热循环中通过 `throw` / `catch` 处理业务拒单，其平均与尾延迟与返回错误码基本相当
+  - key: C
+    text: C++23 引入的 `std::expected<T, E>` 在栈/对象内联空间中同时建模“成功返回值 `T`”或“错误值 `E`”（无堆分配），将失败可能显式写入函数返回类型，并提供 `and_then`/`transform`/`or_else`
+      等链式组合操作，延迟完全可预测
+  - key: D
+    text: 即使代码完全不抛出异常，开启异常支持仍会增大二进制体积（展开元数据）并可能限制编译器跨潜在抛异常调用点的指令重排与代码移动优化，因此部分超低延迟交易核心会启用 `-fno-exceptions`
+      并配合错误码或 `expected` 类设计
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    “Zero-Cost Exceptions” 准确含义是 **“不抛时接近零指令成本，抛时极其昂贵”**——它把全部代价都押注在了冷路径的查表展开上。
+
+    - **正确选项 A**：正常执行流无需在每次函数调用后插 `if (err)` 分支，但 `throw` 一旦触发，libstdc++ 需动态分配异常对象、二分查找 `.eh_frame` 展开表、解析 DWARF 帧信息、逐层调析构甚至在旧版/多线程下争夺全局展开表锁，延迟可达微秒级，对微秒预算的交易核心是灾难。
+    - **正确选项 C**：`std::expected<OrderId, RiskError>` 兼顾了返回值类型的强表达力（与 `std::optional` 相比能携带具体错误原因 `E`）和错误码的确定性低延迟（纯值语义、零动态分配、无展开表开销）。
+    - **正确选项 D**：潜在抛异常点是编译器优化的隐式控制流边（可能中途跳出并触发局部对象析构），确实会增加代码尺寸与优化约束，因此在硬实时/HFT 热路径中常用 `noexcept` 或 `-fno-exceptions` + `expected` 风格处理高频业务错误。
+    - **排除 B**：把“正常路径零开销”严重误解为“抛出异常也零开销”。
+- id: cpp_094
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - jthread
+  - stop_token
+  - latch
+  - barrier
+  difficulty: 2
+  title: C++20 协作并发：std::jthread、stop_token 与 latch / barrier
+  prompt: 关于 C++20 新增的协作式并发工具 `std::jthread`、`std::stop_token`、`std::latch` 与 `std::barrier`，以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 与 `std::thread` 在析构时若仍处于 `joinable()` 状态就直接调用 `std::terminate()` 强杀进程不同，`std::jthread` 在析构时会自动调用
+      `request_stop()` 发出协作停止信号并自动执行 `join()`，符合 RAII 异常安全原则
+  - key: B
+    text: 当 `std::jthread` 启动的线程入口函数将 `std::stop_token` 作为首个参数时，框架会自动绑定该线程内置的 `std::stop_source`，工作循环可通过轮询
+      `st.stop_requested()` 或配合 `std::condition_variable_any::wait` 实现优雅退出
+  - key: C
+    text: '`std::latch` 是一次性倒计数同步门闩（计数器归零后不可重置复用），适合“主线程等待 $N$ 个工作线程完成初始化”；而 `std::barrier` 支持多轮重复使用，且允许注册每阶段全员到达时执行一次的完成回调函数（Completion
+      Function）'
+  - key: D
+    text: '`std::jthread` 析构时会向操作系统发送异步取消信号（类似 `pthread_cancel`）中断目标线程的指令执行，即便工作线程处于死循环且未轮询 `stop_token` 也能立即终止'
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    C++20 的并发增强直击 C++11 `std::thread` 两大工程痛点：**析构忘记 `join()` 直接崩进程**，以及**缺少标准的协作式线程取消与多阶段同步原语**。
+
+    - **正确选项 A**：在异常路径提前离开作用域时，裸 `std::thread` 极易因未 `join()` 而触发 `std::terminate()`；`std::jthread`（joining thread）在析构时先通知停止再等待汇合，彻底补齐了线程对象的 RAII 闭环。
+    - **正确选项 B**：`std::stop_token` / `std::stop_source` / `std::stop_callback` 构成了标准协作取消机制，配合 `condition_variable_any` 甚至能在阻塞等待期间被 `request_stop()` 自动唤醒，无需手写易错的 `std::atomic<bool> stop_` + 条件变量组合。
+    - **正确选项 C**：牢记二者的核心分野：`std::latch` = **Single-use（单次）**，且允许同一线程多次 `count_down`；`std::barrier` = **Reusable（多阶段复用）**，每轮计数归零先运行无异常的完成函数，再自动重置进入下一轮。
+    - **排除 D**：`std::jthread` 的停止机制是严格**协作式（Cooperative）**而非抢占式强杀——强行异步杀线程会跳过栈展开与解锁导致全局锁永久死锁与内存损坏；若工作线程无视 `stop_token` 死循环，`~jthread()` 里的 `join()` 将一直阻塞等待。
+- id: cpp_095
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - sanitizers
+  - asan
+  - tsan
+  - ubsan
+  - debugging
+  - ub
+  difficulty: 2
+  title: ASan、TSan 与 UBSan 运行时检测原理与工程组合约束
+  prompt: 在量化交易核心 C++ 项目的 CI 回归测试中，团队引入了 GCC / Clang 提供的三大运行时检测器：AddressSanitizer（ASan）、ThreadSanitizer（TSan）与
+    UndefinedBehaviorSanitizer（UBSan）。以下哪些说法是**正确**的？
+  options:
+  - key: A
+    text: AddressSanitizer（`-fsanitize=address`）通过编译期插桩、影子内存（Shadow Memory）与越界红区（Redzone）定位堆/栈/全局缓冲区溢出、释放后使用（Use-After-Free）与重复释放（Double-Free），并在
+      Linux 平台默认集成 LeakSanitizer 检测内存泄漏
+  - key: B
+    text: ThreadSanitizer（`-fsanitize=thread`）基于向量时钟追踪跨线程 Happens-Before 关系，能精准捕获常规压测极难复现的非原子共享数据竞争（Data Race）及潜在锁序死锁，代价是
+      CPU 耗时与内存占用通常增加数倍以上
+  - key: C
+    text: UndefinedBehaviorSanitizer（`-fsanitize=undefined`）开销相对轻量，能够在运行期捕获有符号整数溢出、空指针解引用、非法位移、除零与 `INT_MIN
+      / -1` 溢出、未对齐内存访问等多种未定义行为
+  - key: D
+    text: 在构建 CI 测试目标时，可以将 ASan 与 UBSan 组合在同一份二进制中（`-fsanitize=address,undefined`），但 ASan 与 TSan 的运行时内存拦截与影子内存布局互斥，不能在同一可执行文件中同时启用，必须拆分为独立的测试构建任务
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    这四条完整覆盖了现代 C++ 工程质量保障的“三剑客”原理与 CI 落地约束，**全部正确**。
+
+    - **正确选项 A**：ASan 是排查内存破坏的第一利器（开销约 2x），通过给每块分配前后加 poisoned redzone、将释放后的内存放进 quarantine 延迟复用，可在越界或 Use-After-Free 发生瞬间打印分配栈、释放栈与非法访问栈。
+    - **正确选项 B**：很多并发 data race 在 x86-64 低负载测试时“碰巧不出错”，上线后才间歇性破坏账本；TSan 只要单次测试里两线程触发了无同步关系的冲突读写（哪怕当时没撞出脏值）即可立刻报警。
+    - **正确选项 C**：UBSan 直接在可能触发 UB 的表达式旁插入轻量检查，能抓出 ASan 管不到的算术/类型类 UB（如 `INT_MAX + 1`、`1 << 32`、越界 `enum`、非法对齐转换），建议在 Debug/CI 中常驻开启（常配 `-fno-sanitize-recover=all` 让首错即停）。
+    - **正确选项 D**：经典工程实务考点！GCC/Clang 明确禁止 `-fsanitize=address,thread` 共存（编译/链接阶段就会直接报错），标准 CI 矩阵通常是：`Target 1: ASan + UBSan` 与 `Target 2: TSan (+ UBSan)` 两个独立构建目标。
+- id: cpp_096
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - copy-elision
+  - prvalue
+  - nrvo
+  - cpp17
+  - ownership
+  difficulty: 2
+  title: C++17 强制拷贝消除（prvalue）与不可移动类型按值返回
+  prompt: |-
+    阅读以下 C++17 代码片段（假设已开启 `-std=c++17`）：
+
+    ```cpp
+    struct NonMovable {
+        int id;
+        explicit NonMovable(int x) : id(x) {}
+        NonMovable(const NonMovable&) = delete;
+        NonMovable(NonMovable&&) = delete;
+    };
+
+    NonMovable make_direct() {
+        return NonMovable(42);      // 函数 A
+    }
+
+    NonMovable make_named() {
+        NonMovable obj(42);
+        return obj;                 // 函数 B
+    }
+    ```
+
+    若调用 `NonMovable x = make_direct();` 与 `NonMovable y = make_named();`，以下关于 C++17 编译结果的判断哪项**正确**？
+  options:
+  - key: A
+    text: 函数 A 与函数 B 均编译报错：C++ 按值返回类对象时，即便优化阶段允许拷贝消除，语义检查仍要求存在未删除且可访问的拷贝或移动构造函数
+  - key: B
+    text: 函数 A 与函数 B 均合法通过编译：C++17 已将纯右值 RVO 与具名局部对象 NRVO 一并纳入语言强制保证，不再要求类型具备拷贝或移动构造函数
+  - key: C
+    text: 函数 A 合法编译（C++17 对纯右值实行强制拷贝消除，直接在目标 `x` 原地构造，不要求拷贝或移动构造）；函数 B 报错，因 NRVO 属可选优化，仍要求具备可用移动或拷贝构造
+  - key: D
+    text: 函数 A 仅在开启 `-O2` 等优化级别时能通过编译；在 `-O0` 下编译器禁用返回值拷贝消除后，两处均会因移动构造函数被 `= delete` 而编译报错
+  answer:
+  - C
+  explanation: |-
+    C++17 对值类别做了革命性重构：**纯右值（prvalue）不再代表“一个临时对象”，而代表“一段尚未执行的初始化配方”**，直到真正需要对象实体时才在最终目标地址直接构造（Deferred Materialization）。
+
+    - **正确选项 C**：`return NonMovable(42);` 返回的是纯右值 prvalue，执行 `NonMovable x = make_direct();` 时编译器**直接**在 `x` 的内存地址上调用 `NonMovable(int)`，全程既不产生临时对象，也不检查拷贝/移动构造函数是否存在——哪怕在 `-O0` 下这也是标准强制要求（这正是工厂函数可以按值返回 `std::atomic<int>` 或 `std::mutex` 封装类的原因！）。相反，`make_named()` 中的 `obj` 是具名局部变量（lvalue），NRVO 属于编译器**可选**优化，语义检查阶段仍要求存在未删除且可访问的移动或拷贝构造函数，因此直接编译失败。
+    - **排除 A**：混淆了 C++11/14（允许省略但仍检查拷贝/移动构造可用性）与 C++17 强制拷贝消除规则。
+    - **排除 B**：C++17/20/23 至今都只强制保证纯右值（prvalue）拷贝消除，**从未**强制保证具名局部变量 NRVO。
+    - **排除 D**：强制拷贝消除属于 C++17 语言核心语义而非优化选项，`-O0` 与 `-O2` 下函数 A 均保证合法通过。
+- id: cpp_097
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - noexcept
+  - move-constructor
+  - vector
+  - move_if_noexcept
+  - exception-safety
+  difficulty: 3
+  title: noexcept 移动构造与 std::vector 扩容时的 std::move_if_noexcept
+  prompt: |-
+    阅读以下 C++17 代码片段（假设头文件齐全）：
+
+    ```cpp
+    struct OrderItem {
+        static inline int copies = 0, moves = 0;
+        OrderItem() = default;
+        OrderItem(const OrderItem&) { ++copies; }
+        OrderItem(OrderItem&&) { ++moves; } // 注意：未标注 noexcept
+    };
+
+    int main() {
+        std::vector<OrderItem> v;
+        v.reserve(1);
+        v.emplace_back();
+        OrderItem::copies = 0;
+        OrderItem::moves = 0;
+        v.emplace_back(); // 触发扩容搬迁既有 1 个元素
+        std::cout << OrderItem::copies << "," << OrderItem::moves << "\n";
+    }
+    ```
+
+    上述程序运行后输出什么？其底层原因是什么？
+  options:
+  - key: A
+    text: 输出 `1,0`：因 `OrderItem` 移动构造未标 `noexcept`，`std::vector` 扩容为维持强异常安全经由 `std::move_if_noexcept` 退化为拷贝构造；补上
+      `noexcept` 后输出 `0,1`
+  - key: B
+    text: 输出 `0,1`：当元素类型显式定义了移动构造函数时，`std::vector` 扩容搬迁既有元素会优先调用移动构造以降低开销，是否标注 `noexcept` 仅影响异常传播
+  - key: C
+    text: 编译报错：C++17 标准对 `std::vector` 扩容路径实施静态约束，元素类型若声明了自定义移动构造函数，则必须显式附加 `noexcept` 说明符
+  - key: D
+    text: 输出 `0,0`：`emplace_back()` 在尾部原地构造新元素，且扩容时底层分配器尝试通过 `realloc` 原地扩展内存块，不会触发既有元素的拷贝或移动构造
+  answer:
+  - A
+  explanation: |-
+    **移动构造函数忘记加 `noexcept` 是 C++ 性能调优中最常见也最隐蔽的“静默性能杀手”**。
+
+    - **正确选项 A**：`std::vector::push_back` / `emplace_back` 在标准中承诺**强异常安全保证（Strong Exception Guarantee）**——若扩容迁移中途抛异常，原 `vector` 必须保持完好如初。如果把旧缓冲区的前 $k$ 个元素**移动**到新缓冲区后，第 $k+1$ 个元素移动构造抛出了异常，旧缓冲区的前 $k$ 个元素已经被掏空，根本无法安全回滚！唯有在移动构造明确承诺 `noexcept`（或者类型根本不可拷贝、只能移动）时，`std::move_if_noexcept` 才会放心选择移动；否则宁可退化为安全的拷贝构造（旧数据丝毫未损，失败只需销毁新缓冲即可），因此输出 `1,0`。给 `OrderItem(OrderItem&&) noexcept` 补上 `noexcept` 后立刻变为 `0,1`。
+    - **排除 B**：忽略了 `std::vector` 强异常安全保证与 `std::move_if_noexcept` 的条件选择机制。
+    - **排除 C**：不标 `noexcept` 依然可以合法编译，只是会在扩容时静默退化成昂贵的深拷贝。
+    - **排除 D**：C++ 对象不能用 C 的 `realloc` 按字节搬迁（会破坏非平凡对象内部指针与不变量），`vector` 扩容必须分配新内存并逐个构造搬迁旧元素。
+- id: cpp_098
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - forwarding-reference
+  - universal-reference
+  - reference-collapsing
+  - std-forward
+  - templates
+  difficulty: 3
+  title: 转发引用（Universal Reference）、引用折叠与 std::forward 完美转发
+  prompt: |-
+    阅读以下 C++17 代码片段：
+
+    ```cpp
+    void sink(int&)  { std::cout << "L"; }
+    void sink(int&&) { std::cout << "R"; }
+
+    template <typename T>
+    void relay(T&& x) {                // 声明 1
+        sink(std::forward<T>(x));
+    }
+
+    template <typename T>
+    struct Holder {
+        void put(T&& x) { sink(std::move(x)); } // 声明 2
+    };
+
+    int main() {
+        int a = 10;
+        relay(a);
+        relay(20);
+    }
+    ```
+
+    关于 `relay` 的输出、模板实参推导与引用折叠规则，以及声明 2 的性质，以下哪项**正确**？
+  options:
+  - key: A
+    text: 程序输出 `RR`：函数模板形参 `T&& x` 属于右值引用，传入左值 `a` 或右值 `20` 时，`std::forward<T>(x)` 都会将具名参数 `x` 转为右值引用再调用 `sink`
+  - key: B
+    text: 声明 1 与声明 2 中的 `T&&` 均处于模板上下文，因此二者皆为转发引用（Forwarding Reference），调用 `Holder<int> h; h.put(a);` 也能合法绑定左值
+      `a`
+  - key: C
+    text: 若在 `relay` 中把 `sink(std::forward<T>(x))` 改为直接写 `sink(x)`，程序仍会输出 `LR`，因为转发引用形参 `x` 在函数体内会自动保留实参的原始值类别
+  - key: D
+    text: 输出 `LR`：`relay(a)` 推导 `T = int&` 并折叠为 `int&`，`relay(20)` 推导 `T = int` 经 `forward` 还原为 `int&&`；声明
+      2 的 `T` 在实例化类时已固定，故 `put(T&&)` 只是普通右值引用
+  answer:
+  - D
+  explanation: |-
+    判断 `T&&` 是不是转发引用（Forwarding / Universal Reference）的唯一黄金准则：**必须同时满足“精确形式 `T&&`（无 `const`/`vector<T>` 修饰）”且“发生模板类型推导”**。
+
+    - **正确选项 D**：
+      - `relay(a)` 传入左值 `int`，模板特殊规则令 `T = int&`，形参类型 `T&&` 即 `int& &&`，按引用折叠规则（**只要有左值引用 `&` 参与折叠结果就是 `&`，唯有 `&& &&` 才折叠为 `&&`**）化为 `int&`；此时 `std::forward<int&>(x)` 返回 `int&`，命中 `sink(int&)` 输出 `L`。
+      - `relay(20)` 传入右值 `int`，`T = int`，形参为 `int&&`；`std::forward<int>(x)` 将具名左值 `x` 还原为 `int&&`，命中 `sink(int&&)` 输出 `R`。
+      - `Holder<int>::put(T&&)` 在实例化类 `Holder<int>` 时 `T` 已固定为 `int`，成员函数签名已坍缩为 `void put(int&&)`，不再发生推导，因此它只是**普通右值引用**，传入左值 `a` 会直接编译失败！
+    - **排除 A**：忽略了左值传入转发引用时 `T` 被推导为 `int&` 的特殊规则。
+    - **排除 B**：经典大坑！类模板成员函数里的 `T&&`（未单独引入新的函数模板参数 `template<class U> void put(U&&)`）不是转发引用。
+    - **排除 C**：具名形参 `x` 在函数体内永远是左值，直接写 `sink(x)` 会导致两次都命中 `sink(int&)` 而输出 `LL`。
+- id: cpp_099
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - unique_ptr
+  - release
+  - reset
+  - memory-leak
+  - ownership
+  difficulty: 2
+  title: std::unique_ptr::release() 与 reset() 的所有权语义及泄漏陷阱
+  prompt: |-
+    在对接底层 C 回调接口时，开发者经常操作 `std::unique_ptr<Task>` 的 `release()` 与 `reset()` 方法：
+
+    ```cpp
+    auto p1 = std::make_unique<Task>(1);
+    auto p2 = std::make_unique<Task>(2);
+
+    p1.release();              // 语句 1（未接收返回值）
+    p2.reset(new Task(3));     // 语句 2
+    ```
+
+    执行上述两行语句后（不考虑后续代码），关于 `Task(1)`、`Task(2)`、`Task(3)` 的销毁时机与智能指针状态，以下哪项**正确**？
+  options:
+  - key: A
+    text: 语句 1 会立即调用删除器 `delete Task(1)` 并将 `p1` 置空；语句 2 仅覆盖内部裸指针而不销毁旧对象 `Task(2)`，从而造成 `Task(2)` 内存泄漏
+  - key: B
+    text: 语句 1 仅令 `p1` 放弃所有权并置空而不调用 `delete`，未接收返回的裸指针导致 `Task(1)` 泄漏；语句 2 接管 `Task(3)` 并立即 `delete` 原有的 `Task(2)`
+  - key: C
+    text: 语句 1 与语句 2 均会销毁各自原先托管的 `Task` 对象；`release()` 与无参 `reset()` 的主要差异在于 `release()` 会把指针值清零而 `reset()`
+      保留原地址
+  - key: D
+    text: 语句 1 在 C++17 中无法通过编译，因为 `std::unique_ptr::release()` 的返回类型为 `void` 且标准禁止在未配合 `std::move` 转移所有权时单独调用
+  answer:
+  - B
+  explanation: |-
+    `release()` 这个名字极容易让人误以为“释放内存”，其实它的真实含义是**“解除托管（放手）”**，真正销毁对象的是 `reset()`！
+
+    - **正确选项 B**：
+      - `p1.release()` 返回底层裸指针 `Task*` 并将 `p1` 内部指针置为 `nullptr`，**不会调用删除器**。它专用于把堆对象所有权转交给外部 C API 或另一个智能指针（如 `c_register(p1.release())`）；直接丢弃返回值立刻造成 `Task(1)` 永久泄漏（C++ 静态分析器与 `[[nodiscard]]` 常对此告警）。
+      - `p2.reset(new Task(3))` 会先保存旧指针、把内部指针更新为 `new Task(3)`，再对旧指针 `Task(2)` 调用删除器（安全销毁 `Task(2)`；若调用无参 `p2.reset()` 则销毁旧对象并置空 `p2`）。
+    - **排除 A**：把 `release()` 和 `reset()` 的语义完全记反了。
+    - **排除 C**：无参 `reset()` 既销毁旧对象又将智能指针置空，`release()` 只置空交出裸指针而不销毁对象。
+    - **排除 D**：`release()` 返回 `pointer`（即 `Task*`），丢弃返回值在标准语法上可以通过编译（顶多产生警告），正因如此才容易酿成静默内存泄漏。
+- id: cpp_100
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - shared_ptr
+  - aliasing-constructor
+  - control-block
+  - ownership
+  difficulty: 3
+  title: std::shared_ptr 别名构造函数（Aliasing Constructor）共享控制块机制
+  prompt: |-
+    某行情解码模块收到整帧快照对象 `MarketFrame`（由 `std::shared_ptr` 托管），但下游因子模块只需要其中的 `double mid_price` 成员指针，同时又必须保证底层 `MarketFrame` 在下游使用完毕前不被释放。开发者写出如下 C++17 代码：
+
+    ```cpp
+    struct MarketFrame {
+        int seq = 100;
+        double mid_price = 3850.5;
+        ~MarketFrame() { std::cout << "~Frame\n"; }
+    };
+
+    std::shared_ptr<double> extract_price() {
+        auto frame = std::make_shared<MarketFrame>();
+        std::shared_ptr<double> alias(frame, &frame->mid_price); // 别名构造
+        std::cout << frame.use_count() << "," << alias.use_count() << "\n";
+        return alias;
+    }
+    ```
+
+    执行 `auto p = extract_price(); std::cout << *p << "\n";` 直至 `p` 离开作用域，关于运行过程与内存销毁行为，以下哪项**正确**？
+  options:
+  - key: A
+    text: 先输出 `2,2`（`alias` 与 `frame` 共享同一控制块），函数返回后计数降至 1 而 `MarketFrame` 保持存活；随后输出 `3850.5`；最终 `p` 析构归零时，控制块按原删除器销毁
+      `MarketFrame` 并输出 `~Frame`
+  - key: B
+    text: 编译报错：因为 `double` 既非 `MarketFrame` 的基类也不可由 `MarketFrame*` 隐式转换，标准禁止从 `std::shared_ptr<MarketFrame>`
+      构造 `std::shared_ptr<double>`
+  - key: C
+    text: 函数返回时 `frame` 析构立即输出 `~Frame`，`p` 指向已释放成员成为悬垂指针；随后 `p` 离开作用域析构时还会对 `&frame->mid_price` 执行 `delete`
+      引发堆损坏
+  - key: D
+    text: 先输出 `1,1`：别名构造函数会为成员 `mid_price` 在堆上额外分配一个独立的 `double` 拷贝并创建第二套控制块，因此 `frame` 与 `alias` 互不影响
+  answer:
+  - A
+  explanation: |-
+    `std::shared_ptr` 对象内部由**两个完全解耦的指针**组成：① **存储指针（stored pointer）**，决定 `get()`/`*`/`->` 返回什么；② **控制块指针（control block pointer）**，决定共享计数与归零时销毁哪个真正对象。
+
+    - **正确选项 A**：别名构造函数 `shared_ptr(const shared_ptr<Y>& r, element_type* ptr) noexcept` 允许新 `shared_ptr` 共享 `r` 的控制块（强引用计数加 1，故输出 `2,2`），同时对外暴露任意关联子对象的指针 `&frame->mid_price`。当 `frame` 离开 `extract_price()` 作用域后，计数从 2 变为 1，`MarketFrame` 仍然存活，`*p` 合法读出 `3850.5`；直到 `p` 最终销毁计数归零，控制块释放的是最初创建 `frame` 时绑定的整个 `MarketFrame` 内存，零拷贝且零悬垂！
+    - **排除 B**：别名构造正是为了打破继承层级限制，支持从宿主对象指向内部成员、数组元素甚至无关类型的任意关联指针。
+    - **排除 C**：控制块保存的是宿主对象 `MarketFrame` 的地址与删除器，绝不会对 stored pointer（`&frame->mid_price`）执行 `delete`。
+    - **排除 D**：零拷贝、零新控制块分配，共享同一个控制块因此计数为 `2,2`。
+- id: cpp_101
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - range-for
+  - lifetime-extension
+  - dangling-reference
+  - temporary
+  - ub
+  difficulty: 3
+  title: 基于范围的 for 循环中临时对象调用链导致的悬垂引用 UB
+  prompt: |-
+    阅读以下在 C++17 下编写的行情快照遍历代码：
+
+    ```cpp
+    struct FeedBatch {
+        std::vector<int> ticks{101, 102, 103};
+        const std::vector<int>& get_ticks() const { return ticks; }
+    };
+
+    FeedBatch fetch_batch() { return FeedBatch{}; }
+
+    void process() {
+        for (int t : fetch_batch().get_ticks()) { // 注意这一行！
+            std::cout << t << " ";
+        }
+    }
+    ```
+
+    关于上述代码在 **C++17** 标准下的生命周期行为与安全修复方式，以下哪项**正确**？
+  options:
+  - key: A
+    text: 代码符合标准且无悬垂风险：C++17 引用生命期延长规则会沿链式成员调用回溯，自动将临时对象 `FeedBatch` 的生命期延续到整个范围 `for` 循环结束之后
+  - key: B
+    text: 编译报错：基于范围的 `for` 循环语法要求冒号右侧直接给出具名容器对象或纯右值容器，不允许在右侧书写返回常量引用的成员函数调用链
+  - key: C
+    text: 将循环变量由按值拷贝 `int t` 改写为常量左值引用 `const int& t` 后，即可触发 C++17 引用延长规则把临时对象 `FeedBatch` 延续至循环结束
+  - key: D
+    text: C++17 下属悬垂引用 UB：范围 `for` 仅绑定 `get_ticks()` 返回的引用，不延长临时 `FeedBatch` 生命期，其在分号处析构；应先用局部变量保存 `fetch_batch()`（或升级
+      C++23）
+  answer:
+  - D
+  explanation: |-
+    这是 C++11~C++20 期间最著名的隐藏雷区之一（被称为 *range-based for temporary lifetime bug*），甚至连资深工程师在代码评审中都极易看走眼！
+
+    - **正确选项 D**：在 C++17/20 下，基于范围的 `for` 循环等价于：
+      ```cpp
+      auto&& __range = fetch_batch().get_ticks(); // 临时 FeedBatch 在此行末尾析构！
+      for (auto __begin = __range.begin(), __end = __range.end(); __begin != __end; ++__begin) { ... }
+      ```
+      C++17/20 的引用延长生命周期规则**仅对直接绑定到纯右值临时对象本身**生效（如 `for (int t : fetch_batch().ticks)` 直接成员访问可以延长，或 `for (int t : make_vec())` 可以延长），但一旦隔了一层返回引用的成员函数 `get_ticks()`，编译器无法穿透函数签名，临时 `FeedBatch` 立刻被销毁，`__range` 瞬间悬垂！修复方式：① 在 C++17 中拆成两行 `auto batch = fetch_batch(); for (int t : batch.get_ticks())`；② 在 C++20 中可用带初始化语句的范围循环 `for (auto batch = fetch_batch(); int t : batch.get_ticks())`；③ C++23（P2718R0）最终修改语言规则，将范围初始化表达式中的全部临时对象统一延长至循环结束。
+    - **排除 A**：在 C++17/20 中绝对不安全，ASan 立刻报 `stack-use-after-scope` 或 `heap-use-after-free`！
+    - **排除 B**：语法完全合法、能顺利通过编译且往往不报警告，这正是它危险的地方。
+    - **排除 C**：改循环元素变量类型 `const int& t` 对前置 `__range` 初始化时的临时 `FeedBatch` 析构毫无影响。
+- id: cpp_102
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - multiple-inheritance
+  - this-adjustment
+  - thunk
+  - vtable
+  - memory-layout
+  difficulty: 3
+  title: 多重继承下的 this 指针偏移调整与虚表 Thunk 跳板机制
+  prompt: |-
+    在主流 64 位 Linux（GCC / Clang，Itanium C++ ABI）下，阅读以下多重继承代码：
+
+    ```cpp
+    struct BaseA {
+        int a = 1;
+        virtual void fa() {}
+        virtual ~BaseA() = default;
+    };
+    struct BaseB {
+        int b = 2;
+        virtual void fb() {}
+        virtual ~BaseB() = default;
+    };
+    struct MultiC : BaseA, BaseB {
+        int c = 3;
+        void fb() override { /* 访问 this->c */ }
+    };
+
+    MultiC obj;
+    MultiC* pc = &obj;
+    BaseB* pb = pc;
+    ```
+
+    关于指针地址、`pb == pc` 的比较结果以及调用 `pb->fb()` 时编译器底层的 `this` 指针处理，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`pb` 与 `pc` 保存的底层指针数值地址相等（偏移差为 0），因此 `reinterpret_cast<uintptr_t>(pb) == reinterpret_cast<uintptr_t>(pc)`
+      求值为 `true`'
+  - key: B
+    text: '`pb` 数值地址比 `pc` 向后偏移 `sizeof(BaseA)`（16 字节），但 `pb == pc` 经编译器自动偏移对齐仍为 `true`；调用 `pb->fb()` 时经 `BaseB`
+      次虚表中的 Thunk 跳板将 `this` 减 16 还原为 `MultiC*` 再转入 `MultiC::fb()`'
+  - key: C
+    text: 因 `pb` 指向 `BaseB` 子对象偏移处，表达式 `pb == pc` 求值为 `false`；若需还原派生类指针访问 `c`，通过 `reinterpret_cast<MultiC*>(pb)`
+      即可转回有效地址
+  - key: D
+    text: 多重继承中若 `MultiC` 覆盖了非首个基类 `BaseB` 的虚函数 `fb()`，则必须将 `BaseA` 声明为虚基类，否则调用 `pb->fb()` 时编译器无法定位成员 `this->c`
+      的偏移
+  answer:
+  - B
+  explanation: |-
+    多重继承下，非首个基类子对象的起始地址与派生类对象起始地址**必然不重合**，这直接引出了 C++ 编译器两项核心底层魔法：**指针隐式偏移调整**与 **Non-Virtual Thunk（`this` 指针调整跳板）**。
+
+    - **正确选项 B**：在 64 位 LP64 下，`BaseA` 包含 8 字节 `vptr` + 4 字节 `int a` + 4 字节尾填充，故 `sizeof(BaseA) == 16`。`MultiC` 中 `BaseB` 子对象紧随 `BaseA` 之后位于偏移 `+16` 处，因此 `BaseB* pb = pc` 会自动把数值地址加上 16（若 `pc == nullptr` 则保持 `nullptr`）。比较 `pb == pc` 时，编译器把 `pc` 隐式转为 `BaseB*`（同样加 16）后再比，故结果为 `true`！而当多态调用 `pb->fb()` 时，调用方只知道手里是 `BaseB*`，进入 `MultiC::fb()` 前必须把 `this` 减回 16 才能正确定位 `MultiC::c`——这正是 `BaseB` 次虚表中记录的 **Thunk**（如 `non-virtual thunk to MultiC::fb()`：`sub rdi, 16; jmp MultiC::fb`）完成的。
+    - **排除 A**：只有首个基类 `BaseA* pa = pc` 的偏移差为 0，第二个基类 `BaseB*` 偏移了 16 字节。
+    - **排除 C**：两处皆错——`pb == pc` 为 `true`；且绝不能用 `reinterpret_cast<MultiC*>(pb)`（它不做减 16 调整，会指错内存触发 UB！必须用 `static_cast` 或 `dynamic_cast`）。
+    - **排除 D**：常规非虚多重继承即可在编译期静态确定固定偏移量（16 字节）并生成 Thunk，无需虚继承。
+- id: cpp_103
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - polymorphism
+  - covariant-return
+  - virtual
+  - unique_ptr
+  - override
+  difficulty: 2
+  title: 协变返回类型（Covariant Return Types）规则与智能指针 clone() 限制
+  prompt: |-
+    在实现策略配置对象的多态深拷贝原型接口 `clone()` 时，开发者对比了以下两段 C++17 代码：
+
+    ```cpp
+    // 写法 1：返回裸指针
+    struct Strategy {
+        virtual ~Strategy() = default;
+        virtual Strategy* clone() const = 0;
+    };
+    struct AlphaStrategy : Strategy {
+        AlphaStrategy* clone() const override { return new AlphaStrategy(*this); }
+    };
+
+    // 写法 2：返回 std::unique_ptr
+    struct SafeStrategy {
+        virtual ~SafeStrategy() = default;
+        virtual std::unique_ptr<SafeStrategy> clone() const = 0;
+    };
+    struct AlphaSafe : SafeStrategy {
+        std::unique_ptr<AlphaSafe> clone() const override {
+            return std::make_unique<AlphaSafe>(*this);
+        }
+    };
+    ```
+
+    关于上述两种写法的编译结果与 C++ 协变返回类型（Covariant Return Types）规则，以下哪项**正确**？
+  options:
+  - key: A
+    text: 写法 1 与写法 2 均无法通过编译：C++ 要求派生类重写虚函数时，包括返回类型在内的整个函数声明都必须与基类虚函数保持一致，不允许收窄返回类型
+  - key: B
+    text: 写法 1 与写法 2 均可合法通过编译：由于 `std::unique_ptr<AlphaSafe>` 能隐式转换为 `std::unique_ptr<SafeStrategy>`，同样满足虚函数协变返回条件
+  - key: C
+    text: 写法 1 合法编译（基类虚函数返回裸指针或引用时，派生类可协变收窄为派生类裸指针或引用）；写法 2 编译报错，因两个 `std::unique_ptr` 实例类模板之间无继承关系，不支持协变返回
+  - key: D
+    text: 写法 2 合法编译而写法 1 编译报错：自 C++17 起标准已将返回原始裸指针的多态 `clone()` 标记为非法，以强制改用智能指针表达所有权转移
+  answer:
+  - C
+  explanation: |-
+    协变返回类型（Covariant Return Types）是 C++ 多态中非常实用却又边界清晰的一条语言规则，在编写 `clone()` 工厂方法时几乎必然会碰到智能指针这一经典限制。
+
+    - **正确选项 C**：C++ 标准规定，当基类虚函数返回 `B*` 或 `B&` 时，派生类覆盖版本允许返回 `D*` 或 `D&`，前提是 `D` 公有（可访问）继承自 `B` 且 cv 限定符不比基类更宽松（如基类返回 `Base*`，派生类不能返回 `const Derived*`）。因此写法 1 完全合法，调用 `AlphaStrategy::clone()` 直接拿回 `AlphaStrategy*` 而免去向下转型。但标准**只对原生指针/引用**支持协变——`std::unique_ptr<AlphaSafe>` 与 `std::unique_ptr<SafeStrategy>` 虽然存在转换构造函数，但二者在类继承树上**毫无父子关系**，因此写法 2 编译失败！（工程常用 NVI 惯用法解决：基类定义 `private virtual SafeStrategy* clone_impl() const = 0;` + `public std::unique_ptr<SafeStrategy> clone() const { return std::unique_ptr<SafeStrategy>(clone_impl()); }`）。
+    - **排除 A**：忽略了 C++ 对指针/引用返回值的协变支持。
+    - **排除 B**：可隐式转换 ≠ 类继承协变，智能指针无法直接充当协变返回类型。
+    - **排除 D**：C++ 绝无禁止虚函数返回裸指针的规定。
+- id: cpp_104
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - explicit
+  - conversion-operator
+  - contextual-conversion
+  - type-safety
+  difficulty: 2
+  title: explicit 类型转换运算符与上下文布尔转换边界
+  prompt: |-
+    在交易网关句柄类 `OrderHandle` 中，开发者定义了显式布尔转换运算符（类似 `std::unique_ptr`、`std::ifstream` 的标准库设计）：
+
+    ```cpp
+    struct OrderHandle {
+        int fd = -1;
+        explicit operator bool() const noexcept { return fd >= 0; }
+    };
+
+    void check(OrderHandle h) {
+        if (h) {}                  // 语句 1
+        bool ok1 = !h;             // 语句 2
+        bool ok2 = h;              // 语句 3
+        int n = h + 1;             // 语句 4
+    }
+    ```
+
+    关于语句 1~4 的编译结果以及 `explicit operator bool()` 的设计动机，以下哪项**正确**？
+  options:
+  - key: A
+    text: 语句 1~4 均编译报错：加上 `explicit` 修饰后，所有转换点都必须显式写 `static_cast<bool>(h)`，连 `if (h)` 与 `!h` 也不会自动调用该转换运算符
+  - key: B
+    text: 语句 1、2、3 编译通过，仅语句 4 编译报错：因为 `bool ok2 = h;` 的目标类型明确为 `bool`，同样属于标准允许的布尔上下文转换范围
+  - key: C
+    text: 若去掉 `explicit` 改为 `operator bool() const`，语句 3 可编译通过但语句 4 仍编译报错，因用户自定义转换得到的 `bool` 不能再经整型提升参与加法
+  - key: D
+    text: 语句 1、2 编译通过（`if`、`!`、`&&` 等条件语境属上下文布尔转换，允许调用 `explicit operator bool()`）；语句 3（拷贝初始化）与语句 4（算术加法）均编译报错，防止误将句柄当整数运算
+  answer:
+  - D
+  explanation: |-
+    C++11 引入 `explicit` 类型转换运算符，彻底终结了 C++98 时代为了防止 `std::cout << cin;` 或 `handle + 1` 编译通过而不得不发明的晦涩“Safe Bool Idiom（返回成员函数指针）”。
+
+    - **正确选项 D**：标准专门为 `explicit operator bool()` 开了“**上下文转换为 `bool`（Contextual Conversion to `bool`）**”的白名单，覆盖 `if (h)`、`while (h)`、`!h`、`h1 && h2`、`h1 || h2`、`h ? a : b` 以及 `static_assert` 等显式逻辑判断语境，同时还允许直接初始化 `bool b(h);` 或 `static_cast<bool>(h)`。但普通的拷贝初始化 `bool ok2 = h;`、函数传参 `foo(h)`（接受 `bool`）以及算术表达式 `h + 1`、`h1 == h2` 全部被编译器果断拦截！
+    - **排除 A**：忽略了上下文布尔转换规则；如果 `if (h)` 都不能用，`std::unique_ptr` 和 `std::ifstream` 就没法写 `if (ptr)` 了。
+    - **排除 B**：`bool ok2 = h;` 属于拷贝初始化（copy-initialization），**不属于**上下文布尔转换，在 `explicit` 下会编译报错（改成 `bool ok2{h};` 或 `bool ok2(h);` 直接初始化才合法）。
+    - **排除 C**：一旦去掉 `explicit`，`OrderHandle -> bool -> int` 的用户自定义转换 + 标准整型提升链完全合法，`h + 1`、`std::cout << h`、`h1 == h2` 全都会静默编译通过并酿成难以察觉的语义灾难！
+- id: cpp_105
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_oop_layout
+  tags:
+  - crtp
+  - static-polymorphism
+  - devirtualization
+  - templates
+  - low-latency
+  difficulty: 3
+  title: CRTP 静态多态实现零虚表开销的编译期策略分派
+  prompt: |-
+    某超低延迟高频做市引擎为了消除热路径虚函数间接跳转与分支预测失误，采用奇异递归模板模式（CRTP）改写定价器接口：
+
+    ```cpp
+    template <typename Derived>
+    class PricerBase {
+    public:
+        double quote(double mid) const {
+            return static_cast<const Derived*>(this)->quote_impl(mid);
+        }
+    protected:
+        ~PricerBase() = default;
+    };
+
+    class SkewPricer : public PricerBase<SkewPricer> {
+    public:
+        double quote_impl(double mid) const { return mid + 0.02; }
+    };
+    ```
+
+    关于上述 CRTP 静态多态相比传统 `virtual` 动态多态的特性与局限，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`PricerBase<SkewPricer>` 内部仍会隐式生成一个 8 字节 `vptr` 用于基类向派生类分派，只是开启 `-O2` 后优化器通常会将其静态去虚化并内联'
+  - key: B
+    text: CRTP 在编译期经 `static_cast<const Derived*>(this)` 静态分派，无 `vptr` 开销且可将 `quote_impl` 内联；代价在于不同策略的基类类型互不相同，无法直接存入同一异构容器
+  - key: C
+    text: '若误写 `class BadPricer : public PricerBase<SkewPricer>`，CRTP 模板机制会在编译期检测出 `this` 与模板实参不匹配并报错拦截，不会出现错误向下转型'
+  - key: D
+    text: 因基类 `PricerBase<SkewPricer>` 在 `SkewPricer` 类体定义尚未结束时便被实例化，在 `quote()` 函数体中调用 `Derived::quote_impl`
+      会触发不完整类型编译错误
+  answer:
+  - B
+  explanation: |-
+    CRTP（Curiously Recurring Template Pattern）是量化交易底层引擎（如交易所协议解码器、风控检查链、订单簿回调）用得最广的零开销静态多态手法。
+
+    - **正确选项 B**：`PricerBase` 没有任何虚函数，所以 `sizeof(SkewPricer)` 零 `vptr` 开销；调用 `quote(mid)` 时，目标函数地址在编译期完全确定，开启 `-O2` 后直接内联成一条 `addsd` 指令，连函数调用栈帧都省了。它的代价也很明确：`PricerBase<A>` 与 `PricerBase<B>` 是完全不同的类型，不支持传统运行期异构容器（若需异构集合，可结合 `std::variant<A, B>` 或退回传统虚接口）。
+    - **排除 A**：无虚函数、无虚继承的类绝不会产生 `vptr`。
+    - **排除 C**：经典 CRTP 防呆陷阱！若开发者复制粘贴代码误写成 `class BadPricer : public PricerBase<SkewPricer>`，默认写法下 `static_cast<const SkewPricer*>(this)` 会静默把 `BadPricer*` 转成毫无血缘关系的 `SkewPricer*` 导致 UB！标准防御技巧是把 `PricerBase` 构造函数设为 `private` 并声明 `friend Derived;`（这样只有真正的 `Derived` 能构造 `PricerBase<Derived>`）。
+    - **排除 D**：类模板成员函数的**函数体**采用延迟实例化（Point of Instantiation），只有在真正被调用时才实例化；此时 `SkewPricer` 早已完整定义，因此完全合法。
+- id: cpp_106
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - map
+  - operator-brackets
+  - try_emplace
+  - at
+  difficulty: 2
+  title: std::map::operator[] 默认插入陷阱与 at()/find()/try_emplace()
+  prompt: |-
+    在风控持仓查询模块中，阅读以下 C++17 代码片段：
+
+    ```cpp
+    struct Position {
+        int qty;
+        explicit Position(int q) : qty(q) {} // 注意：无默认构造函数
+    };
+
+    std::map<std::string, int> limits{{"IF2612", 100}};
+    bool has_ic = (limits["IC2612"] > 0);
+    std::cout << limits.size() << "\n";
+    ```
+
+    关于上述代码输出、`const std::map` 查询以及 `std::map<std::string, Position>` 的插入方式，以下哪项**正确**？
+  options:
+  - key: A
+    text: 输出 `1`：当键 `"IC2612"` 缺失时，`limits["IC2612"]` 仅返回静态共享的默认值 `0` 引用而不分配新红黑树节点，因此只读查询不会改变 `limits.size()`
+  - key: B
+    text: 输出 `2`：`operator[]` 键缺失时值初始化并插入 `{"IC2612", 0}`（无 `const` 重载且要求默认构造，故 `Position` 不可用）；只读查找用 `find()`/`at()`；`try_emplace`
+      键存在时不构造也不移动值实参
+  - key: C
+    text: 对 `std::map<std::string, Position>` 调用 `m.emplace("IF2612", 50)` 时，若键已存在，标准库会先查找键再决定是否构造节点，不会消耗右值实参，语义与
+      `try_emplace` 一致
+  - key: D
+    text: '`limits.at("IC2612")` 与 `limits["IC2612"]` 在非空键上的语义相同，主要差异在于 `at()` 支持对 `const std::map` 缺失键返回默认值
+      `0` 而不抛出异常'
+  answer:
+  - B
+  explanation: |-
+    在生产代码中用 `map[key]` 做只读探测，是最经典的“越查内存越大、脏键污染遍历结果”事故源头之一！
+
+    - **正确选项 B**：
+      - `limits["IC2612"]` 发现键不存在，立刻在红黑树中分配并插入 `{"IC2612", 0}`，导致 `limits.size()` 从 1 膨胀成 2！正因它可能修改容器，`std::map::operator[]` **没有 `const` 重载**，且要求 `Value` 具备默认构造函数（`Position` 无默认构造，用 `operator[]` 直接编译报错）。
+      - 只读查询应优先用 `auto it = limits.find(key); if (it != limits.end()) ...`（零分配、无异常），或在确信键必存在时用 `at(key)`（缺失抛 `std::out_of_range`）。
+      - C++17 新增的 `try_emplace(key, args...)` 完美弥补了 `emplace` 的缺陷：它把键与值构造参数分开接收，**先查键是否存在**，只有键不存在时才原地构造节点；键已存在时**绝不分配节点、绝不移动消耗 `args...`**（例如传入 `std::move(up)` 时若插入失败，`up` 保证完好无损！）。
+    - **排除 A**：完全忽视了 `operator[]` 的隐式默认插入副作用。
+    - **排除 C**：普通 `emplace` 常常需要先构造出节点/临时 `pair` 再查树去重，即使键已存在也可能已把右值参数移动掏空并白做一次堆分配释放，这正是 C++17 专门发明 `try_emplace` 与 `insert_or_assign` 的原因。
+    - **排除 D**：`at()` 绝不插入元素，键缺失时直接抛 `std::out_of_range`。
+- id: cpp_107
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - list
+  - splice
+  - iterator-invalidation
+  - lru
+  difficulty: 2
+  title: std::list::splice 的 O(1) 节点迁移、迭代器稳定性与 LRU 应用
+  prompt: |-
+    在实现基于 `std::unordered_map<Key, std::list<Node>::iterator>` + `std::list<Node>` 的 $O(1)$ LRU 缓存时，核心操作是调用 `std::list::splice` 将被访问节点挪到链表头部。阅读以下 C++17 代码：
+
+    ```cpp
+    std::list<int> a{10, 20, 30};
+    std::list<int> b{40, 50};
+    auto it = std::next(a.begin()); // 指向 a 中的 20
+    b.splice(b.begin(), a, it);     // 将单个节点 it 迁至 b 头部
+    ```
+
+    执行 `splice` 之后，关于时间复杂度、内存操作以及迭代器 `it` 的有效性，以下哪项**正确**？
+  options:
+  - key: A
+    text: 单节点 `splice` 仅改写若干链表指针，时间 $O(1)$、零堆分配、不调拷贝或移动构造（支持不可移动类型）；迁移后 `it` 仍有效并指向 `20`（归属转为 `b`），LRU 哈希表中的迭代器无需更新
+  - key: B
+    text: '`b.splice(b.begin(), a, it)` 会在 `b` 中拷贝构造一个新节点 `20` 并析构 `a` 中的旧节点，因此原有的 `it` 立即失效，LRU 哈希表必须同步覆盖为
+      `b.begin()`'
+  - key: C
+    text: 在 C++11/17 中，单节点 `splice`、整表 `splice` 以及跨两个不同链表的子区间 `b.splice(b.begin(), a, first, last)` 均仅重连首尾指针，时间复杂度都保证为
+      $O(1)$
+  - key: D
+    text: 由于 `a` 与 `b` 是两个不同的 `std::list` 实例，调用 `b.splice(b.begin(), a, it)` 会触发未定义行为（`splice` 只允许在同一链表内部移动节点）
+  answer:
+  - A
+  explanation: |-
+    `std::list::splice` 是双向链表在现代 C++ 中仍不可被 `std::vector` 完全取代的少数杀手级能力之一（常见于 LRU 缓存、定时轮、撮合价格档位订单队列迁移）。
+
+    - **正确选项 A**：单元素 `splice(pos, other, it)` 只需改写前驱/后继共 6 条指针并维护两表 `size_`，严格 $O(1)$、零 `new`/`delete`、零元素构造/析构！标准明确规定被迁移元素的指针、引用与迭代器**全部保持有效**（仅归属容器由 `a` 变为 `b`）。在 LRU 缓存中执行 `cache.splice(cache.begin(), cache, it)` 将热点节点移到表头后，哈希表里存的 `it` 丝毫不受影响！
+    - **排除 B**：把 `splice` 误当成了 `insert + erase`；若真是拷贝再删，就失去了 `list::splice` 零分配与迭代器不失效的全部优势。
+    - **排除 C**：超级细致的 C++11+ 考点！由于 C++11 强制要求 `std::list::size()` 必须为 $O(1)$，当把**不同链表**的一段未知长度子区间 `[first, last)` 执行 `b.splice(pos, a, first, last)` 时，必须遍历统计迁移元素个数以更新 `a.size()` 和 `b.size()`，因此跨链表子区间 `splice` 是 **$O(k)$**（同一链表内子区间、单节点或整表 `splice` 才是 $O(1)$）！
+    - **排除 D**：只要两个 `list` 使用等价的分配器（`a.get_allocator() == b.get_allocator()`），跨链表 `splice` 完全合法。
+- id: cpp_108
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - stl
+  - nth_element
+  - partial_sort
+  - quickselect
+  - complexity
+  difficulty: 2
+  title: std::nth_element 线性时间选择分位数与 std::partial_sort 对比
+  prompt: |-
+    在盘后执行延迟统计中，需要将 $n = 1{,}000{,}000$ 条无序微秒延迟样本 `std::vector<double> lat` 求出 **P99 分位数**（只需得到第 $k = 990{,}000$ 小的精确值，不需要前 $k$ 个或后 $n-k$ 个样本各自有序）。开发者写出如下 C++17 代码：
+
+    ```cpp
+    size_t k = static_cast<size_t>(lat.size() * 0.99);
+    std::nth_element(lat.begin(), lat.begin() + k, lat.end());
+    double p99 = lat[k];
+    ```
+
+    关于 `std::nth_element` 的语义保证、时间复杂度以及与 `std::partial_sort` / `std::sort` 的选型对比，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`std::nth_element` 会将前 `k` 个元素 `[lat.begin(), lat.begin() + k]` 按升序排好并令其余元素无序，时间复杂度为 $O(n \log k)$，适合直接输出前
+      `k` 大有序列表'
+  - key: B
+    text: '`std::nth_element` 属于有序区间上的二分定位算法，对无序 `lat` 直接调用违背前置条件并触发未定义行为，使用前必须先调用 `std::sort` 完成排序'
+  - key: C
+    text: '`std::nth_element` 平均 $O(n)$：调用后 `lat[k]` 等于全排第 `k` 位值且左 $\le \text{lat}[k] \le$ 右，两侧内部不保证有序；若需前
+      $k$ 个有序则选 $O(n \log k)$ 的 `partial_sort`'
+  - key: D
+    text: '`std::nth_element` 仅依赖元素交换与顺序步进，标准要求仅需双向迭代器，因此可直接用于 `std::list<double>` 而无需随机访问迭代器'
+  answer:
+  - C
+  explanation: |-
+    定量区分 STL 排序家族的三个层级：**全排 `std::sort` $O(n \log n)$** > **局部有序 `std::partial_sort` $O(n \log k)$** > **单点划分 `std::nth_element` 平均 $O(n)$**，是量化因子截面分位数（中位数、MAD 去极值、P99 延迟）计算提速的关键技巧。
+
+    - **正确选项 C**：求中位数或 P99 分位数时，`std::sort` 做了大量无用的比较。`std::nth_element(first, nth, last)` 在平均 $O(n)$ 时间内将第 `nth` 小的元素归位并完成左右两半的划分（左半 $\le$ `lat[k]` $\le$ 右半），彻底省去两半内部的排序开销！只有当业务明确需要“Top-K 元素**本身也按序输出**”时，才应选用 `std::partial_sort(first, first + k, last)`（底层基于大小为 $k$ 的堆维护，时间 $O(n \log k)$）。
+    - **排除 A**：描述的是 `std::partial_sort`，而非 `std::nth_element`。
+    - **排除 B**：`std::nth_element` 正是面向**无序**随机访问序列的划分选择算法。
+    - **排除 D**：`std::nth_element`、`std::partial_sort` 与 `std::sort` 均要求**随机访问迭代器**（`RandomAccessIterator`），不能直接作用于 `std::list`。
+- id: cpp_109
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - pmr
+  - allocator
+  - monotonic_buffer_resource
+  - low-latency
+  - memory-pool
+  difficulty: 3
+  title: 低延迟交易中的 std::pmr::monotonic_buffer_resource 线性内存池
+  prompt: |-
+    某低延迟策略引擎在每笔行情回调中都需要临时拼装动态数组与字符串，为避免热路径进入全局堆分配器锁竞争，开发者使用 C++17 多态分配器（PMR）搭建每帧栈上 Arena：
+
+    ```cpp
+    alignas(64) std::byte stack_buf[4096];
+    std::pmr::monotonic_buffer_resource pool(
+        stack_buf, sizeof(stack_buf), std::pmr::null_memory_resource());
+    std::pmr::vector<int> scratch(&pool);
+    ```
+
+    关于 `std::pmr::monotonic_buffer_resource` 与上述上游（upstream）资源 `std::pmr::null_memory_resource()` 的行为特性，以下哪项**正确**？
+  options:
+  - key: A
+    text: '`monotonic_buffer_resource` 指针递增 $O(1)$ 分配，`do_deallocate()` 为空操作，仅在 `release()` 或析构时整体回收（不适合长期反复删改）；上游传
+      `null_memory_resource()` 可在耗尽时抛 `bad_alloc` 防静默回退堆'
+  - key: B
+    text: '`monotonic_buffer_resource` 会在 `scratch.clear()` 或 `scratch.pop_back()` 时立即将释放槽位回收到 `stack_buf`
+      空闲链表供复用，支持高频反复增删而不耗尽初始 4096 字节'
+  - key: C
+    text: 若省略第三个上游资源参数，当 `stack_buf` 的 4096 字节耗尽后，由于池对象绑定在局部栈数组上无法动态扩展，下一次分配会直接越界写栈触发未定义行为
+  - key: D
+    text: 与传统模板自定义分配器 `std::vector<int, MyAlloc<int>>` 相同，绑定不同底层 `memory_resource` 的 `std::pmr::vector<int>`
+      属于不同静态类型，无法传入同一非模板函数
+  answer:
+  - A
+  explanation: |-
+    C++17 `<memory_resource>`（PMR）是把“零全局堆分配、确定性低延迟”优雅引入标准 STL 容器的官方利器，核心就在于理解 **单调线性增长（Monotonic）**、**上游兜底策略（Upstream）**与 **类型擦除统一接口**。
+
+    - **正确选项 A**：
+      1. `monotonic_buffer_resource` 分配只需移动游标指针（极快、零锁、极佳缓存局部性），而释放（`do_deallocate`）什么都不做——整块 Arena 在单次请求/行情帧结束时靠 `pool.release()` 或栈对象析构瞬间批量归零！若误把它塞给一个长期存活、不断 `push`/`erase` 的容器，即便容器 `size()` 一直很小，池内内存也会单调涨爆。
+      2. 默认上游资源是 `std::pmr::get_default_resource()`（通常即全局 `new_delete_resource()`），缓冲用完时会悄悄向 OS 堆申请新块；低延迟硬预算场景显式传入 `std::pmr::null_memory_resource()`，一旦超限立刻抛 `std::bad_alloc`（便于压测期抓出超预算请求，绝不静默发生堆抖动）。
+    - **排除 B**：`monotonic_buffer_resource` 的名字“monotonic（单调）”正是强调内存使用量只增不减，直到 `release()` / 析构才整体重置（需要节点级回收复用应选 `std::pmr::unsynchronized_pool_resource`）。
+    - **排除 C**：省略第三个参数会安全回退到默认上游资源（全局堆）按几何倍率扩展新块，绝不是 UB。
+    - **排除 D**：PMR 最大的设计优势恰恰是通过 `std::pmr::polymorphic_allocator<T>` 指针间接多态，让绑定不同 `memory_resource` 的容器都保持**完全相同的 C++ 类型** `std::pmr::vector<int>`，轻松跨接口传递！
+- id: cpp_110
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - templates
+  - variadic-templates
+  - fold-expressions
+  - cpp17
+  difficulty: 2
+  title: C++17 折叠表达式（Fold Expressions）左右结合求值与空包边界
+  prompt: |-
+    阅读以下使用 C++17 变参模板与一元折叠表达式（Unary Fold Expressions）编写的代码：
+
+    ```cpp
+    template <typename... Args>
+    int sub_right(Args... args) { return (args - ...); }
+
+    template <typename... Args>
+    int sub_left(Args... args) { return (... - args); }
+
+    int main() {
+        std::cout << sub_right(10, 3, 2) << "," << sub_left(10, 3, 2) << "\n";
+    }
+    ```
+
+    上述代码的输出结果是什么？若向 `sub_left()` 传入空参数包（0 个实参），结果如何？
+  options:
+  - key: A
+    text: 输出 `5,5`：省略号 `...` 仅表示参数包展开位置，二元减法仍遵循 C++ 原生从左到右结合律；若向 `sub_left()` 传入空参数包则默认返回 `0`
+  - key: B
+    text: 输出 `5,9`：`(args - ...)` 按左折叠展开为 `((10 - 3) - 2)`，`(... - args)` 按右折叠展开为 `(10 - (3 - 2))`；传入空参数包时二者均返回
+      `0`
+  - key: C
+    text: 输出 `9,5`：`(args - ...)` 为一元右折叠 `(10-(3-2))==9`，`(... - args)` 为一元左折叠 `((10-3)-2)==5`；减法一元折叠对空包编译报错（仅
+      `&&`、`||`、`,` 有空一元折叠默认值）
+  - key: D
+    text: 输出 `9,5`：当向 `sub_left()` 传入 0 个实参时，编译器会依据返回类型 `int` 对空一元折叠结果执行值初始化，从而合法返回 `0`
+  answer:
+  - C
+  explanation: |-
+    C++17 折叠表达式让变参模板彻底告别繁琐的递归基终止重载，只需牢记一条判断口诀：**`...` 在左边就是左折叠（括号先包左边），`...` 在右边就是右折叠（括号先包右边）**！
+
+    - **正确选项 C**：
+      - `sub_right(10, 3, 2)` 是一元右折叠 `(args - ...)`，从右向左加括号展开为 `(10 - (3 - 2)) = 10 - 1 = 9`。
+      - `sub_left(10, 3, 2)` 是一元左折叠 `(... - args)`，从左向右加括号展开为 `((10 - 3) - 2) = 7 - 2 = 5`。
+      - 空参数包规则：标准**仅**为三个运算符定义了一元空折叠值：`(... && args)` $\to$ `true`、`(... || args)` $\to$ `false`、`(... , args)` $\to$ `void()`。对其余所有运算符（如 `+`、`-`、`*`），空参数包的一元折叠都会直接**编译失败**！需要兼容空包时必须使用带初始值的二元折叠（如 `(0 + ... + args)` 或 `(std::cout << ... << args)`）。
+    - **排除 A** 与 **排除 B**：把左折叠与右折叠的展开结合方向弄混了。
+    - **排除 D**：误以为算术运算符对空包会自动补零（实际编译直接报错）。
+- id: cpp_111
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - std-function
+  - type-erasure
+  - templates
+  - lambda
+  - low-latency
+  difficulty: 2
+  title: std::function 类型擦除堆分配/间接调用开销与模板可调用对象选型
+  prompt: |-
+    在每秒处理数百万笔 Tick 的订单簿回调分发热路径中，工程师对比了以下两种回调接口签名（C++17）：
+
+    ```cpp
+    // 方案 A：使用 std::function
+    void dispatch_a(double px, std::function<void(double)> cb) { cb(px); }
+
+    // 方案 B：使用模板参数
+    template <typename Callback>
+    void dispatch_b(double px, Callback&& cb) { cb(px); }
+    ```
+
+    若调用方频繁传入捕获了较大上下文（例如捕获了 4 个 `double` 共 32 字节，或捕获了 `std::unique_ptr`）的 Lambda，以下对比分析哪项**正确**？
+  options:
+  - key: A
+    text: 方案 A 与方案 B 在开启 `-O2` 优化后的执行效率基本相当：`std::function` 通过栈内弹性缓冲承载任意捕获体积的 Lambda，且优化器能常规消除间接调用开销
+  - key: B
+    text: 方案 A 的 `std::function` 借助类型擦除可直接包装含 `[p = std::make_unique<int>(1)]` 的只移动 Lambda，而方案 B 的模板转发引用形参无法接收只移动闭包
+  - key: C
+    text: 方案 B 由于使用了函数模板参数，每次以不同捕获上下文调用 `dispatch_b` 都会在运行期动态构造闭包虚表对象，因此热路径开销反而高于方案 A
+  - key: D
+    text: 方案 A 的 `std::function` 经类型擦除存储可调用对象，超 SOO 阈值触发堆分配、间接调用常阻碍内联且要求可拷贝（不支持只移动 Lambda）；方案 B 零分配、易内联并支持只移动闭包，代价是模板膨胀且不能异构存储
+  answer:
+  - D
+  explanation: |-
+    在低延迟 C++ 工程评审中，**把 `std::function` 随手放进每笔 Tick 的高频函数形参**是一条红线级反模式！
+
+    - **正确选项 D**：`std::function` 的定位是**存储异构回调**（如把多种不同签名捕获的回调装进 `std::vector<std::function<void()>>` 或跨二进制 ABI 边界），而非高频内联回调形参：
+      1. **堆分配风险**：虽然标准库实现通常带有小对象优化（SOO，libstdc++ 约 16B、libc++ 约 24~32B），一旦捕获状态超过阈值，构造与按值拷贝 `std::function` 就会触发 `new`/`delete`！
+      2. **间接调用阻碍内联**：`cb(px)` 需先判空（为空抛 `std::bad_function_call`）再经类型擦除的函数指针间接调用，跨编译单元时几乎无法内联。
+      3. **强制可拷贝约束**：`std::function` 自身可拷贝，故拒绝包装含 `std::unique_ptr` 成员的只移动闭包（C++23 为此新增 `std::move_only_function`；C++26 计划引入非拥有轻量视图 `std::function_ref`）。
+      相比之下，模板参数 `Callback&&`（或 C++20 `std::invocable` 约束）把具体闭包类型保留到调用点，零分配且彻底内联！
+    - **排除 A**：忽略了 SOO 溢出堆分配和间接调用阻碍内联的真实成本。
+    - **排除 B**：把 `std::function` 与模板对只移动 Lambda 的支持完全说反了。
+    - **排除 C**：模板实例化全部发生在**编译期**，运行期零额外分配与虚派发。
+- id: cpp_112
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - structured-bindings
+  - cpp17
+  - map
+  - auto
+  - reference
+  difficulty: 2
+  title: 结构化绑定 auto& [k, v] 遍历 std::map 的常量键与零拷贝修改
+  prompt: |-
+    阅读以下使用 C++17 结构化绑定（Structured Bindings）遍历持仓表 `std::map<std::string, int>` 的代码片段：
+
+    ```cpp
+    std::map<std::string, int> pos{{"IF2612", 10}, {"IC2612", 20}};
+
+    // 循环 1
+    for (auto [sym, qty] : pos) {
+        qty += 5;
+    }
+
+    // 循环 2
+    for (auto& [sym, qty] : pos) {
+        qty += 5;
+        // sym = "IM2612"; // 注释行 A
+    }
+
+    std::cout << pos["IF2612"] << "," << pos["IC2612"] << "\n";
+    ```
+
+    关于该程序的输出结果、注释行 A 取消注释后的行为以及结构化绑定的底层机制，以下哪项**正确**？
+  options:
+  - key: A
+    text: 输出 `15,25`：循环 1 按值拷贝 `pair`，改 `qty` 不影响 `pos`；循环 2 用 `auto&` 引用绑定并原地加 5；取消注释行 A 编译报错，因 `map` 键为 `const
+      std::string`，`auto&` 仍保留底层 `const`
+  - key: B
+    text: 输出 `20,30`：C++17 结构化绑定在范围 `for` 中默认按引用绑定至容器元素以规避拷贝，因此循环 1 与循环 2 中执行 `qty += 5` 都会直接修改 `pos`
+  - key: C
+    text: 输出 `15,25`；且取消注释行 A 后可编译通过并原地将键 `"IF2612"` 改名为 `"IM2612"`，因为循环 2 使用了非常量引用 `auto&` 绑定了元素对
+  - key: D
+    text: 循环 2 本身就会编译报错：因为 `std::map::value_type` 的 `first` 成员带 `const` 限定，结构化绑定遍历 `std::map` 必须写为 `const auto&
+      [sym, qty]`
+  answer:
+  - A
+  explanation: |-
+    理解 C++17 结构化绑定只需抓住一句话：**修饰符（`auto`、`auto&`、`const auto&`、`auto&&`）作用于编译器生成的隐式隐藏对象 `e`，而方括号里的名字是该隐藏对象各个成员的别名**。
+
+    - **正确选项 A**：
+      - 循环 1 `for (auto [sym, qty] : pos)` 等价于 `auto e = *it;`——每次迭代都**深拷贝**一份 `std::pair<const std::string, int>`（白拷贝一遍 `std::string` 键！），且 `qty += 5` 只改了临时副本 `e.second`，循环结束后 `pos` 仍为 `{10, 20}`！
+      - 循环 2 `for (auto& [sym, qty] : pos)` 等价于 `auto& e = *it;`——`e` 直接引用树节点内的 `std::pair<const std::string, int>`，零拷贝！其中 `sym` 对应 `const std::string`（保持键不可变，取消注释 `sym = "IM2612"` 会因尝试给 `const std::string` 赋值而立刻编译失败，守住红黑树有序不变量），而 `qty` 对应非常量 `int`，原地 `+5` 使最终输出 `15,25`！
+      - 工程最佳实践：只读遍历务必写 `for (const auto& [k, v] : m)`，需改 value 时写 `for (auto& [k, v] : m)`，切忌漏写 `&` 导致对字符串键做隐蔽深拷贝。
+    - **排除 B**：漏写 `&` 的 `auto [k, v]` 必然触发值拷贝，绝不是默认引用。
+    - **排除 C**：`auto&` 不会剥离 `pair` 内部的底层 `const`（`first` 仍是 `const std::string`），改键直接编译报错（C++17 改键需用节点句柄 `auto nh = pos.extract("IF2612"); nh.key() = "IM2612"; pos.insert(std::move(nh));`）。
+    - **排除 D**：`auto&` 绑定 `std::pair<const std::string, int>` 完全合法，正是原地修改 map value 的标准写法。
+- id: cpp_113
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - concurrency
+  - async
+  - future
+  - promise
+  - launch-policy
+  difficulty: 2
+  title: std::async 默认延迟策略陷阱与丢弃 std::future 析构阻塞暗坑
+  prompt: |-
+    在行情落盘与因子并行计算模块中，开发者写下了如下两段使用 `std::async` 的 C++17 代码：
+
+    ```cpp
+    // 片段 1：企图“发后即忘（fire-and-forget）”异步执行两个 100ms 耗时任务
+    void run_parallel() {
+        std::async(std::launch::async, [] { work_100ms(); }); // 行 1
+        std::async(std::launch::async, [] { work_100ms(); }); // 行 2
+    }
+
+    // 片段 2：省略启动策略
+    auto fut = std::async([] { return calc(); });
+    ```
+
+    关于片段 1 的实际执行耗时与片段 2 的默认启动策略，以下哪项**正确**？
+  options:
+  - key: A
+    text: 片段 1 实际串行耗时约 200ms：`std::async` 返回的最后 `future` 析构时阻塞等后台任务结束，行 1 丢弃临时对象致分号处阻塞；片段 2 默认 `async | deferred`，可能延迟至
+      `get()`/`wait()` 时同步执行
+  - key: B
+    text: 片段 1 两个任务真正并发执行、总耗时约 100ms：在 C++17 中，未保存 `std::async` 返回的临时 `std::future` 会自动将共享状态转为后台 `detach` 模式继续运行
+  - key: C
+    text: 片段 2 省略启动策略参数时，C++ 标准规定 `std::async` 默认等价于显式传入 `std::launch::async`，运行时会立即创建新操作系统线程并发执行 `calc()`
+  - key: D
+    text: 若改用 `std::promise<int>` 手动关联 `std::future<int>`，即便 `promise` 提前析构而从未调用 `set_value()` 或 `set_exception()`，`fut.get()`
+      也会返回默认值 `0` 而不抛异常
+  answer:
+  - A
+  explanation: |-
+    `std::async` 是 *Effective Modern C++*（条款 36、38）重点警告的“高危便利工具”，它藏着两个几乎每个 C++ 开发者都踩过的经典大坑：
+
+    - **正确选项 A**：
+      1. **临时 `future` 析构阻塞（行 1 伪异步变串行）**：普通 `std::promise`/`std::packaged_task` 产生的 `std::future` 析构时不阻塞；但标准对 **`std::async` 且运行了异步线程的共享状态** 开了特殊规则——引用该共享状态的最后一个 `std::future` 析构时必须阻塞直到异步任务结束（防止后台线程访问已销毁的栈帧/全局状态）。因此忘记把返回值赋给具名变量（`auto f1 = std::async(...); auto f2 = std::async(...);`）会导致每个临时 `future` 在分号处立即同步卡死！
+      2. **默认双策略陷阱**：不写策略时，默认是 `std::launch::async | std::launch::deferred`，调度器有权完全不启新线程而选择 `deferred` 惰性求值！如果你写了个循环 `while (fut.wait_for(1ms) != std::future_status::ready)` 等它算完，一旦命中 `deferred`，`wait_for` 永远返回 `future_status::deferred`，直接死循环！想要保证真异步必须显式写 `std::launch::async`（更推荐在生产中用固定线程池而非反复 `std::async`）。
+    - **排除 B**：把 `~future()` 误以为会 `detach`，恰恰相反它会阻塞！
+    - **排除 C**：默认策略允许 `deferred`，绝不保证新开线程。
+    - **排除 D**：若 `std::promise` 析构前既未 `set_value` 也未 `set_exception`，共享状态会自动存入 `std::future_error`（错误码 `std::future_errc::broken_promise`），消费者调用 `fut.get()` 时会直接抛出该异常！
+- id: cpp_114
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - memcpy
+  - trivially-copyable
+  - bit_cast
+  - strict-aliasing
+  - ub
+  difficulty: 2
+  title: std::memcpy 平凡可复制前提、严格别名双关与 C++20 std::bit_cast
+  prompt: |-
+    在行情协议序列化与 IEEE-754 浮点比特级哈希计算中，需要读取 `double px = 123.45;` 的原始 64 位二进制比特模式并存入 `uint64_t bits`。开发者对比了三种写法：
+
+    ```cpp
+    // 写法 1：指针强转
+    uint64_t b1 = *reinterpret_cast<const uint64_t*>(&px);
+
+    // 写法 2：std::memcpy (C++17)
+    uint64_t b2 = 0;
+    std::memcpy(&b2, &px, sizeof(b2));
+
+    // 写法 3：C++20 std::bit_cast
+    uint64_t b3 = std::bit_cast<uint64_t>(px);
+    ```
+
+    关于上述三种写法的标准合法性、`-O2` 性能以及 `std::memcpy` 对目标对象类型的核心前提，以下哪项**正确**？
+  options:
+  - key: A
+    text: 写法 1 符合严格别名规则且零运行开销；写法 2 因调用 C 标准库函数 `std::memcpy` 会在热路径引入函数调用栈帧与字节拷贝开销，低延迟场景应优先采用写法 1
+  - key: B
+    text: 写法 1 违背严格别名属 UB；写法 2 在 C++17 合法（二者平凡可复制）且 `-O2` 优化为寄存器指令；写法 3 为 C++20 标准并支持 `constexpr`；对 `std::string`
+      等非平凡类用 `memcpy` 属 UB
+  - key: C
+    text: 当两个结构体的 `sizeof` 与对齐要求一致时，可直接用 `std::memcpy` 在包含 `std::string` 或 `std::shared_ptr` 成员的任意类对象之间按字节安全拷贝内容
+  - key: D
+    text: 通过 `union { double d; uint64_t u; }` 先写入 `d` 再读取非活跃成员 `u` 属于 C++ 标准良定义的跨平台类型双关，语义与 C99 保持一致
+  answer:
+  - B
+  explanation: |-
+    在 C++ 中做底层比特重解释（Type Punning）有且仅有两条标准正道：**C++17 用 `std::memcpy`，C++20 起用 `std::bit_cast`**；而且现代编译器早已把二者都优化成零开销单条汇编指令（如 x86-64 的 `movq rax, xmm0`）！
+
+    - **正确选项 B**：
+      - 写法 1（`reinterpret_cast` 指针解引用）：用 `uint64_t*` 读取动态类型为 `double` 的内存直接触犯严格别名规则（Strict Aliasing UB），开启 `-O2` 后优化器有权假设 `double*` 与 `uint64_t*` 不指向同一地址，从而缓存旧值或消除写入！
+      - 写法 2（`std::memcpy`）：标准明确规定，**平凡可复制类型（`std::is_trivially_copyable_v<T> == true`）**的对象表示（底层字节序列）可以通过 `std::memcpy` 安全读写复制；GCC/Clang 对定长 `memcpy` 有内建识别，`-O2` 下完全不会真的去 `call memcpy`，直接生成寄存器传送指令。
+      - 写法 3（C++20 `std::bit_cast<To>(from)`）：把 `memcpy` 惯用法标准化，编译期静态检查 `sizeof(To) == sizeof(From)` 且两者皆为 `TriviallyCopyable`，还能在 `constexpr` 编译期求值！
+      - 一旦类型**非**平凡可复制（例如内部存了自指指针的 SSO `std::string`、维护引用计数的 `shared_ptr`、或含 `vptr` 的多态对象），`std::memcpy` 会直接破坏对象不变量与所有权计数（触发 UB / double-free）。
+    - **排除 A**：把 UB 当优化，同时误以为 `std::memcpy` 在 `-O2` 下会真的调用库函数。
+    - **排除 C**：对 `std::string`/`std::shared_ptr` 做 `memcpy` 是经典崩溃制造机（SSO 短串内部指针指向旧对象栈地址，`shared_ptr` 绕过引用计数递增导致双重释放）。
+    - **排除 D**：高频 C/C++ 差异陷阱！C99 允许通过 `union` 读非活跃成员做 type punning，但 **C++ 标准明确规定读取 `union` 的非活跃成员属于 UB**（即便部分编译器将其作为非标准扩展放行，也不符合标准 C++）。
+- id: cpp_115
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - ub
+  - shift
+  - division-by-zero
+  - int-min
+  - sigfpe
+  difficulty: 2
+  title: 有符号位运算移位 UB 与整数除法 INT_MIN / -1 硬件异常陷阱
+  prompt: |-
+    在价格离散化与快速掩码计算代码中，开发者审查了以下 4 个涉及 32 位 `int32_t` 的表达式（C++17，二补码平台 `INT32_MIN == -2147483648`）：
+
+    ```cpp
+    int32_t a = INT32_MIN, b = -1;
+    int32_t r1 = a / b;       // 表达式 1
+    int32_t r2 = a % b;       // 表达式 2
+    int32_t r3 = 1 << 32;     // 表达式 3
+    int32_t r4 = (-1) << 2;   // 表达式 4（C++17 下）
+    ```
+
+    关于这四个表达式在 C++17 标准下的合法性与在 x86-64 Linux 上的真实运行风险，以下哪项**正确**？
+  options:
+  - key: A
+    text: 仅表达式 3 属于 UB：表达式 1 的 `INT32_MIN / -1` 在二补码平台上按标准良定义回绕为 `INT32_MIN`，表达式 2 的 `INT32_MIN % -1` 按数学整除定义安全返回
+      `0`
+  - key: B
+    text: 表达式 3 在 x86-64 上按 C++ 标准将全部有效位左移出边界后归零返回 `0`，表达式 4 对负有符号整数左移两位在 C++17 下同样属于良定义的算术左移运算
+  - key: C
+    text: 表达式 1~4 在 C++17 全属 UB：`INT32_MIN / -1` 与 `% -1` 溢出有符号范围并在 x86-64 上因 `idiv` 触发 `SIGFPE`；移位量 `< 0`
+      或 `>= 位宽` 皆属 UB；C++17 负有符号数左移亦为 UB（C++20 才定义）
+  - key: D
+    text: 整数除法与取模仅在除数 `b == 0` 时才会触发 UB 与硬件 `SIGFPE` 异常，因此在运算前加入 `if (b != 0)` 检查后，计算 `a / b` 与 `a % b` 便无崩溃风险
+  answer:
+  - C
+  explanation: |-
+    在审读底层的算术/哈希/解码代码时，**“只判了 `b != 0` 却漏判 `a == INT_MIN && b == -1`”** 与 **“移位位数等于位宽 `1 << 32`”** 是足以把实盘进程直接打崩 `SIGFPE` 或算错掩码的两大隐蔽杀手！
+
+    - **正确选项 C**：
+      1. **`INT32_MIN / -1` 与 `INT32_MIN % -1`**：32 位二补码范围是 $[-2^{31}, 2^{31}-1]$，不对称导致 $-(-2^{31}) = +2^{31}$ 放不进 `int32_t`！C++ 标准明确将两者都归为 UB；而且在 x86-64 上，`/` 和 `%` 共用同一条 `idiv` 指令，遇到 `INT32_MIN` 除以 `-1` 时 CPU 直接抛出 `#DE` 异常，Linux 内核立刻向进程发 **`SIGFPE`** 杀进程！防崩溃必须双检：`if (b == 0 || (a == INT32_MIN && b == -1))`。
+      2. **移位位数越界（`1 << 32` 或 `x << -1`）**：无论 C++17 还是 C++20/23，移位量 `< 0` 或 `>= 位宽` 永远是 UB！在 x86-64 上，32 位 `shl` 硬件指令仅取移位寄存器的低 5 位（`32 % 32 == 0`），运行期可能返回 `1` 而编译期常量折叠可能变成 `0` 或任意值！
+      3. **负值左移 `(-1) << 2`**：在 C++17（含更早版本）中属于 UB（左移有符号数若原值为负或溢出符号位均 UB，UBSan 会直接报警）；C++20 起随着标准正式规定有符号整数采用二补码，放开了负值左移定义（按无符号等价位模式左移），但移位量 `< 0` 或 `>= width` 依然是铁板 UB。
+    - **排除 A** 与 **排除 D**：忽略了 `INT32_MIN / -1` 与 `INT32_MIN % -1` 的非零除数溢出 UB 及硬件 `SIGFPE` 崩溃！
+    - **排除 B**：把“直觉以为移出去就变 0”误当标准保证，实际硬件截断低 5 位往往算出 `1` 且完全是 UB。
+- id: cpp_116
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_01
+  difficulty: 2
+  title: 只写 move
+  prompt: C++20 中 std::string s="abc"; (void)std::move(s); 随后 s.size()？
+  options:
+  - key: A
+    text: '0'
+  - key: B
+    text: '3'
+  - key: C
+    text: 未指定
+  - key: D
+    text: 编译失败
+  answer:
+  - B
+  explanation: 这里只有转换，没有消费者。对照 Rust 的 let t = s，后者对 String 真正转移所有权。
+- id: cpp_117
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_01
+  difficulty: 2
+  title: 旧绑定
+  prompt: Rust 中 let s=String::from("x"); let t=s; 随后读取 s.len()。结果？
+  options:
+  - key: A
+    text: '0'
+  - key: B
+    text: '1'
+  - key: C
+    text: 编译失败
+  - key: D
+    text: 未定义行为
+  answer:
+  - C
+  explanation: String 非 Copy。若要保留两份可用值，可显式 clone，或只借用。
+- id: cpp_118
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_01
+  difficulty: 2
+  title: 常量源
+  prompt: C++ 的 const std::string s="ab"; std::string t(std::move(s)); 选哪个构造？
+  options:
+  - key: A
+    text: 复制
+  - key: B
+    text: 移动
+  - key: C
+    text: 默认构造
+  - key: D
+    text: 无法编译
+  answer:
+  - A
+  explanation: 转换产生 const 右值，普通移动构造要求非 const 右值引用。复制构造的 const 引用可绑定。
+- id: cpp_119
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_01
+  difficulty: 3
+  title: 名字与值类别
+  prompt: 有重载 f(T&) 和 f(T&&)。在 void g(T&& x) 内调用 f(x)，T 为具体类。选哪个？
+  options:
+  - key: A
+    text: 右值引用
+  - key: B
+    text: 二义性
+  - key: C
+    text: 无法编译
+  - key: D
+    text: 左值引用
+  answer:
+  - D
+  explanation: 具名参数表达式 x 是左值。要转交为右值可写 f(std::move(x))。
+- id: cpp_120
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_01
+  difficulty: 3
+  title: 移动后
+  prompt: 分别移动构造新的 std::string 和 std::unique_ptr<int>。哪些判断成立？
+  options:
+  - key: A
+    text: 源字符串可重新赋值
+  - key: B
+    text: 源字符串保证为空
+  - key: C
+    text: 源智能指针为空
+  - key: D
+    text: 源对象仍会析构
+  answer:
+  - A
+  - C
+  - D
+  explanation: 字符串有效但内容未指定。unique_ptr 转移后有明确的空状态。C++ 移动不结束源对象生命期。
+- id: cpp_121
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_02
+  difficulty: 2
+  title: 引用赋值
+  prompt: C++ 中 int a=1,b=2; int& r=a; r=b; r=9; 最终 a,b？
+  options:
+  - key: A
+    text: 1,9
+  - key: B
+    text: 9,2
+  - key: C
+    text: 9,9
+  - key: D
+    text: 编译失败
+  answer:
+  - B
+  explanation: r=b 将 2 写入 a。对照 Rust 可变绑定 let mut r=&mut a，重新绑定与写入 *r 是两个动作。
+- id: cpp_122
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_02
+  difficulty: 2
+  title: 重复借用
+  prompt: C++ 普通函数 void f(int& a,int& b){a=1;b=2;} 调用 f(x,x)。x 最终？
+  options:
+  - key: A
+    text: '1'
+  - key: B
+    text: 未定义行为
+  - key: C
+    text: '2'
+  - key: D
+    text: 编译失败
+  answer:
+  - C
+  explanation: 两个语句有先后，普通引用允许别名。安全 Rust 不能同时传入同一变量的两个活跃独占借用。
+- id: cpp_123
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_02
+  difficulty: 2
+  title: 临时字符串
+  prompt: C++ 中 std::string_view v=std::string("abc"); 下一语句读取 v[0]，如何判断？
+  options:
+  - key: A
+    text: 未定义行为
+  - key: B
+    text: 保证为 a
+  - key: C
+    text: 抛异常
+  - key: D
+    text: 必定编译失败
+  answer:
+  - A
+  explanation: 临时 string 在分号处销毁，视图不延长其生命期。即使小字符串没有堆分配，问题依然存在。
+- id: cpp_124
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_02
+  difficulty: 3
+  title: 临时绑定
+  prompt: 块内直接声明 const std::string& r=std::string("abc"); 下一行读取 r.size()？
+  options:
+  - key: A
+    text: 未定义行为
+  - key: B
+    text: '0'
+  - key: C
+    text: 编译失败
+  - key: D
+    text: '3'
+  answer:
+  - D
+  explanation: 局部 const 引用直接绑定该临时对象会延长其生命期。不要把这条规则推广到返回的视图。
+- id: cpp_125
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_ownership_raii
+  tags:
+  - rust_cpp
+  - cpp_ownership_raii
+  - rust_cpp_02
+  difficulty: 3
+  title: 异步持有
+  prompt: 任务可能晚于调用者执行，且无并发写。哪些做法能让字符串数据活到任务执行？
+  options:
+  - key: A
+    text: 按值捕获拥有内容的 std::string
+  - key: B
+    text: 按值复制指向局部字符串的 string_view
+  - key: C
+    text: 捕获拥有字符串的 shared_ptr 副本
+  - key: D
+    text: Rust move 闭包取得 String 所有权
+  answer:
+  - A
+  - C
+  - D
+  explanation: 捕获副本先问复制了谁。视图副本只保留地址和长度，所有者副本才负责存活。
+- id: cpp_126
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - rust_cpp
+  - cpp_stl_iterators
+  - rust_cpp_03
+  difficulty: 2
+  title: reserve
+  prompt: 长度均为 8，容量均为 8。Rust Vec<u8> 与 C++ vector<int> 都调用 reserve(10)。各自保证的最低容量？
+  options:
+  - key: A
+    text: 10、10
+  - key: B
+    text: 18、18
+  - key: C
+    text: 18、10
+  - key: D
+    text: 10、18
+  answer:
+  - C
+  explanation: Rust 至少 len+10。C++ 至少 10。实现可分配更多。
+- id: cpp_127
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - rust_cpp
+  - cpp_stl_iterators
+  - rust_cpp_03
+  difficulty: 2
+  title: 预留后写入
+  prompt: C++20 空 vector<int> 执行 reserve(8) 后直接 v[0]=1，结论？
+  options:
+  - key: A
+    text: 未定义行为
+  - key: B
+    text: 自动扩为一项
+  - key: C
+    text: 抛 out_of_range
+  - key: D
+    text: 编译失败
+  answer:
+  - A
+  explanation: size 仍为零。先 resize 或 push_back。Rust 安全下标越界会 panic。
+- id: cpp_128
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - rust_cpp
+  - cpp_stl_iterators
+  - rust_cpp_03
+  difficulty: 2
+  title: 缺键
+  prompt: 空的 C++ std::map<int,int> m，执行 auto x=m[7]; 此后 x 与 size？
+  options:
+  - key: A
+    text: 抛异常
+  - key: B
+    text: 0 和 1
+  - key: C
+    text: 0 和 0
+  - key: D
+    text: 编译失败
+  answer:
+  - B
+  explanation: 下标插入值初始化的 int。只查可用 find，Rust HashMap::get 返回 Option。
+- id: cpp_129
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - rust_cpp
+  - cpp_stl_iterators
+  - rust_cpp_03
+  difficulty: 3
+  title: 失效
+  prompt: C++ vector 非空，保存首元素引用后 push_back 确实发生重分配，再读取旧引用？
+  options:
+  - key: A
+    text: 读原值
+  - key: B
+    text: 读新首项
+  - key: C
+    text: 抛异常
+  - key: D
+    text: 未定义行为
+  answer:
+  - D
+  explanation: 旧存储中的元素生命周期已结束。Rust 若后面还要使用该借用，安全代码通常无法通过借用检查。
+- id: cpp_130
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_stl_iterators
+  tags:
+  - rust_cpp
+  - cpp_stl_iterators
+  - rust_cpp_03
+  difficulty: 3
+  title: 删除
+  prompt: 要删除动态数组中间一项，允许改变顺序。哪些陈述正确？
+  options:
+  - key: A
+    text: Rust swap_remove 用末项填洞
+  - key: B
+    text: Rust remove 保持其余顺序
+  - key: C
+    text: C++ vector::erase 保证常数时间删除中间项
+  - key: D
+    text: C++ 可用末项交换后 pop_back
+  answer:
+  - A
+  - B
+  - D
+  explanation: 有序删除需要搬移尾段。无序删除可常数次交换并缩短长度，须确保下标有效。
+- id: cpp_131
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - rust_cpp
+  - cpp_modern_templates
+  - rust_cpp_04
+  difficulty: 2
+  title: 移动外壳
+  prompt: std::optional<int> a=7; auto b=std::move(a); 此后 a？
+  options:
+  - key: A
+    text: 空
+  - key: B
+    text: 仍含 7
+  - key: C
+    text: 不可访问
+  - key: D
+    text: 未定义行为
+  answer:
+  - B
+  explanation: 移动 optional 不清空源，int 的移动保留数值。需清空可显式 reset。
+- id: cpp_132
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - rust_cpp
+  - cpp_modern_templates
+  - rust_cpp_04
+  difficulty: 2
+  title: 取走
+  prompt: Rust 中 let mut x=Some(String::from("a")); let y=x.take(); 此后 x？
+  options:
+  - key: A
+    text: Some 空串
+  - key: B
+    text: 绑定失效
+  - key: C
+    text: None
+  - key: D
+    text: 编译失败
+  answer:
+  - C
+  explanation: take 通过可变借用替换原值，旧内容交给 y。
+- id: cpp_133
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - rust_cpp
+  - cpp_modern_templates
+  - rust_cpp_04
+  difficulty: 2
+  title: 空值访问
+  prompt: C++20 空 std::optional<int> 上调用 value()，启用异常时结果？
+  options:
+  - key: A
+    text: 抛 bad_optional_access
+  - key: B
+    text: 返回 0
+  - key: C
+    text: 未定义行为
+  - key: D
+    text: 返回空指针
+  answer:
+  - A
+  explanation: value 有检查。空 optional 上直接用解引用取值则违反前置条件。
+- id: cpp_134
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - rust_cpp
+  - cpp_modern_templates
+  - rust_cpp_04
+  difficulty: 3
+  title: 默认值成本
+  prompt: Rust Some(1).unwrap_or(costly()) 与 C++ 有值的 optional<int>.value_or(costly())，costly 有可观察副作用。哪边调用？
+  options:
+  - key: A
+    text: 仅 Rust
+  - key: B
+    text: 仅 C++
+  - key: C
+    text: 都不调用
+  - key: D
+    text: 都调用
+  answer:
+  - D
+  explanation: 实参先求值。Rust 可用 unwrap_or_else，C++ 可用条件表达式只计算选中分支。
+- id: cpp_135
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_modern_templates
+  tags:
+  - rust_cpp
+  - cpp_modern_templates
+  - rust_cpp_04
+  difficulty: 3
+  title: 双层状态
+  prompt: C++20 中 a 为持有非空 unique_ptr<int> 的 optional，移动构造 b 后，哪些成立？
+  options:
+  - key: A
+    text: a.has_value() 为真
+  - key: B
+    text: a 内的指针为空
+  - key: C
+    text: b 拥有原资源
+  - key: D
+    text: a.value() 必然抛异常
+  answer:
+  - A
+  - B
+  - C
+  explanation: 外层仍参与，内层已转移。value() 只检查外层，解引用内部指针还需判空。
+- id: cpp_136
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_05
+  difficulty: 2
+  title: 重复调用
+  prompt: Rust 闭包 move 取得 String，体内只返回 s.len()。它能否调用两次？
+  options:
+  - key: A
+    text: 能，可实现 Fn
+  - key: B
+    text: 只能一次
+  - key: C
+    text: 必须 clone 闭包
+  - key: D
+    text: 必须使用 unsafe
+  answer:
+  - A
+  explanation: 捕获时取得所有权，调用时仅借用。若返回 s 本身才会移出捕获值。
+- id: cpp_137
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_05
+  difficulty: 2
+  title: 成员捕获
+  prompt: C++ 成员函数中 [this]{ return n; } 被排队。对象已销毁，未重建，随后调用读取成员。结论？
+  options:
+  - key: A
+    text: 读取快照
+  - key: B
+    text: 返回 0
+  - key: C
+    text: 未定义行为
+  - key: D
+    text: 自动延长对象生命
+  answer:
+  - C
+  explanation: 捕获的是 this 指针。若只需当时数值可捕获 [v=n] 并返回 v。
+- id: cpp_138
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_05
+  difficulty: 2
+  title: 句柄析构
+  prompt: Rust 丢弃普通 JoinHandle，C++ 销毁仍 joinable 的 std::thread。分别如何？
+  options:
+  - key: A
+    text: 都等待
+  - key: B
+    text: 分离、调用 terminate
+  - key: C
+    text: 都分离
+  - key: D
+    text: 等待、分离
+  answer:
+  - B
+  explanation: Rust 放弃等待能力，线程可继续运行。C++ thread 必须在析构前处理 joinable 状态。
+- id: cpp_139
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_05
+  difficulty: 3
+  title: 提前退出
+  prompt: C++20 普通作用域内，joinable 的 std::jthread 在非工作线程上正常析构，工作线程能退出。默认行为？
+  options:
+  - key: A
+    text: 强制立即杀死
+  - key: B
+    text: 直接分离
+  - key: C
+    text: 调用 terminate
+  - key: D
+    text: 请求停止再 join
+  answer:
+  - D
+  explanation: 停止请求是协作式的。若任务不响应且不结束，析构可能阻塞。
+- id: cpp_140
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_05
+  difficulty: 3
+  title: 共享计数
+  prompt: 多个线程持有不同 shared_ptr 副本，均指向同一个普通 int。哪些成立？
+  options:
+  - key: A
+    text: 引用计数安全不保证 int 的并发写安全
+  - key: B
+    text: 可让所有访问受同一互斥锁保护
+  - key: C
+    text: Rust 的 Arc 自动使任意内部类型线程安全
+  - key: D
+    text: 纯计数可改用原子 fetch_add
+  answer:
+  - A
+  - B
+  - D
+  explanation: 所有权和访问同步分开考虑。Arc 也依赖内部类型的 Send 与 Sync，计数原子性不代表其他数据已发布。
+- id: cpp_141
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_06
+  difficulty: 2
+  title: 算术溢出
+  prompt: 运行时普通 C++20 int 在最大值上加一，未启用特殊溢出选项。Rust i32::MAX.wrapping_add(1) 作对照。结果？
+  options:
+  - key: A
+    text: 都回绕
+  - key: B
+    text: C++ 抛异常，Rust 回绕
+  - key: C
+    text: C++ 未定义行为，Rust 得最小值
+  - key: D
+    text: 都未定义
+  answer:
+  - C
+  explanation: C++ 普通有符号加法溢出没有回绕保证。Rust 此处显式选择模运算。
+- id: cpp_142
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_06
+  difficulty: 2
+  title: 窄整数
+  prompt: C++20 两个 unsigned char 分别为 250、10，8 位字节、32 位 int，auto z=a+b。z 是？
+  options:
+  - key: A
+    text: unsigned char 的 4
+  - key: B
+    text: int 的 260
+  - key: C
+    text: int 的 4
+  - key: D
+    text: 编译失败
+  answer:
+  - B
+  explanation: 运算前提升为 int。Rust u8 不会自动提升成 i32，可先用 u16::from 扩宽。
+- id: cpp_143
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_06
+  difficulty: 2
+  title: 越界
+  prompt: 对长度 3 的容器读取索引 3，哪一对结果正确？Rust 安全 Vec 下标与 C++ vector::at，异常启用。
+  options:
+  - key: A
+    text: panic 与抛 out_of_range
+  - key: B
+    text: 都未定义
+  - key: C
+    text: 都返回默认值
+  - key: D
+    text: Rust 返回 None，C++ 未定义
+  answer:
+  - A
+  explanation: Rust get 才返回 Option。C++20 不检查的 operator[] 与 at 行为不同。
+- id: cpp_144
+  type: single_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_06
+  difficulty: 3
+  title: 对齐
+  prompt: 按常规 C 布局，无打包，u8 与 u32 大小和对齐各为 1、4。结构依次放 u8、u32、u8，整体对齐 4。总字节数？
+  options:
+  - key: A
+    text: '6'
+  - key: B
+    text: '8'
+  - key: C
+    text: '9'
+  - key: D
+    text: '12'
+  answer:
+  - D
+  explanation: 字段偏移 0、4、8，末尾补 3 字节保证数组步长满足对齐。
+- id: cpp_145
+  type: multi_choice
+  module: cpp
+  tracks:
+  - code
+  chapter: cpp_concurrency_ub
+  tags:
+  - rust_cpp
+  - cpp_concurrency_ub
+  - rust_cpp_06
+  difficulty: 3
+  title: 跨语言借用
+  prompt: Rust 借给 C++ 一段非空连续 u32 数据，只读且同步返回。哪些契约应明确？
+  options:
+  - key: A
+    text: 长度按元素计还是字节计
+  - key: B
+    text: 借用期间底层存储存活且不重分配
+  - key: C
+    text: C++ 对借来的地址执行 delete[]
+  - key: D
+    text: 双方元素布局与对齐一致
+  answer:
+  - A
+  - B
+  - D
+  explanation: 借用方不释放。还应保证边界内访问、无冲突写入且不在返回后留存指针。

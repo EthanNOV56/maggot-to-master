@@ -1,0 +1,1804 @@
+module: storage
+version: 1
+questions:
+- id: storage_001
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - sql
+  difficulty: 2
+  title: 标签展开后的均价
+  prompt: 同一证券两笔成交分别为 8 分×3 股、12 分×1 股。第一笔匹配一个标签，第二笔匹配三个。内连接后直接用总额除以总量（实数除法），得到多少分？
+  options:
+  - key: A
+    text: '9'
+  - key: B
+    text: '10'
+  - key: C
+    text: '11'
+  - key: D
+    text: '12'
+  answer:
+  - B
+  explanation: 展开后金额为 24+36，数量为 3+3，故得 10。按原成交计算应为 36/4=9，11 则是展开后的简单价格平均。
+- id: storage_002
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - sql
+  difficulty: 2
+  title: 保留无成交证券
+  prompt: 股票池 P 每个代码一行，成交表 F 的成交号非空。要求保留全池并统计当日成交笔数。哪些方案正确？
+  options:
+  - key: A
+    text: 按代码左连，日期限制放 ON，按池代码分组统计 COUNT(F.成交号)
+  - key: B
+    text: 按代码左连后在 WHERE 限制 F.日期等于当天，再统计笔数
+  - key: C
+    text: 先筛当天并按代码聚合，左连回池，将缺失笔数填零
+  - key: D
+    text: 按代码和当天条件左连后按池代码统计 COUNT(*)
+  answer:
+  - A
+  - C
+  explanation: A 的空扩展行不会计入非空列计数。C 每个代码至多匹配一条汇总。B 会删掉无匹配证券，D 会给它计一笔。
+- id: storage_003
+  type: short_answer
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - sql
+  difficulty: 3
+  title: 跨市场成交号碰撞
+  prompt: 同一天沪、深各有成交号 7，金额均为 50 分。标签表中沪 7 有两行、深 7 有一行。求至少有一个标签的总额。推算仅按成交号内连的结果，解释金额去重的后果，写出修复 SQL 和验收办法。
+  rubric_points:
+  - id: p1
+    text: 算出两笔各匹配三行，共 300 分
+    weight: 25
+  - id: p2
+    text: 指出金额去重只剩 50，正确为 100
+    weight: 25
+  - id: p3
+    text: 写出按日、市场、成交号关联的 EXISTS 或等价半连接
+    weight: 25
+  - id: p4
+    text: 给出重复标签和删除某市场全部标签后的预期值
+    weight: 25
+  model_answer: |-
+    1. 仅按号连接产生 2×3 行，共 300 分。
+    2. 两笔同额，SUM(DISTINCT amt) 得 50，少算一笔。
+    3. SELECT SUM(f.amt) FROM fills f WHERE EXISTS (SELECT 1 FROM tags t WHERE t.d=f.d AND t.market=f.market AND t.k=f.k)。
+    4. 复制沪标签仍为 100，删光深标签后为 50。
+  explanation: 完整键解决跨市场串联，存在性判断解决一笔多标签。
+- id: storage_004
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - academy
+  - parquet
+  difficulty: 2
+  title: 半开区间跳组
+  prompt: 四个行组的时间最小值和最大值分别为 [1,9]、[8,10]、[19,20]、[20,25]。仅靠这些闭区间统计，查询 10≤t<20 必须保留哪些组？
+  options:
+  - key: A
+    text: 仅第三组
+  - key: B
+    text: 第一至第三组
+  - key: C
+    text: 第二和第三组
+  - key: D
+    text: 第二至第四组
+  answer:
+  - C
+  explanation: 最大值小于 10 或最小值至少 20 才能排除。第二组含端点 10，第四组从排除端点 20 开始。
+- id: storage_005
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - academy
+  - parquet
+  difficulty: 2
+  title: 列块读取的依据
+  prompt: 查询按日期分区的 Parquet，指定一天且过滤证券，再汇总金额。假设无索引、无缓存、整列块读取，哪些推断成立？
+  options:
+  - key: A
+    text: 日期分区裁剪后仍可能扫描当天所有组
+  - key: B
+    text: 仅输出一个汇总数就只需读取金额列，即使证券过滤尚未判定
+  - key: C
+    text: 证券统计缺失时可以直接判定该组无匹配
+  - key: D
+    text: 重排同一天的数据可能缩小各组证券范围而不改变整数汇总
+  answer:
+  - A
+  - D
+  explanation: A 在每组都覆盖目标时成立。B 忽略过滤列，C 把未知当作不匹配。D 改变物理聚集程度，精确整数求和在无溢出时与排列无关。
+- id: storage_006
+  type: short_answer
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - academy
+  - parquet
+  difficulty: 3
+  title: 把投影与跳组分开计量
+  prompt: 一天有 8 组，每组 500 行、10 列，每值 4 字节。过滤与求和共需 2 列，统计可排除 5 组。按完整列块、无压缩估算全读、仅投影、再跳组三种字节数及最终节省比例。如何验证重排未改结果？
+  rubric_points:
+  - id: p1
+    text: 全读算出 160000 字节
+    weight: 25
+  - id: p2
+    text: 仅投影算出 32000 字节
+    weight: 25
+  - id: p3
+    text: 剩三组得 12000 字节并算出节省 92.5%
+    weight: 25
+  - id: p4
+    text: 给出同快照逐键核对和边界样本
+    weight: 25
+  model_answer: |-
+    1. 全读 8×500×10×4=160000 字节。
+    2. 只读两列为 8×500×2×4=32000 字节。
+    3. 跳组后为 3×500×2×4=12000 字节，节省 1−12000/160000=92.5%。
+    4. 固定快照，对比全扫和优化查询的命中键多重集及逐键金额，加入恰好等于组最大值的目标。
+  explanation: 两次优化作用于不同维度，保留比例相乘。
+- id: storage_007
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - pit
+  difficulty: 2
+  title: 补发与高版本
+  prompt: 同键记录按（可读分钟，版本，金额）为 (3,1,80)、(8,4,60)、(9,2,90)、(12,5,70)。事件均已发生。按可见最高版本，T=9 取多少？
+  options:
+  - key: A
+    text: '80'
+  - key: B
+    text: '90'
+  - key: C
+    text: '70'
+  - key: D
+    text: '60'
+  answer:
+  - D
+  explanation: 可见版本为 1、4、2，最高为 4。90 来自晚到低版，70 在未来才可读。
+- id: storage_008
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - pit
+  difficulty: 2
+  title: 多时点回放审查
+  prompt: 同键同版内容固定，版本越大越新。每键可有多版，决策时点互异。哪些做法能保持 PIT 语义？
+  options:
+  - key: A
+    text: 用数据供应商标注的事件日代替实际可读时间，即使存在延迟
+  - key: B
+    text: 每个时点只连接已发生且可读的记录，再按时点和业务键分区取最高版
+  - key: C
+    text: 把每键全历史最高版关联到全部时点，未可见时直接填空
+  - key: D
+    text: 保留原始可读时间，按可读时间推进，维护已发生记录的每键最高版，假定可读时事件已发生
+  answer:
+  - B
+  - D
+  explanation: B 分离各时点候选集。D 按时点升序推进并在输出前处理完同刻记录即可。A 会提前看到延迟信息，C 会遮蔽当时有效的旧版。
+- id: storage_009
+  type: short_answer
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - academy
+  - pit
+  difficulty: 3
+  title: 复原被覆盖的截面
+  prompt: 事件均已发生。记录为（键，可读分钟，版本，金额）：A,2,1,40；B,4,1,15；A,6,3,0；A,7,2,50。给出 T=4、6、7 的有效键数和总额。说明先排全局最高版再过滤的错误，设计防泄漏测试。
+  rubric_points:
+  - id: p1
+    text: T=4 两键合计 55
+    weight: 25
+  - id: p2
+    text: T=6 两键合计 15，说明零额保留
+    weight: 25
+  - id: p3
+    text: T=7 仍为 15，并说明低版无效
+    weight: 25
+  - id: p4
+    text: 指出全局排名在 4 会漏 A，给出追加未来行不变测试
+    weight: 25
+  model_answer: |-
+    1. 4 时 A1 与 B1 都可见，2 键共 55。
+    2. 6 时 A3 将金额替换为零，仍有 2 键，共 15。
+    3. 7 时版本 2 低于 3，仍有 2 键，共 15。
+    4. 全局先选 A3 会使 4 时只剩 B。先用前两条重放到 4，再加入后两条重跑到 4，要求逐键版本与金额相同。
+  explanation: 零额和缺行可有相同总额，测试必须同时比较键。
+- id: storage_010
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - academy
+  - reconciliation
+  difficulty: 2
+  title: 账平但键不齐
+  prompt: L 为 {1:0,2:8,3:4}，R 为 {2:4,3:8}。缺侧或金额不同计一个差异键，缺侧以零参与逐键绝对差求和。差异键数和绝对差总和是多少？
+  options:
+  - key: A
+    text: 2 和 0
+  - key: B
+    text: 3 和 8
+  - key: C
+    text: 2 和 8
+  - key: D
+    text: 3 和 0
+  answer:
+  - B
+  explanation: 键 1 缺侧贡献 (1,0)，另外两键各贡献 (1,4)。两账总额相等仍有三处差异。
+- id: storage_011
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - academy
+  - reconciliation
+  difficulty: 2
+  title: 检查点与封账
+  prompt: 源日志可重放，每侧每键版本递增生成但可乱序投递。哪些做法有助于正确恢复或识别质量问题？
+  options:
+  - key: A
+    text: 将状态、按位置写入的结果和下一消费位置放进同一原子事务
+  - key: B
+    text: 先提交下一消费位置，再异步持久化状态，崩溃后只从提交位置继续
+  - key: C
+    text: 两侧都缺同一键时，用独立的应到键清单检测
+  - key: D
+    text: 同侧同键同版出现不同金额时隔离并告警
+  answer:
+  - A
+  - C
+  - D
+  explanation: A 防止位置领先于状态，B 在两步间崩溃会跳过记录。C 能识别共同遗漏。D 防止到达顺序掩盖上游冲突。
+- id: storage_012
+  type: short_answer
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - academy
+  - reconciliation
+  difficulty: 3
+  title: 迟到修订后的发布判断
+  prompt: 预期键为 x、y、z。封账时 L 为 x=30、y=10，R 为 x=20、y=20。计算各侧覆盖率、差异键数及绝对差总和。随后 R 高版本把 x、y 改成与 L 一致，能发布吗？说明补数和恢复验证步骤。
+  rubric_points:
+  - id: p1
+    text: 给出两侧均为 2/3 并定位 z
+    weight: 25
+  - id: p2
+    text: 说明两账总额 40，差异键 2、绝对差 20
+    weight: 25
+  - id: p3
+    text: 修订后两指标归零但拒发，要求补齐并核验 z
+    weight: 25
+  - id: p4
+    text: 说明持久化和重放验证，包含防重复结果
+    weight: 25
+  model_answer: |-
+    1. 两侧各覆盖 2/3，均缺 z。
+    2. 总额都为 40，但两键分别差 10 和 −10，M=2，D=20。
+    3. 修订后 M=D=0，清单仍缺 z，拒发。按源凭证补齐两侧 z，复核键集、金额和版本冲突后再发布。
+    4. 原子保存状态、结果与位置。模拟提交前后崩溃，恢复后与从头重算逐位置比较，确认每位置只有一份输出。
+  explanation: 对账一致与清单完整是两项独立的验收条件。
+- id: storage_013
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - persistence
+  - eviction
+  - cache_avalanche
+  difficulty: 2
+  title: Redis 单线程事件循环、持久化、淘汰策略与缓存防护
+  prompt: 关于 Redis 在生产环境中的运行机制、持久化与缓存异常防护，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: Redis 核心命令执行路径为单线程事件循环，在百万 key 的生产实例上执行 `KEYS *` 会阻塞所有客户端请求，应改用 `SCAN` 分批游标遍历
+  - key: B
+    text: 大批缓存 key 设了相同的过期时间导致同一秒集体失效并打垮底层数据库，属于缓存雪崩，常见缓解措施是在基础 TTL 上叠加随机抖动（jitter）
+  - key: C
+    text: 当 `maxmemory-policy` 设为 `volatile-lru`（仅淘汰带过期时间的 key）时，若内存触顶且实例中所有 key 都未设置 TTL，后续写入会报错失败而不会自动淘汰无
+      TTL 的 key
+  - key: D
+    text: 开启 RDB 持久化后，Redis 会在每次写命令返回 OK 前将其持久化同步到快照文件，进程被 `kill -9` 或宿主机意外断电时已确认写入的数据可完整恢复
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **结论：选 A、B、C。**
+
+    - **A 正确**：虽然 Redis 6+ 引入了多线程做网络读写与协议解析，但命令执行主体依然是单线程串行。`KEYS *` 是 $O(N)$ 一次性扫全库，会直接把整个实例卡死；生产上遍历用 `SCAN`，删大 key 用异步的 `UNLINK`。
+    - **B 正确**：大量 key 同时过期打穿 DB 正是典型**缓存雪崩**（注意区分：单个热点 key 过期叫**缓存击穿**，查根本不存在的 key 叫**缓存穿透**）；给 TTL 加随机抖动（如 `3600 + rand(0, 300)`）能把过期流量自然打散。
+    - **C 正确**：这是生产高频踩坑点！`volatile-*` 系列策略只会从设置了过期时间的字典里挑淘汰对象，如果业务全写了永不过期的 key，一旦打满 `maxmemory`，就会退化成和 `noeviction` 一样直接拒绝写入报错（需要淘汰任意 key 应选 `allkeys-lru` / `allkeys-lfu`）。
+
+    **排除干扰项：**
+    - **D 错误**：RDB 是每隔一段时间才 `fork` 子进程做一次全量快照，两次快照之间的所有写入在 `kill -9` 或断电时都会全部丢失！即便开启 AOF 的常用模式 `everysec`（每秒刷盘），极端宕机也仍可能丢约 1 秒数据。
+- id: storage_014
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - columnar
+  - replacingmergetree
+  - argmax
+  - batch_insert
+  difficulty: 3
+  title: ClickHouse 列存引擎、去重与工程实践辨析
+  prompt: 量化数据团队基于 ClickHouse 构建行情与因子库，关于其存储模型与生产实践，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: ClickHouse 采用列式存储，查询 60 列宽表中的 3 列时只需读取对应 3 列的数据文件，且同列数据类型一致、压缩率极高，能显著降低磁盘 I/O
+  - key: B
+    text: '`ReplacingMergeTree` 在写入相同排序键的新行时会在内存索引层同步覆盖旧行，因此普通 `SELECT` 默认仅返回最新版本的单条记录'
+  - key: C
+    text: 在 `ReplacingMergeTree(version)` 中配合 `is_deleted` 标记列实现逻辑删除与确定性去重时，查询层可用 `argMax(val, version)` 聚合再叠加
+      `HAVING argMax(is_deleted, version) = 0`
+  - key: D
+    text: 在亿级大表的高频查询接口中，给 `ReplacingMergeTree` 直接加上 `FINAL` 修饰符几乎不增加额外内存与延迟开销，其执行效率普遍高于显式 `argMax` 聚合
+  answer:
+  - A
+  - C
+  explanation: |-
+    **结论：选 A、C。**
+
+    - **A 正确**：列存 + 向量化执行是 ClickHouse 在 OLAP 扫描聚合上碾压行存数据库的根本原因：只读需要的列，且连续存放的同类型数值（如时间戳、价格）经 Delta/LZ4/ZSTD 压缩后体积小得多。
+    - **C 正确**：因为 ClickHouse 不适合高并发原地 `DELETE`，生产上标准做法是追加写一条带更高 `version` 且 `is_deleted = 1` 的墓碑记录；查询时按业务主键 `GROUP BY`，用 `argMax(val, version)` 取最新值，再用 `HAVING argMax(is_deleted, version) = 0` 把最新版本已删除的键滤掉，完全不依赖后台异步 merge 也不必硬上高开销的 `FINAL`。
+
+    **排除干扰项：**
+    - **B 错误**：`ReplacingMergeTree` 的去重仅发生在**后台异步合并同分区 Parts** 期间，写入瞬间不会同步删旧行，裸 `SELECT` 随时可能读出多个历史版本。
+    - **D 错误**：`FINAL` 会在查询期临时触发跨 Part 的即时合并与排序去重，在亿级大表和高并发场景下会显著拉高内存占用与延迟、限制查询并行度；因此高频生产查询应优先使用显式 `argMax(val, version)` 聚合而非盲目依赖 `FINAL`。
+- id: storage_015
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - distributed_lock
+  - lua
+  - consistency
+  difficulty: 2
+  title: Redis 分布式锁的原子加锁、安全释放与一致性边界
+  prompt: 团队使用 Redis 分布式锁协调多个调度节点执行每日补数任务（防止重复触发），以下关于加锁、解锁与容错边界的说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 先执行 `SETNX lock_key 1`，返回 `1` 后紧接着执行 `EXPIRE lock_key 30`，因两条命令间隔仅在亚毫秒级，可在生产环境中有效避免死锁
+  - key: B
+    text: 加锁应使用单条原子命令 `SET lock_key <unique_token> NX PX 30000`，在同一原子操作中完成互斥占锁与过期时间设置
+  - key: C
+    text: 解锁时不能直接执行 `DEL lock_key`，而应通过 Lua 脚本原子校验当前值等于本客户端的 `<unique_token>` 后再删除，防止本客户端 GC 卡顿锁过期后误删其他客户端的新锁
+  - key: D
+    text: 在 Redis 主从异步复制架构下，若主节点写入锁后尚未同步给从节点即宕机切换，新主节点可能再次把锁授予另一客户端；因此涉及账务/成交等强一致场景仍需下游数据库唯一约束或 fencing token
+      兜底
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    **结论：选 B、C、D。**
+
+    Redis 分布式锁一共就三道关：**加锁原子性、解锁归属原子性、主从切换一致性边界**，这道题把三道关全考齐了：
+    - **B 正确**：`SET key token NX PX 30000` 把“不存在才写入”和“设置毫秒 TTL”合并成一条 Redis 原子命令，不会出现锁上了却没设超时的半成品状态。
+    - **C 正确**：设想客户端 A 拿了 30s 的锁，但因为 Full GC 卡了 35s，锁到期自动释放，客户端 B 顺利拿到锁开始干活；此时 A 苏醒过来，如果无脑 `DEL lock_key` 就会直接把 B 正在持有的锁删掉！用 Lua 脚本在 Redis 单线程内原子执行 `if GET(k) == token then DEL(k)`，就能确保“解铃还须系铃人”。
+    - **D 正确**：Redis 默认主从复制是异步的，存在“主节点刚回 OK 还没复制到从节点就挂掉”的窗口，故障切换后可能同时有两个客户端以为自己持有锁。所以 Redis 锁定位应是“尽力防重/效率优化”，真金白银的强一致底线必须靠下游存储的 `UNIQUE` 约束、乐观锁版本号或单调递增 fencing token 兜底。
+
+    **排除干扰项：**
+    - **A 错误**：`SETNX` 和 `EXPIRE` 是两条独立命令，只要客户端在 `SETNX` 成功后、`EXPIRE` 发出前崩溃或网络断联，这把锁就永远没有 TTL，变成永久死锁！
+- id: storage_016
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - mongodb
+  - esr_rule
+  - compound_index
+  - sorting
+  difficulty: 2
+  title: MongoDB 复合索引 ESR（Equality-Sort-Range）设计原则
+  prompt: |-
+    量化策略调度与审计日志存放在 MongoDB 集合 `strategy_logs` 中，高频查询如下：
+
+    ```javascript
+    db.strategy_logs
+      .find({ strategy: "alpha_v3", latency_ms: { $gt: 50 } })
+      .sort({ created_at: -1 })
+      .limit(100);
+    ```
+
+    依据 MongoDB 复合索引 **ESR（Equality - Sort - Range）** 最佳实践，以下判断**正确**的有？（多选）
+  options:
+  - key: A
+    text: '按 ESR 原则应优先将索引建为 `{ strategy: 1, created_at: -1, latency_ms: 1 }`（等值列 `strategy` 在前、排序列 `created_at`
+      居中、范围列 `latency_ms` 在后），以消除昂贵的内存阻塞排序（`SORT` 阶段）'
+  - key: B
+    text: '如果建成 `{ strategy: 1, latency_ms: 1, created_at: -1 }`，由于 `latency_ms > 50` 范围条件排在排序键前面，命中的索引项不再按
+      `created_at` 全局有序，MongoDB 必须先取出全部满足条件的文档并在内存中执行阻塞排序（超过内存上限还会直接报错）'
+  - key: C
+    text: '复合索引 `{ strategy: 1, created_at: 1, latency_ms: 1 }` 同样可以无需内存排序地服务于 `.sort({ created_at: -1 })`，因为固定等值
+      `strategy` 后，B 树既支持正序扫描也支持精确反向扫描 `created_at`'
+  - key: D
+    text: MongoDB 的 ESR 原则建议将范围过滤字段（Range，如 `latency_ms`）放在复合索引第一位、排序字段居中、等值过滤字段（Equality，如 `strategy`）放在最后，以便优先收窄区间扫描边界并复用
+      B 树底层有序性
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心解析**：MongoDB 复合索引的黄金顺序是 **E（Equality 等值）→ S（Sort 排序）→ R（Range 范围）**。
+
+    - **「建 `{ strategy: 1, created_at: -1, latency_ms: 1 }` 消除内存排序」正确**：先用 `strategy = "alpha_v3"` 精确定位到该策略的子区间；在该子区间内，索引条目已经严格按 `created_at` 降序排好！扫描时只需顺手检查 `latency_ms > 50`，凑够 `limit(100)` 条立马收工，彻底避免内存 `SORT` 阶段（非阻塞流式输出）。
+    - **「把 Range 放 Sort 前引发内存阻塞排序」正确**：`latency_ms > 50` 跨了无数不同的延迟值，每个延迟值下面各自排一套 `created_at`，合起来完全乱序，引擎只能把几百万条满足 `latency_ms > 50` 的文档全捞出来在内存中排序，极易触发 MongoDB 的 100 MB 内存排序上限报错（除非开 `allowDiskUse` 溢写磁盘）。
+    - **「单排序键正反方向索引均可逆向扫描」正确**：在等值条件锁定 `strategy` 后，`created_at: 1` 的索引双向遍历完全等价于支持 `created_at: -1` 排序（注意：若是**多列排序** `.sort({ a: 1, b: -1 })`，则索引方向必须与排序方向**完全一致** `{ a: 1, b: -1 }` 或**完全相反** `{ a: -1, b: 1 }`，而不能是 `{ a: 1, b: 1 }`！）。
+
+    **排除干扰项：**
+    - **「将 Range 放第一位、Equality 放最后」错误**：把 ESR 顺序彻底颠倒了！Range 放最前面既会破坏后续 Equality 的有序二分，又会彻底废掉排序键有序性。
+- id: storage_017
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - too_many_parts
+  - batch_insert
+  - partition
+  difficulty: 2
+  title: ClickHouse Too many parts 故障根因与工程治理
+  prompt: '行情实时入库服务往 ClickHouse `MergeTree` 写入逐笔数据时，突然大规模报错 `DB::Exception: Too many parts (300). Merges are
+    processing significantly slower than inserts`。关于该故障的根因与合理治理手段，以下说法**正确**的有？（多选）'
+  options:
+  - key: A
+    text: 每执行一次 `INSERT` 都会在对应分区落盘生成一个新的不可变 Part；高频单行或极小批次写入使新 Part 生成速度远超后台合并（merge）速度，当单分区活跃 Part 数撞上 `parts_to_throw_insert`
+      阈值（默认 300）时即触发拒写保护
+  - key: B
+    text: 最直接的根治方案是将参数 `parts_to_throw_insert` 从 300 调大至 100,000，通过放宽单分区活跃分片上限缓解后台合并压力，并借助更高并发读取提升 `SELECT`
+      查询速度
+  - key: C
+    text: 分区粒度设计过细（例如按 `symbol` 或按分钟分区）会放大单次写入产生的 Part 数量——若一次攒批写入跨了 1,000 个分区，单条 `INSERT` 就会瞬间裂变出 1,000 个小
+      Part
+  - key: D
+    text: 工程上应采用粗粒度按月/按天分区，并通过客户端攒批（如每批数万行或按秒刷写）、开启服务端异步批写 `async_insert = 1` 或经 Kafka 引擎批量消费，将单分区写入频率压低到每秒
+      1 次级别
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：`Too many parts` 是 ClickHouse 保护自身不被碎文件拖垮的熔断机制，根因在于**单行高频写**或**过细分区导致 Part 爆炸**，治本方案是**攒批写入 + 粗粒度分区**。
+
+    - **「每次 `INSERT` 产新 Part，超阈值熔断拒写」正确**：ClickHouse 的 `MergeTree` 靠后台异步合并维持查询效率；一旦客户端每秒发几百次 1 行小 `INSERT`，单分区活跃 Part 数几秒就能冲破 300，触发 `parts_to_delay_insert` 限流直至 `parts_to_throw_insert` 报错拒写。
+    - **「过细分区导致单次批写裂变成海量小 Part」正确**：这是极隐蔽的“明明攒了批却依然报 `Too many parts`”元凶！如果表按 `symbol` 分区，一次攒了 5,000 只股票的 10 万行批量写入，ClickHouse 必须按分区拆开落盘，瞬间造出 5,000 个碎 Part！
+    - **「粗粒度分区 + 客户端攒批 / `async_insert` / Kafka 批消费」正确**：官方最佳实践是把每秒 `INSERT` 次数控制在 1 次左右（每批数千至数十万行）；若上游确实有海量离散小写入难以在客户端聚合，也可启用服务端 `async_insert = 1` 自动在内存缓冲合并后再统一落 Part。
+
+    **排除干扰项：**
+    - **「调大 `parts_to_throw_insert` 到 100,000 消除合并压力并加速查询」错误**：饮鸩止渴！硬把阈值调大不仅丝毫没有减轻合并压力，反而会堆积数万碎文件，导致查询时每个 `SELECT` 都要同时打开并归并几万个 Part，文件句柄耗尽、ZooKeeper/Keeper 崩溃、查询延迟直接爆炸！
+- id: storage_018
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - parquet
+  - encoding
+  - zstd
+  - snappy
+  - data_lake
+  difficulty: 2
+  title: Parquet 列式编码、压缩算法（ZSTD vs Snappy）与 Row Group 权衡
+  prompt: 数据工程师 负责构建基于对象存储（S3/OSS）+ Parquet + Polars/DuckDB 的百 TB 级量化回测湖仓。关于 Parquet 内部编码、压缩算法选择与 Row Group
+    大小调优，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: Parquet 在列块内部会先做面向数据特征的轻量编码再做通用压缩：低基数字符串列（如 `exchange`、`symbol`）天然适用字典编码（Dictionary Encoding），排序后连续重复值与单调时间戳极适合
+      RLE（游程编码） / Delta 编码
+  - key: B
+    text: 在压缩算法权衡上，Snappy 解压速度极快、CPU 开销低但压缩比一般，适合本地高速 NVMe 临时中间表；ZSTD 在保持较快解压速度的同时压缩率显著高于 Snappy，更适合冷热历史归档与高网络带宽敏感的对象存储湖仓
+  - key: C
+    text: Parquet 支持直接定位到已压缩 Column Chunk 内部字节，高效执行高并发单行原地 `UPDATE` 与 `DELETE`，非常适合直接替代 PostgreSQL 承担实时订单状态机
+  - key: D
+    text: Row Group 大小需要折中：过小（如 1 MB）会削弱列内压缩效率并放大 Footer 元数据与小文件读放大；过大（如 2 GB）则会降低 Min/Max Zone Map 谓词裁剪的颗粒度，并增加查询引擎单次读入
+      Row Group 时的内存峰值
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心解析**：吃透 Parquet 工程调优的三板斧——**类型感知编码（Dictionary/RLE/Delta）**、**压缩算法选型（ZSTD 省存储与带宽 vs Snappy 省 CPU）**、以及 **Row Group 粒度折中（典型 64~256 MB）**。
+
+    - **「Dictionary / RLE / Delta 编码大幅压缩同列数据」正确**：列存最大的红利就是同一列数据类型单一、相邻值相关性极强——先做字典编码把 `'600519'` 变成小整数，排过序后同一股票连续出现几万次经 RLE 一压只占几个字节，再套通用压缩算法体积轻松缩小 5~20 倍。
+    - **「Snappy vs ZSTD 权衡」正确**：现代量化湖仓（尤其是云对象存储 + 高速多核 CPU）越来越青睐 **ZSTD**（默认 level 3 左右），因为省下来的 30%~50% 存储体积直接等价于省下 30%~50% 的 S3 网络传输 I/O，整体端到端取数往往比 Snappy 更快还更省钱；而 Snappy 适合本地零网络瓶颈、极度追求低 CPU 延迟的中间流转层。
+    - **「Row Group 过小或过大的双向代价」正确**：Row Group 是 Parquet 并发切分与 Zone Map 裁剪的基本单位，生产上通常设在 **64 MB ~ 256 MB**（或数十万至数百万行），兼顾高压缩比、精细跳块和可控的读写内存峰值。
+
+    **排除干扰项：**
+    - **「支持列块内原地单行 `UPDATE`/`DELETE` 替代 OLTP 订单库」错误**：Parquet 是**完全不可变（Immutable）**的只读分析文件格式！要修改某一行只能重写文件（或借助 Iceberg/Delta Lake 等表格式写 Delete File 并在读时合并），绝对不能用来做高频单行原地更新的实时订单状态机。
+- id: storage_019
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - pubsub
+  - streams
+  - messaging
+  difficulty: 2
+  title: Redis Pub/Sub 与 Redis Streams 的可靠性及消费组对比
+  prompt: 交易基础设施需要把实时风控告警与因子就绪事件分发给多个下游消费服务，架构评审时对比了 **Redis Pub/Sub** 与 **Redis Streams**。以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: Redis Pub/Sub 采用纯内存即发即弃（fire-and-forget）模式，不持久化消息也不支持历史回溯；若某个下游消费者重启或网络断连 3 秒，断连期间发布的所有事件对该消费者都会永久丢失
+  - key: B
+    text: Redis Pub/Sub 会自动把未送达的消息持久化到 RDB/AOF 磁盘队列中，消费者重连后自动从上次断点的 offset 续传补发
+  - key: C
+    text: Redis Streams 将消息追加保存在持久化流结构中，支持 Consumer Group（消费组） 实现多实例负载均衡消费，并维护 PEL（Pending Entries List） 记录已派发但尚未
+      `XACK` 的消息，配合 `XCLAIM` / `XAUTOCLAIM` 可在消费者崩溃后接管重试
+  - key: D
+    text: Redis Streams 中的每条消息一旦被任意一个消费组 `XREADGROUP` 读取，就会立刻从 Stream 物理销毁，因此不可能让第二个独立的消费组重复消费同一份事件流
+  answer:
+  - A
+  - C
+  explanation: |-
+    **核心解析**：**Pub/Sub = 实时广播、不持久化、断连即丢**；**Streams = 持久化日志、支持多独立消费组广播 + 组内负载均衡 + PEL / `XACK` 可靠确认**。
+
+    - **「Pub/Sub 即发即弃、断连丢消息」正确**：Pub/Sub 压根不存消息实体，发布时把消息直接塞进当前在线订阅者的输出缓冲区，发完就忘；不仅断连期间必丢消息，如果慢消费者积压打爆 `client-output-buffer-limit pubsub`，Redis 还会强行踢掉连接导致断流丢数。仅适合“丢了也无所谓”的轻量实时通知（如缓存失效广播、在线状态心跳）。
+    - **「Streams 持久化 + Consumer Group + PEL / `XACK` / `XAUTOCLAIM`」正确**：Redis Streams 借鉴了 Kafka 的日志流思想：每条消息有单调递增 ID（如 `1733016600000-0`），可随 AOF/RDB 持久化；同一消费组内多个 worker 竞争分摊消息，收到处理完毕必须 `XACK`，若某 worker 崩溃未 `XACK`，消息仍留在 PEL 中，其他健康 worker 可用 `XAUTOCLAIM` 接盘重试，达成至少一次（at-least-once）投递语义（消费端再配幂等即可）。
+
+    **排除干扰项：**
+    - **「Pub/Sub 自动落盘并按 offset 续传」错误**：Pub/Sub 既没有消息持久化也没有消费 offset 概念，完全不具备断线补发能力。
+    - **「被一个消费组读完就物理销毁、其他组不能再消费」错误**：Redis Streams 明确支持**多个独立消费组**各自维护独立游标（`last-delivered-id`）消费同一份流数据（实现组间广播、组内竞争）；消息只在显式调用 `XDEL` 或 `XADD ... MAXLEN ~ N` / `XTRIM` 裁剪时才会被清理。
+- id: storage_020
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - bigkey
+  - hotkey
+  - cluster
+  - latency
+  difficulty: 3
+  title: Redis BigKey 与 HotKey 的性能雪崩机理及治理
+  prompt: 某 6 主 6 从的 Redis Cluster 在开盘集合竞价期间出现局部节点 CPU 打满 100%、全集群部分请求 P99 延迟飙升至 500 ms 的异常，排查发现集群中同时存在 **BigKey**（单个
+    Hash 存了 200 万个字段、体积约 400 MB）与 **HotKey**（全市场共享的宏观开关 key `market:global_cfg` 被数百个策略进程以每秒 25 万次 QPS 轮询）。以下分析与治理措施**正确**的有？（多选）
+  options:
+  - key: A
+    text: 将 Redis Cluster 水平扩容至 24 个主节点后，集群会自动把单个 HotKey `market:global_cfg` 的 25 万 QPS 均匀分摊到全部 24 个主节点上，无需业务侧缓存或拆键改造
+  - key: B
+    text: 对 400 MB 的 BigKey 执行全量读（如 `HGETALL`）、同步删除（`DEL`）或到期同步回收时，会长时间独占单线程命令循环并打满网卡带宽，同时造成 Cluster 各分片间内存严重倾斜；应将其按子键拆片（Sharding）、遍历改用
+      `HSCAN`、删除改用异步非阻塞的 `UNLINK`（并开启 `lazyfree` 相关配置）
+  - key: C
+    text: 由于 Redis Cluster 按键名 `CRC16(key) mod 16384` 将单个 key 固定路由到唯一一个槽位及对应的单个主节点，HotKey 会把流量全砸向单个节点触发单点过载；常见治理方案包括在策略服务进程内引入本地
+      L1 缓存（配短 TTL 或发布订阅失效），或对只读配置做多副本随机后缀打散（如 `market:global_cfg:1..16`）
+  - key: D
+    text: 线上定位 BigKey 可优先使用 `redis-cli --bigkeys`（底层基于 `SCAN` 分批采样，或在离线 RDB 文件上用工具分析），定位实时 HotKey 可结合 `redis-cli
+      --hotkeys`（需 LFU 淘汰策略）或客户端/代理层流量统计
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    **核心解析**：**BigKey 拖死单次命令耗时、带宽与分片均衡**，**HotKey 打穿单分片单核 CPU 上限**；两者都不能靠盲目加机器解决，必须针对性拆解。
+
+    - **「BigKey 危害与拆分/`HSCAN`/`UNLINK` 治理」正确**：单线程 Redis 最怕单个大物件堵在主干道上——一次 `HGETALL` 吐出 400 MB 就能把 10 Gbps 网卡和事件循环卡死几百毫秒，同步 `DEL` 释放几百万个小内存块同样造成明显停顿！正确治理是拆分成多个小 Hash（如按 `hash(field) % 128` 路由到 128 个 key）、避免全量命令改用渐进式 `HSCAN`、删除必须用后台线程释放的 `UNLINK`。
+    - **「HotKey 路由到单分片及 L1 本地缓存 / 多副本打散治理」正确**：在 Redis Cluster 里，同一个 key 名永远落到同一个 hash slot、同一台主节点，单核 QPS 天花板（约 8~10 万 QPS）一撞即穿！最立竿见影的治法是给高频读的热点配置在应用进程里加一层**本地内存缓存**（如 1~5 秒短 TTL + 变更通知），直接挡掉 99% 网络请求；或者把只读热点复制成 `key:0` ~ `key:15`（分布到不同槽位，注意不要用相同 `{hash_tag}`！），客户端随机读其中一份。
+    - **「BigKey 与 HotKey 线上安全排查手段」正确**：线上切忌直接跑全量阻塞命令扫描，应借助离线 RDB 解析（如 `rdbtools`，对线上零影响）或 `SCAN` 模式的 `--bigkeys`、`--hotkeys`（依赖 `maxmemory-policy` 为 `allkeys-lfu` / `volatile-lfu` 统计访问频次）以及接入层监控抓出元凶。
+
+    **排除干扰项：**
+    - **「扩容到 24 个主节点即可自动把单个 HotKey 的 QPS 分摊到全部节点」错误**：经典架构误区！哪怕扩到 1000 个主节点，单个固定键名 `market:global_cfg` 经过 `CRC16 % 16384` 依然只落在**唯一 1 个主节点**上，其余 999 个节点只能干看着它被打死！
+- id: storage_021
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - mergetree
+  - order_by
+  - partition
+  difficulty: 2
+  title: ClickHouse MergeTree 排序键、分区粒度与写入攒批
+  prompt: 量化数据团队要在 ClickHouse 建一张百亿级逐笔成交表 `ticks(exchange, symbol, trade_date, ts, price, qty)`。90% 的研究取数请求都按「指定
+    1~50 只标的 + 某个日期/时间区间」拉取明细。以下建表与写入设计最符合 ClickHouse `MergeTree` 架构特点的是？
+  options:
+  - key: A
+    text: '`PARTITION BY (symbol, trade_date)` 细粒度隔离每个标的每天的数据，并且每收到 1 笔 tick 立即单独执行 1 次 `INSERT` 以降低落盘延迟'
+  - key: B
+    text: '`ORDER BY (ts, price, symbol)` 以保证全市场逐笔成交按时间严格递增排列，最利于单标的区间查询跳过无关数据块'
+  - key: C
+    text: 在 `symbol`、`price`、`qty` 上分别建立传统 B+ 树二级索引，并对修正行情高频执行单行 `ALTER TABLE ... UPDATE`
+  - key: D
+    text: 采用粗粒度按月分区 `PARTITION BY toYYYYMM(trade_date)`，排序键设为 `ORDER BY (symbol, ts)`，客户端按批次（如数万行一批）批量写入
+  answer:
+  - D
+  explanation: |-
+    **结论：选 D。**
+
+    理解 ClickHouse 的三个核心约束，这道题就能秒杀：
+    1. **分区宁粗勿细**：每个分区都对应磁盘上的独立目录和一批 Parts，按月 `toYYYYMM(trade_date)` 既方便按月冷热归档/删旧数据，又把分区数控制在几十个以内。
+    2. **排序键服务于高频查询前缀**：`MergeTree` 构建的是**稀疏主键索引**（每 8192 行一个 granule）。90% 查询都是「指定 `symbol` + 时间区间」，把 `symbol` 放第一位、`ts` 放第二位 `ORDER BY (symbol, ts)`，单标的的数据物理紧挨在一起，查询时可以直接裁剪掉 99% 以上无关 granules。
+    3. **写入必须攒批**：每次 `INSERT` 都落一个新 Part，客户端攒到数万行再批量写才能避免后台 merge 崩溃。
+
+    **逐项排除干扰项：**
+    - **A 错**：两大死罪集齐——按 `(symbol, trade_date)` 分区一年就能爆出百万级分区目录，再叠加单笔 `INSERT`，几秒钟就会触发 `Too many parts` 拒写雪崩。
+    - **B 错**：把高基数且连续递增的 `ts` 放最前面，同一只股票的成交被散落在全市场所有时间块里，查单标的时几乎所有 granules 都要扫一遍，稀疏索引基本废掉。
+    - **C 错**：ClickHouse 不是 OLTP 行存库，不支持低代价单行原地 `UPDATE`；`ALTER TABLE ... UPDATE`（mutation）是异步重写整个数据分片的重型操作，严禁高频单行调用。
+- id: storage_022
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - sql
+  - pagination
+  - cursor
+  - btree
+  difficulty: 2
+  title: 深分页 OFFSET 性能陷阱与游标（键集）分页
+  prompt: |-
+    历史委托表 `orders(id BIGINT PRIMARY KEY, account_id INT, symbol VARCHAR(16), created_at TIMESTAMP, ...)` 共有 2000 万行。某数据同步脚本使用如下 SQL 按页导出全量数据：
+    ```sql
+    SELECT * FROM orders ORDER BY id ASC LIMIT 1000 OFFSET 10000000;
+    ```
+    运行后发现越往后的页越慢，从最初 5 ms 恶化到数秒。其核心原因与最优改写方式是？
+  options:
+  - key: A
+    text: '`ORDER BY id ASC` 无法复用主键聚簇索引的顺序遍历能力，数据库在每次翻页时都要对全表 2000 万行重新执行磁盘 filesort 排序'
+  - key: B
+    text: '`OFFSET 10000000` 需扫描并丢弃前 1000 万行，耗时随偏移量线性增长；应改为游标分页 `WHERE id > :last_id ORDER BY id ASC LIMIT
+      1000`'
+  - key: C
+    text: 将分页查询的排序方向调整为 `ORDER BY id DESC` 后，引擎会从 B+ 树右端反向定位偏移位置，从而使深分页扫描开销收敛到接近 $O(1)$
+  - key: D
+    text: 在主键 `id` 列上额外创建独立的普通二级索引 `idx_id(id)`，即可通过更轻量的二级索引页直接定位第 1000 万行起点而跳过前序行扫描
+  answer:
+  - B
+  explanation: |-
+    **结论：选 B。**
+
+    `OFFSET N` 是数据库里最经典的“温水煮青蛙”陷阱：前几页飞快，上线后数据涨到千万行直接把库拖慢。
+    - **为什么慢？** B+ 树节点本身不存“子树精确行号”，数据库要跳过 `OFFSET 10000000`，就只能老老实实从头数过前 1000 万行，数完再全扔掉，只留后面的 1000 行（如果还要回表就更惨）。
+    - **最优解法（键集 / 游标分页）**：客户端记住上一页最后一条的 `id` 作为 `:last_id`，下一页查 `WHERE id > :last_id ORDER BY id ASC LIMIT 1000`。利用 B+ 树在 $O(\log N)$ 内直接跳到 `:last_id` 之后，只读 1000 行，第 1 页和第 10000 页耗时几乎一模一样！而且在导出期间前面有删行时也不会像 `OFFSET` 那样发生漏行或重复行。
+
+    **逐项排除干扰项：**
+    - **A 错**：`id` 本身就是主键聚簇索引，`ORDER BY id ASC` 已经是有序扫描，根本不需要 filesort；慢在“扫描并丢弃 1000 万行”本身。
+    - **C 错**：倒序只是让靠后的页变快、靠前的页变慢，依然要跳过 `OFFSET` 指定的行数，没有解决线性扫描问题。
+    - **D 错**：聚簇索引本身就是按 `id` 组织的 B+ 树，再建一个冗余的 `idx_id(id)` 既不能跳着数行号，还要多占存储与维护成本，且最终 `SELECT *` 还得回表。
+- id: storage_023
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - sparse_index
+  - granule
+  - order_by
+  difficulty: 2
+  title: ClickHouse 稀疏主键索引（Granule=8192）与基数排序原则
+  prompt: |-
+    ClickHouse `MergeTree` 逐笔行情表包含 5 亿行数据，核心字段及基数（不同取值数量）如下：
+    - `exchange`（交易所，如 SSE/SZSE/CFFEX）：基数约 5
+    - `symbol`（标的）：基数约 5,000
+    - `ts`（毫秒时间戳）：基数约 8,000 万
+
+    查询高频模式为「按指定 `exchange` + `symbol` 查时间区间」或「按 `exchange` 汇总统计」，偶尔按全局时间扫全市场。从 ClickHouse **稀疏主键索引（默认每 8,192 行 1 个 granule）** 与列存压缩原理出发，为什么通常把低基数高频过滤列排在前面设为 `ORDER BY (exchange, symbol, ts)`，而**不推荐**把高基数 `ts` 放第一列 `ORDER BY (ts, exchange, symbol)`？
+  options:
+  - key: A
+    text: ClickHouse `MergeTree` 建表语法不支持将 `DateTime` 或毫秒时间戳列放在 `ORDER BY` 第一位，强行指定会在建表元数据校验阶段直接报错
+  - key: B
+    text: 稀疏索引每 8,192 行记一条项；`(exchange, symbol)` 放前面使同标的物理连续聚集，既能跳过 99%+ 无关 granules 又提升前导列压缩率，而 `ts` 放首位会使单标的分散至全盘
+      granules
+  - key: C
+    text: ClickHouse 会为 `ORDER BY` 第一列构建全量常驻内存的稠密 B+ 树索引，列基数越高 B+ 树节点与深度膨胀越剧烈，极易导致查询服务内存 OOM
+  - key: D
+    text: 将低基数 `exchange` 置于排序键首位可让同交易所写入落在连续块中，从而免除 `MergeTree` 后台异步 Part 合并流程并长期节省磁盘重写 I/O
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：ClickHouse 采用**稀疏主键索引（默认 `index_granularity = 8192` 行一个 granule 才记一条 mark）**，把高频过滤且低基数的列 `(exchange, symbol)` 放前面、高基数范围列 `ts` 放后面，能同时最大化 **granule 裁剪率** 和 **列存压缩率**。
+
+    算一笔直观的账就彻底明白：
+    - 5 亿行数据大约有 $5\times 10^8 / 8192 \approx 61,000$ 个 granules。
+    - 若 `ORDER BY (exchange, symbol, ts)`：全市场 5,000 只股票，平均每只股票只占约 **12 个连续 granules**！查 `WHERE exchange = 'SSE' AND symbol = '600519' AND ts BETWEEN ...` 时，稀疏索引直接定位到这十几个 granules，瞬间剪掉 **99.98%** 的磁盘数据！同时在一个 granule 的 8,192 行里，`exchange` 和 `symbol` 几乎全是同一个值，压缩率高到离谱。
+    - 若反过来 `ORDER BY (ts, exchange, symbol)`：每一毫秒全市场几百只股票的 tick 混排在一起，一只股票的成交像盐粒一样均匀撒在全部 61,000 个 granules 里，查询单只股票只能几乎全盘扫描，且稀疏索引无法对非前导列做高效前缀二分裁剪。
+
+    **逐项辨析干扰项：**
+    - **关于「语法禁止把时间戳放第一位」**：语法完全允许（比如日志检索经常按 `ORDER BY (ts)`），错在不符合本场景的查询裁剪模式。
+    - **关于「给第一列建传统稠密 B+ 树」**：ClickHouse `MergeTree` 压根不是稠密 B+ 树，而是按 granule 抽样的极小常驻内存**稀疏有序数组**（`primary.idx`）。
+    - **关于「避免后台 Part 合并」**：任何 `ORDER BY` 顺序都不会取消 `MergeTree` 后台 merge 机制，merge 是 `MergeTree` 引擎的基本运转方式。
+- id: storage_024
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - lowcardinality
+  - encoding
+  - schema_design
+  difficulty: 2
+  title: ClickHouse LowCardinality(String) 字典编码的适用边界
+  prompt: |-
+    数据工程师 正在设计一张 10 亿行 ClickHouse 委托明细表，包含三个字符串字段：
+    1. `exchange`：交易所代码，全表仅 6 种不同取值；
+    2. `symbol`：证券代码，全表约 6,000 种不同取值；
+    3. `client_order_uuid`：每笔委托全局唯一 UUID，全表共 10 亿种不同取值。
+
+    关于为这三个列选择 `LowCardinality(String)` 还是普通 `String`，最符合 ClickHouse 工程实践的方案是？
+  options:
+  - key: A
+    text: 三列全部设为 `LowCardinality(String)`，该修饰符针对任意字符串列都会启用轻量整型映射编码，能够统一压缩存储体积并加快过滤与聚合速度
+  - key: B
+    text: 仅将 `client_order_uuid` 设为 `LowCardinality(String)`，因基数越高的列字典映射带来的空间节省与聚合加速收益越明显；`exchange` 和 `symbol`
+      保持普通 `String`
+  - key: C
+    text: 将 `exchange` 和 `symbol` 设为 `LowCardinality(String)`，`client_order_uuid` 保持普通 `String`；字典编码适合万级以下低基数列，用在亿级唯一列会导致字典膨胀与查表开销反噬
+  - key: D
+    text: '`LowCardinality(String)` 仅适用于枚举值固定的只读维表，表结构创建并写入数据后无法动态接纳新上市的股票代码等新增字符串值'
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：`exchange`（6 种）和 `symbol`（6,000 种）非常适合 `LowCardinality(String)`；`client_order_uuid`（10 亿唯一值）绝对**不能**套 `LowCardinality`，必须用普通 `String`（或定长 `UUID` 类型）。
+
+    理解 `LowCardinality(T)` 的底层实现就能一眼避坑：
+    - ClickHouse 会为该列维护一张局部/全局字典（把重复字符串映射成 `UInt8/UInt16/UInt32` 小整数下标），数据块里实际存的是紧凑的整型下标数组！
+    - **收益场景（低基数，通常不同值 < 10,000，极限几万）**：① 磁盘与内存占用大幅缩水；② 执行 `WHERE symbol = '600519'` 或 `GROUP BY exchange, symbol` 时直接拿整数下标比对和聚合，甚至无需反复解码长字符串，吞吐飙升！
+    - **反噬场景（高基数，如百万/亿级唯一 UUID）**：每个值都要塞进字典表，不仅省不下任何空间，反而平白多出一套庞大的字典哈希映射与查表开销，查询和写入性能都会明显倒退！
+
+    **逐项辨析干扰项：**
+    - **关于「所有字符串无条件套 `LowCardinality` 都能提速」**：忽视了字典维护成本，高基数列会直接踩入性能劣化陷阱。
+    - **关于「基数越高字典收益越大」**：与字典编码原理完全背道而驰——只有值高度重复（低基数），字典映射才能把长字符串压缩成小整数。
+    - **关于「无法再写入新枚举值」**：把 `LowCardinality(String)` 和固定枚举 `Enum8/Enum16` 搞混了！`Enum` 需要改表 `ALTER` 才能加新值，而 `LowCardinality(String)` 会**动态自动接纳新字符串**（比如新上市的股票代码），非常省心。
+- id: storage_025
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - materialized_view
+  - backfill
+  - streaming
+  difficulty: 3
+  title: ClickHouse Materialized View 的写入触发器语义与历史回填坑
+  prompt: |-
+    ClickHouse 逐笔表 `ticks` 中已经存有过去 6 个月的 20 亿行历史数据。某同学希望实时维护一张 1 分钟 K 线汇总表 `bars_1m`，于是先建好目标表 `bars_1m`，接着执行：
+
+    ```sql
+    CREATE MATERIALIZED VIEW mv_ticks_to_1m TO bars_1m AS
+    SELECT
+      symbol,
+      toStartOfMinute(ts) AS bar_time,
+      sum(qty) AS volume
+    FROM ticks
+    GROUP BY symbol, bar_time;
+    ```
+
+    创建完成后立刻执行 `SELECT count() FROM bars_1m;` 发现结果是 **0 行**（即使 `ticks` 里已有 20 亿行）。其根本原因与生产标准补齐流程是？
+  options:
+  - key: A
+    text: ClickHouse 物化视图本质是源表上的写入触发器，仅对未来新 `INSERT` 的数据块增量聚合写入 `bars_1m`，不会回填存量数据；生产应先建 MV 接增量，再按时间分界手工 `INSERT
+      ... SELECT` 回填历史
+  - key: B
+    text: ClickHouse 会在建完物化视图后自动发起后台异步任务，将 `ticks` 中存量的 20 亿行历史数据分批导入 `bars_1m`，刚创建时查询为 0 仅因异步回填尚未完成，等待数分钟后即可查到完整历史
+      K 线
+  - key: C
+    text: '`TO bars_1m` 写法仅声明了视图依赖关系而不会触发初始化加载；生产上在持续实时写入的大表上应使用 `CREATE MATERIALIZED VIEW ... POPULATE`，以原子无遗漏地同步回填全部
+      20 亿行历史'
+  - key: D
+    text: ClickHouse 的 `Materialized View` 与 PostgreSQL 普通 `VIEW` 类似采用查询期实时计算而不落盘存储，查询目标表 `bars_1m` 返回 0 行是因为外部
+      SQL 应当直接查询 `mv_ticks_to_1m`
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：ClickHouse 的 `Materialized View` 是**增量写入触发器**，建完只处理**此后新插入 `ticks` 的数据块**，绝不会自动搬运历史 20 亿行！生产标准姿势是「**先建 MV + `TO 目标表` 接住实时增量，再手工分段 `INSERT INTO 目标表 SELECT ...` 回填历史**」。
+
+    记住 ClickHouse MV 与传统数据库物化视图（如 PostgreSQL `MATERIALIZED VIEW` + `REFRESH`）的天壤之别：
+    - PostgreSQL 的 `MATERIALIZED VIEW` 是建完立即跑一遍查询落成静态快照，后续靠手工 `REFRESH` 全量刷新；
+    - ClickHouse 的 `MATERIALIZED VIEW` 是挂在源表 `INSERT` 路径上的**实时流式触发器**！每当一批新数据写进 `ticks`，ClickHouse 就顺手把**这一批新块**过一遍 MV 的 `SELECT` 逻辑，把结果塞进目标表 `bars_1m`。所以建完那一刻如果还没新数据进来，`bars_1m` 当然是空的！
+    - **为什么生产不推荐用 `POPULATE`？** ① `POPULATE` 期间（跑完 20 亿行可能要几十分钟）源表同时写进来的实时新数据会被**静默漏掉**！② `TO target_table` 语法把存储表和计算逻辑解耦，不仅方便改 MV 逻辑，还能先建好 MV 记下分界时间点 `T0`，再分天/分月把 `ts < T0` 的历史数据手工 `INSERT` 补齐（若目标表是 `SummingMergeTree`/`AggregatingMergeTree` 还要严格避免 `T0` 边界重复加和）。
+
+    **逐项辨析干扰项：**
+    - **关于「后台自动异步导入历史 20 亿行」**：等一万年也不会有，没有 `POPULATE` 或手工 `INSERT`，MV 永远不碰旧数据。
+    - **关于「实时持续写入大表必须用 `POPULATE` 保证无漏数」**：恰恰相反，ClickHouse 官方文档明确警告在持续写入的生产表上使用 `POPULATE` 会丢失回填期间的新增写入。
+    - **关于「不落盘存数据、只能查 `mv_ticks_to_1m`」**：`TO bars_1m` 的目的正是把转换后的数据实打实落盘存进 `bars_1m`，生产查询通常直接查 `bars_1m`（聚合表还需配合 `GROUP BY` / `-Merge` 汇总尚未合并的增量块）。
+- id: storage_026
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - summingmergetree
+  - aggregatingmergetree
+  - olap
+  difficulty: 3
+  title: SummingMergeTree 与 AggregatingMergeTree（-State/-Merge）选型
+  prompt: |-
+    量化数据平台要在 ClickHouse 维护一张按 `(symbol, bar_time)` 预聚合的分钟指标表，需要支持查询以下 4 个指标：
+    - 总成交量 `SUM(qty)`
+    - 最高价 `MAX(price)`
+    - 精确去重参与账户数 `uniqExact(account_id)`
+    - 成交均价 `AVG(price)`
+
+    如果希望通过物化视图把多批次逐笔数据增量汇总进这张预聚合表，并且保证最终查询结果在**异步合并未完成时也严格数学正确**，以下表引擎与读写方案正确的是？
+  options:
+  - key: A
+    text: 直接选用 `SummingMergeTree` 并将 `qty`、`price`、`account_id` 设为聚合数值列，后台合并同排序键分片时 ClickHouse 会按字段类型自动分别计算
+      `SUM`、`MAX`、`AVG` 与 `uniqExact`
+  - key: B
+    text: 选用 `AggregatingMergeTree`，在物化视图中直接写入普通 `max(price)`、`avg(price)`、`uniqExact(account_id)` 标量聚合结果，查询时在外层再套一层同类聚合函数即可跨分片合并
+  - key: C
+    text: 选用 `ReplacingMergeTree` 引擎，新批次逐笔数据写入时引擎会自动将新旧分片中的去重账户集合与极值状态合并覆盖为单行，查询阶段无需编写 `GROUP BY` 聚合
+  - key: D
+    text: 选用 `AggregatingMergeTree` 搭配 `AggregateFunction` 状态列，物化视图写入用 `-State` 组合器（如 `avgState`、`uniqExactState`），查询按
+      `(symbol, bar_time)` 分组并用 `-Merge` 归并各未合并分片状态
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：涉及非单纯加和的聚合（如 `MAX`、`AVG`、`uniqExact`、`quantile` 等）必须使用 **`AggregatingMergeTree` + `AggregateFunction` 状态列 + 写入 `-State` + 查询 `-Merge`（且仍须 `GROUP BY`）**。
+
+    彻底分清这两个预聚合引擎的边界：
+    - **`SummingMergeTree`**：**只会做加法**！合并相同排序键的行时，把非主键数值列简单相加。对 `SUM(qty)`、`SUM(amount)` 极其省事，但对 `MAX`、`AVG`、`uniqExact` 完全无能为力（把两批的均价或去重人数直接相加肯定全错！）。
+    - **`AggregatingMergeTree`**：列类型声明为 `AggregateFunction(func, Type)`，存的不是最终标量数字，而是**可结合的二进制中间聚合状态**（例如 `avgState` 同时存了 `(sum, count)`，`uniqExactState` 存了哈希集合状态）。
+      - 后台 merge 同排序键行时，自动合并这些二进制状态；
+      - 由于后台 merge 同样是**异步不确定**的，查询时依然必须显式按 `(symbol, bar_time)` 做 `GROUP BY`，并用 `avgMerge()`、`uniqExactMerge()` 把尚未合并完的多个 Part 状态在查询期最后归并一次，才能做到 **100% 数学精确**！（顺便提醒：`AVG` 不能用“均价的均价”二次平均，而 `avgState` 存了分子和分母，经 `avgMerge` 后绝对精准！）
+
+    **逐项辨析干扰项：**
+    - **关于「`SummingMergeTree` 自动识别 `MAX`/`AVG`/`uniqExact`」**：`SummingMergeTree` 只懂加法，不会区分不同聚合语义。
+    - **关于「写入普通标量再二次 `avg`/`uniqExact`」**：数学上完全错误！两批的 `avg` 再求 `avg` 会因为每批行数不同而失真（辛普森/加权偏差），两批各自 `uniqExact` 后的整数更是丢失了账户集合信息、根本无法跨批次精确去重。
+    - **关于「`ReplacingMergeTree` 合并集合且免 `GROUP BY`」**：`ReplacingMergeTree` 只保留最新版并扔掉旧版，根本不做集合合并或累加。
+- id: storage_027
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - parquet
+  - columnar
+  - predicate_pushdown
+  - zone_map
+  difficulty: 2
+  title: Parquet 物理布局（Row Group / Min-Max Zone Map）与谓词下推
+  prompt: |-
+    量化研究湖仓里存着 500 GB 的历史逐笔行情 Parquet 文件（含 40 列，按 `Row Group = 128 MB` 切分，且写盘前已全局按 `(symbol, ts)` 排好序）。现在用 DuckDB / Polars 执行：
+
+    ```sql
+    SELECT ts, price
+    FROM read_parquet('s3://market/ticks/*.parquet')
+    WHERE symbol = '600519' AND ts BETWEEN 1733016600000 AND 1733038200000;
+    ```
+
+    尽管 Parquet 文件里没有任何外部 B+ 树索引，这条查询却只需从对象存储读取不到 0.5% 的字节就能秒出结果。其底层的核心加速机制是？
+  options:
+  - key: A
+    text: Parquet 文件尾部强制内置了一棵覆盖全部 40 列的稠密 B+ 树行级索引，查询引擎先读取索引树定位精确行号，再按字节偏移随机跳读单行数据
+  - key: B
+    text: 先仅拉取 Footer 元数据，利用各 Row Group 的 Min/Max 统计（Zone Map）谓词下推跳过绝大多数无关行组；对命中行组再通过列存投影下推只读 `symbol`、`ts`、`price`
+      对应列块，跳过其余 37 列
+  - key: C
+    text: DuckDB / Polars 引擎会先通过多线程并发将 500 GB Parquet 文件完整流式拉取到本地内存，再借助 SIMD 向量化指令集在内存中高速解压过滤目标标的
+  - key: D
+    text: 即使写盘前数据处于随机乱序状态而未按 `(symbol, ts)` 排序，在按 128 MB 切分 Row Group 后，各行组内的 Min/Max 统计信息依然能对单标的区间过滤保持约 99%
+      以上的跳块裁剪率
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：Parquet 实现百倍 I/O 缩减靠的是两大核心下推——**Row Group 级 Min/Max Zone Map 谓词下推（跳块）** + **Column Chunk 级列存投影下推（跳列）**，而且前提是数据按查询过滤键有序聚集！
+
+    把 Parquet 的三层物理结构印在脑子里：
+    `File -> Row Groups (行组，典型 64~256 MB) -> Column Chunks (列块) -> Pages (数据页)`，文件末尾附带 **Footer 元数据**（记录每个 Row Group 内每一列块的文件字节偏移、编码方式以及 **`min` / `max` / `null_count`**）。
+    1. **跳过无关行组（Predicate Pushdown）**：查询引擎先用一次极小的 Range GET 只读 Footer，检查每个 Row Group 的 `[min(symbol), max(symbol)]` 和 `[min(ts), max(ts)]`。因为写盘前按 `(symbol, ts)` 排过序，绝大多数 Row Group 的区间与 `'600519'` 毫无交集，直接整块跳过不读！
+    2. **跳过无关列（Projection Pushdown）**：就算某个 Row Group 命中了，它内部 40 个列是各自独立存放的 Column Chunk，引擎只按偏移读取 `symbol`、`ts`、`price` 这 3 列，其余 37 列（如十档盘口等宽列）一字节都不下载、不解压！
+
+    **逐项辨析干扰项：**
+    - **关于「内置覆盖所有列的稠密 B+ 树」**：Parquet 是面向批量分析的不可变列存文件格式，只有粗粒度的 Row Group / Page 级 Min/Max 统计信息（及可选 Bloom Filter），并没有稠密行级 B+ 树。
+    - **关于「先下载全部 500 GB 再过滤」**：对象存储支持 HTTP `Range` 分段读，Polars / DuckDB / Spark 都会精准按 Footer 偏移只拉命中的 Column Chunk。
+    - **关于「随机乱序下 Min/Max 也能跳过 99%」**：这是 批量写入中的常见误区！如果写入前没按 `(symbol, ts)` 排序，每个 128 MB 的 Row Group 里几乎都同时混着 `'000001'` 到 `'688999'`，导致每个 Row Group 的 `[min, max]` 都包住了 `'600519'`，Zone Map 裁剪率直接跌到 **0%**！
+- id: storage_028
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - rdb
+  - fork
+  - cow
+  - latency
+  difficulty: 3
+  title: Redis RDB BGSAVE 的 fork 停顿与写时复制（COW）内存暴涨
+  prompt: 盘中实盘行情缓存运行在一台 64 GB 物理内存的服务器上，Redis 单实例已占 35 GB 内存且写入极其密集。运维开启了每小时一次的 RDB `BGSAVE` 快照，结果每到整点执行 `BGSAVE`
+    时，策略端就会观测到持续数百毫秒的 P99 延迟尖刺，同时操作系统监控显示 Redis 整体 RSS 内存迅速飙升至接近 62 GB 并险些触发 OOM Killer。其核心底层原因与最有效的工程缓解措施是？
+  options:
+  - key: A
+    text: '`BGSAVE` 会在主线程内部同步将全部 35 GB 内存数据序列化刷盘，期间暂停响应客户端网络请求；将定时 `save` 改为低频手工 `SAVE` 命令可消除该主线程卡顿'
+  - key: B
+    text: RDB 二进制快照默认未启用压缩导致落盘缓冲区与页缓存翻倍膨胀，改为在主节点启用 AOF 的 `appendfsync always` 模式可将运行期内存峰值压降至原水平的一半
+  - key: C
+    text: Linux 执行 `fork()` 时会同步把父进程全部 35 GB 物理内存页立即深拷贝一份给子进程，因此在写入极少的空闲时段，快照启动瞬间也会使物理内存直接翻倍至 70 GB
+  - key: D
+    text: '`fork()` 复制 35 GB 庞大页表会短暂阻塞主线程，快照期间密集写入触发 OS 写时复制（COW） 分配新页（未关 THP 时放大至 2 MiB）；应关闭 THP、控制单实例内存并将快照卸载至从节点'
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`BGSAVE` 的卡顿与内存飙升来自两大 OS 级机制——**大内存 `fork()` 复制页表时的主线程阻塞**，以及快照期间高写入触发的 **Copy-on-Write（写时复制）物理页分裂**（THP 未关时更雪上加霜）。
+
+    把操作系统虚拟内存和 Redis 联动起来看，这题非常通透：
+    1. **延迟尖刺来源 ①（`fork()` 页表复制）**：`fork()` 虽然不拷贝 35 GB 物理数据，但必须同步复制父进程的**页表（Page Table）**！按 4 KiB 页算，35 GB 内存对应约 70 MB 页表，复制过程主线程全程卡住（虚拟机/高负载下轻松飙到几百毫秒）。
+    2. **内存飙升与延迟来源 ②（COW + THP）**：`fork()` 后父子进程共享只读物理页；盘中只要主进程改写任意 key，就会触发缺页异常执行 **Copy-on-Write**，复制一份新物理页。极端全量覆写时，物理内存可膨胀至接近 **2 倍**！如果 Linux 开启了 **Transparent Huge Pages（THP）**，原本改 100 字节只需拷贝 4 KiB 页，会被强行放大为拷贝 **2 MiB 巨页**，延迟和内存暴涨同时恶化！
+    3. **工程治本方案**：关闭内核 THP（`never`）、控制单实例内存规模（常见 10~16 GB 上限，横向分片）、预留充足物理内存余量、以及在**从节点**做 RDB 备份（主节点关闭定时 RDB）。
+
+    **逐项辨析干扰项：**
+    - **关于「`BGSAVE` 主线程同步写盘、改用 `SAVE`」**：完全说反了！`SAVE` 才是阻塞主线程同步写盘（线上严禁执行），`BGSAVE` 是 `fork` 子进程后台写盘。
+    - **关于「RDB 没压缩、改 `appendfsync always` 内存减半」**：RDB 默认开启 LZF 压缩，且 `appendfsync always` 是每次写盘刷日志，只会让吞吐暴跌，而且 AOF 重写同样要 `fork()`。
+    - **关于「`fork()` 瞬间立刻全量拷贝 35 GB」**：违背现代 Linux `fork()` 写时复制（COW）基本原理——`fork()` 瞬间只拷贝页表，物理页是在后续主进程**发生写入时**才按页逐步复制的。
+- id: storage_029
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - pipeline
+  - lua
+  - atomicity
+  difficulty: 2
+  title: Redis Pipeline（降 RTT 非原子）与 Lua 脚本（原子执行）辨析
+  prompt: 多实例交易风控网关共用 Redis 中的策略当日剩余报单额度 `quota:strat_A`（初始值 `100`）。为了防止超发，需要实现「先读取当前剩余额度，若 `>= qty` 则扣除 `qty`
+    并放行，否则拒绝」。某开发将 `GET quota:strat_A` 与 `DECRBY quota:strat_A 80` 打包进同一个 **Redis Pipeline** 发送，结果两个网关并发同时下单
+    `qty = 80` 时，依然出现额度被扣成 `-60` 的超发事故。以下原因分析与正确解法最准确的是？
+  options:
+  - key: A
+    text: Pipeline 在服务端具备与数据库串行化事务同等的原子隔离能力，此次额度扣成负数源于未给 `quota:strat_A` 配置合理的过期时间与连接超时重试参数
+  - key: B
+    text: Pipeline 仅打包发送命令降 RTT，不保证服务端原子性（多客户端命令可穿插）且无法在单次往返内依 `GET` 结果条件执行；应改用 Lua 脚本在单线程内原子完成校验与扣减
+  - key: C
+    text: 将 Pipeline 替换为独立的 `MULTI ... EXEC` 事务块后，可在事务队列内部直接编写 `if quota >= 80 then DECRBY` 条件分支，无需引入 Lua 脚本或
+      `WATCH` 乐观锁
+  - key: D
+    text: Redis 6+ 默认采用多线程并发执行来自不同客户端连接的同一份 Lua 脚本，因此即便改用 Lua 脚本也难以阻止两个风控网关同时将剩余额度扣成负数
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：**Pipeline ≠ 原子性！** Pipeline 纯粹是客户端层面的网络打包优化（把 $N$ 次 RTT 压缩为 1 次 RTT），既无法阻止其他客户端命令插队，也无法在服务端做条件判断；要原子执行「读-判-写」逻辑，标准答案是 **Lua 脚本**（或乐观锁 `WATCH + MULTI/EXEC` 重试）。
+
+    把 Redis 四种批量/并发工具的边界一张表划清：
+    - **Pipeline**：客户端一次发一串命令、一次收一串结果，**只降 RTT，不保证原子性**，服务端处理期间随时会穿插其他连接的命令。
+    - **Lua 脚本（`EVAL` / `EVALSHA`）**：整个脚本作为一个不可分割的整体在 Redis 单线程事件循环里一口气执行完，**绝对不会被其他客户端插队**，且支持完整 `if/else` 分支逻辑——天然适合「查额度 + 校验 + 扣减」「查 token + 删锁」等复合原子操作！（注意：Lua 脚本要写得短小快速，否则同样会阻塞单线程。）
+    - **`MULTI / EXEC`**：只是把多条命令排队后一口气串行执行，**不支持在事务块内根据前一条命令结果写 `if` 分支**；若需条件保护，必须外部配合 `WATCH key` 实现 CAS 乐观锁并在冲突时应用层重试。
+
+    **逐项辨析干扰项：**
+    - **关于「Pipeline 具备串行化原子隔离性」**：极高频误区！Pipeline 与原子性毫无关系，设置 TTL 更解决不了并发竞态。
+    - **关于「`MULTI/EXEC` 内部可直接写 `if` 分支」**：`MULTI/EXEC` 只是命令队列，所有命令在 `EXEC` 前只返回 `QUEUED`，无法做服务端条件逻辑判断。
+    - **关于「Redis 多线程并发执行同一份 Lua 脚本」**：Redis 6+ 的多线程仅用于网络 I/O 读写与协议解析，命令与 Lua 脚本执行依然严格**单线程串行原子**！
+- id: storage_030
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - cache_aside
+  - consistency
+  - caching
+  difficulty: 2
+  title: Cache-Aside（旁路缓存）写路径顺序：先更 DB 再删缓存
+  prompt: 量化参数配置中心采用「MySQL 持久化 + Redis Cache-Aside（旁路缓存）」架构：读请求先查 Redis，未命中则查 MySQL 并回填 Redis；写请求更新标的杠杆上限参数。在对比四种写路径策略后，业界绝大多数高并发系统优先采用
+    **「先更新 MySQL，成功后再删除（`DEL`）Redis 对应 key」**，而非「更新缓存」或「先删缓存再更 DB」。其核心工程考量是？
+  options:
+  - key: A
+    text: 「先更新 DB，再删除缓存」在各种并发读写调度交错场景下都能提供强线性一致性保障，不会因读写时序反超或删键失败产生任何脏缓存数据
+  - key: B
+    text: 「先删缓存，再更新 DB」能有效防止并发读请求将旧值重新回填进 Redis，业界较少采用主要是因为该方案比更新缓存多了一次网络往返开销
+  - key: C
+    text: 相比「更新缓存」，「删缓存」按需懒加载且避免并发写乱序造成长期脏缓存；相比「先删后更」，「先更 DB 再删缓存」避免了宽窗口内并发读回填旧值
+  - key: D
+    text: Redis 服务端执行 `SET` 覆写字符串命令的 CPU 与内存分配耗时比 `DEL` 删除键高出两个数量级，因此高并发写路径普遍限制直接更新缓存
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：推荐 **「先更新 DB，再删除缓存」**（配合合理 TTL），一举避开「更新缓存」的写乱序长期脏数据 + 写放大，以及「先删后更」的宽窗口并发读回填旧值！
+
+    把三种常见错误/次优方案的竞态逐个拆穿：
+    1. **为什么不「更新 DB + 更新缓存」？**
+       - **并发写乱序变永久脏数据**：写请求 A（设值 1）先提交 DB，写请求 B（设值 2）后提交 DB；但网络抖动让 B 先更新了缓存为 2，A 后到达把缓存覆写成 1！此后 DB=2、缓存=1，直到下次写入或过期前一直读到错数！
+       - **写多读少浪费**：如果某个配置连续改了 10 次都没人读，每次都费劲重算写缓存纯属白忙活；删缓存让下次真正有人读时再按需懒加载。
+    2. **为什么不「先删缓存，再更新 DB」？**
+       - **竞态窗口极宽、极易触发**：请求 A 删完缓存、正在写 DB（耗时几毫秒甚至几十毫秒）；此时并发读请求 B 扑过来缓存未命中 → 立刻读 DB 旧值 → 把旧值写回 Redis！随后 A 才把 DB 提交完，Redis 里从此稳稳躺着旧值！
+    3. **为什么「先更 DB，再删缓存」胜出？**
+       - 它只在极其苛刻的时序下才可能脏缓存：读请求 B 刚好在缓存失效瞬间读到 DB 旧值（未回填） → 在 B 还没来得及把旧值塞进 Redis 的微秒空档里，写请求 A 完成整个 DB 更新**并且**删完缓存 → B 这才把旧值写入 Redis。因为 DB 写耗时通常远大于内存缓存写，这种反超概率极低，再加上 key 设了兜底 TTL（或异步 binlog 订阅重试删缓存），在绝大多数业务中已足够稳健。
+
+    **逐项辨析干扰项：**
+    - **关于「提供强线性一致性保障、不会产生脏缓存」**：过度绝对化！如上所述，仍存在极低概率的读写反超窗口，且若删缓存网络失败也会暂留旧值（需靠 TTL 或消息队列/Canal 订阅 binlog 补偿重试）。
+    - **关于「先删后更防止并发读回填旧值」**：恰好说反了，先删后更才是最容易被并发读填回旧值的反模式。
+    - **关于「`SET` 比 `DEL` 耗时高两个数量级」**：两者对普通标量 key 都是 $O(1)$ 微秒级操作，选删不选更的核心原因是一致性与懒计算，不是单命令耗时差。
+- id: storage_031
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - codec
+  - doubledelta
+  - gorilla
+  - compression
+  difficulty: 2
+  title: ClickHouse 专用压缩编码（DoubleDelta / Gorilla / ZSTD）在行情列存中的选型
+  prompt: |-
+    在 ClickHouse 中存储 A 股每 3 秒一条的 L1 快照表（按 `ORDER BY (symbol, ts)` 物理排序），包含以下三个典型数值/标识列：
+    1. `ts`（`DateTime64(3)`）：同一只股票内严格递增且相邻间隔几乎恒定为 `3000 ms`；
+    2. `last_price`（`Float64`）：同一只股票相邻 3 秒的价格变动极小、平滑连续；
+    3. `order_uuid`（`UUID` / 随机 128 位哈希）：相邻行之间毫无规律、高信息熵。
+
+    以下 ClickHouse 列压缩 `CODEC(...)` 组合中，最符合各列数据分布特征、能同时最大化压缩比且不产生负优化的是？
+  options:
+  - key: A
+    text: '`ts` 用 `CODEC(DoubleDelta, ZSTD)`（等间隔二阶差分近似全 0），`last_price` 用 `CODEC(Gorilla, ZSTD)`（相邻浮点异或高位多
+      0），`order_uuid` 直接用默认 `LZ4` 或 `ZSTD` 而不加差分预处理编码'
+  - key: B
+    text: '`ts` 用 `CODEC(Gorilla, ZSTD)`，`last_price` 用 `CODEC(DoubleDelta, ZSTD)`，`order_uuid` 用 `CODEC(DoubleDelta,
+      Gorilla, ZSTD)`，在 `ZSTD` 前叠加多层专用预处理编码可进一步提升压缩比'
+  - key: C
+    text: 由于 `ZSTD` 已具备通用无损压缩能力，给整张行情表的所有数值与标识列统一配置 `CODEC(DoubleDelta, ZSTD)` 相比单用 `CODEC(ZSTD)` 可稳定获得更小磁盘体积与更快解压速度
+  - key: D
+    text: ClickHouse 的 `Delta` 与 `DoubleDelta` 编码按列值统计直方图独立压缩，与表的 `ORDER BY` 物理排序无关，即使数据按随机顺序写入也能为 `ts` 提供相近的压缩比
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：专用列编码（Codec）必须**精准匹配相邻行的数据规律**——等间隔递增时间戳配 **`DoubleDelta`**，平滑连续浮点价格配 **`Gorilla`**，高熵随机列绝不乱套差分编码！
+
+    理解这几种 ClickHouse 时序核心 Codec 的数学直觉：
+    1. **`DoubleDelta`（二阶差分）**：对于 3 秒等间隔时间戳 `[t0, t0+3000, t0+6000, ...]`，一阶差分全是 `3000`，**二阶差分几乎全是 `0`**！只需极少比特即可表示，再接一层 `ZSTD`/`LZ4` 压缩率极高！（注：对非严格等间隔但单调递增的整数也可比较 `Delta` 与 `DoubleDelta`。）
+    2. **`Gorilla`（Facebook 时序浮点 XOR 编码）**：两个相邻且接近的 `Float64` 价格（如 `100.01` 和 `100.02`）的 IEEE-754 二进制表示具有大量相同的高位符号位/指数位/高位尾数，做异或（XOR）后产生大批前导零与尾随零，压缩效果远胜直接压原始浮点字节！（如果是定点缩放后的整数价格如“分/毫”，也可用 `Delta, ZSTD` 或 `T64, ZSTD`。）
+    3. **为什么随机 `UUID` 千万别加 `DoubleDelta`？** 两个毫无规律的随机数相减得到的仍是完全随机的噪声，不仅一字节都省不下来，还会增加编码头部开销与无谓的 CPU 编解码时间（反优化！）。
+
+    **逐项辨析干扰项：**
+    - **关于「把 `DoubleDelta` 和 `Gorilla` 用反且叠加到 `order_uuid`」**：`Gorilla` 是针对浮点数的 XOR 编码（不适合作为定间隔整型时间戳首选），且把多种专用编码胡乱叠在随机 UUID 上只会适得其反。
+    - **关于「统一写 `DoubleDelta, ZSTD` 永远更小更快」**：对非单调、随机波动列套 `DoubleDelta` 既破坏局部模式又白耗 CPU，往往比裸 `ZSTD` 体积更大、解压更慢。
+    - **关于「与 `ORDER BY` 顺序无关」**：大错特错！`Delta`/`DoubleDelta`/`Gorilla` 都是计算**物理相邻两行之间**的差值或异或；如果表没按 `(symbol, ts)` 排序导致相邻行跳来跳去，差值毫无规律，专用 Codec 瞬间失效！
+- id: storage_032
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - collapsingmergetree
+  - versioned_collapsing
+  - out_of_order
+  difficulty: 3
+  title: CollapsingMergeTree（+1/-1）乱序写入陷阱与 VersionedCollapsingMergeTree
+  prompt: 账户实时持仓状态表采用 ClickHouse 的 **`CollapsingMergeTree(sign)`**（`ORDER BY (account_id, symbol)`）：每当持仓从 `100`
+    股更新为 `150` 股时，上游服务会写入一条旧状态抵消行 `(acc1, '600519', qty=100, sign=-1)` 和一条新状态行 `(acc1, '600519', qty=150, sign=+1)`。但由于上游采用多协程异步发包，偶尔出现
+    **`sign = -1` 的抵消行比原先的 `sign = +1` 状态行更早到达并被排序在前**。以下关于该现象后果与正确治理方案的描述，正确的是？
+  options:
+  - key: A
+    text: '`CollapsingMergeTree` 在后台合并同分区时，会自动按排序键把任意到达顺序的 `+1` 与 `-1` 状态行两两配对抵消，因此多线程异步乱序写入不会导致旧持仓残留'
+  - key: B
+    text: 在查询实时持仓时直接执行 `SELECT account_id, symbol, sum(qty) FROM pos`（不乘以 `sign` 符号列），引擎会自动根据内部折叠标记扣减已取消行并返回最新持仓
+      `150`
+  - key: C
+    text: 将表引擎替换为 `SummingMergeTree` 并把 `sign` 字段类型改为无符号整型 `UInt8`，即可在后台合并分片时自动处理 `+1` 与 `-1` 的乱序抵消并输出精确持仓
+  - key: D
+    text: 普通 `CollapsingMergeTree` 依赖先 `+1` 后 `-1` 顺序，乱序导致旧状态残留；应换用 `VersionedCollapsingMergeTree(sign, version)`，查询按
+      `sum(qty * sign)` 聚合
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`CollapsingMergeTree` 巧妙地用 `+1 / -1` 追加写实现了 OLAP 层的“逻辑更新与删除”和高速 `sum(val * sign)` 聚合，但它有一个致命软肋——**怕乱序**！多线程并发写必须升级为 **`VersionedCollapsingMergeTree(sign, version)`**！
+
+    拆解两种引擎的折叠算法差异：
+    1. **普通 `CollapsingMergeTree(sign)` 的折叠规则**：在后台合并同分区内相同 `ORDER BY` 键的连续行时，只有看到 **`+1` 紧跟着 `-1`**（先状态后取消）才会把这对行抵消删掉！如果因为网络/多线程乱序，`-1` 跑到了 `+1` 前面，引擎以为 `-1` 是孤立的前序取消行而 `+1` 是新状态，结果这对原本该消掉的行**拒绝折叠**，越攒越多甚至污染状态！
+    2. **`VersionedCollapsingMergeTree(sign, version)` 的解法**：引擎自动把 `version` 隐式追加到物理排序键里，只要同一 `(key, version)` 同时存在 `+1` 和 `-1`（无论谁先到谁后到！），后台 Merge 就能精准配对折叠！
+    3. **查询层的铁律**：和 `ReplacingMergeTree` 一样，后台 Merge 永远是异步的，因此实时查询**绝不能直接 `SELECT qty`**，必须写成 `SELECT account_id, symbol, sum(qty * sign) AS cur_qty FROM pos GROUP BY account_id, symbol HAVING sum(sign) > 0`！
+
+    **逐项辨析干扰项：**
+    - **关于「会自动按任意顺序两两抵消」**：恰恰是普通 `CollapsingMergeTree` 最著名的线上坑，这也是 ClickHouse 官方专门推出 `VersionedCollapsingMergeTree` 的唯一原因。
+    - **关于「直接 `sum(qty)` 不乘 `sign`」**：未合并前表里同时躺着旧状态 `100 (+1)`、抵消行 `100 (-1)` 和新状态 `150 (+1)`，直接 `sum(qty)` 会算出 `350`！必须乘以 `sign`：`100 - 100 + 150 = 150`！
+    - **关于「改用 `SummingMergeTree` + `UInt8`」**：无符号整型 `UInt8` 连 `-1` 都存不下，且 `SummingMergeTree` 完全不懂行折叠抵消语义。
+- id: storage_033
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - projection
+  - skipping_index
+  - bloom_filter
+  - minmax
+  difficulty: 3
+  title: ClickHouse Projection 与二级跳数索引（minmax / bloom_filter）精准选型
+  prompt: ClickHouse 成交明细表 `fills(symbol, ts, account_id, price, qty)` 有 50 亿行，主键与排序键为 `ORDER BY (symbol, ts)`，以服务
+    90% 的“按标的查时间段”研究查询。但盘中风控大屏需要高频执行另一维度点查：`SELECT * FROM fills WHERE account_id = 'ACC_042' AND ts >= now()
+    - INTERVAL 1 DAY`（全市场 200 个账户的成交均匀随机散布在 5,000 只股票的几乎所有 granule 中）。对比给 `account_id` 建 **`minmax` 跳数索引**、**`bloom_filter`
+    跳数索引** 与 **Projection（`ORDER BY account_id, ts`）**，以下工程判断最准确的是？
+  options:
+  - key: A
+    text: 在 `account_id` 列上创建 `TYPE minmax GRANULARITY 4` 二级跳数索引，通过记录每 4 个 granule 的账户号极值区间即可跳过 99% 以上无关数据块，且几乎不增加额外磁盘存储开销
+  - key: B
+    text: 200 个账户均匀散布在几乎每个 8,192 行 granule 中，`minmax` 与 `bloom_filter` 几乎跳过 0 个块；应建 `Projection`（`ORDER BY
+      account_id, ts`） 在各 Part 内共生维护重排副本，以换取与主键同级的裁剪加速
+  - key: C
+    text: 在 `account_id` 上建立 `bloom_filter` 跳数索引会在后台合并时按 `account_id` 对底层数据块重新物理聚簇，从而无需 Projection 即可实现与主键顺序相近的聚集读取效果
+  - key: D
+    text: ClickHouse 的 `Projection` 与独立物化视图一样和原表 Part 异步解耦，一旦原表触发后台 Part 合并或执行 `DROP PARTITION`，Projection
+      会脱离同步并持续返回陈旧脏数据
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：ClickHouse 的**二级跳数索引（Data Skipping Index）不改变数据物理排序**，只适合列值与主 `ORDER BY` 强相关（`minmax`）或每个大块内取值稀疏（`bloom_filter` / `set`）的场景；面对**与主键完全正交且低基数均匀散布的二次查询维度**，必须用 **`Projection`** 做 Part 内物理重排！
+
+    算一笔直观账，秒懂为什么本题跳数索引全军覆没：
+    - 1 个 granule 有 **8,192 行**，全市场只有 **200 个账户**且均匀随机散布——平均每个 granule 里每个账户都会出现 ~40 次！
+    - **`minmax` 索引**：几乎每个 granule 块里的最小值都是 `'ACC_001'`、最大值都是 `'ACC_200'`，查 `'ACC_042'` 时 100% 的块都落入 `[min, max]`，**裁剪率 ≈ 0%**！
+    - **`bloom_filter` 索引**：既然几乎每个 granule 里真的都包含 `'ACC_042'`，就算零误报的布隆过滤器也必须如实报告“本块有 `'ACC_042'`”，**裁剪率依然 ≈ 0%**！（注：`bloom_filter` 适合**极高基数**的 `trace_id` / `order_uuid`——百万级取值下，绝大多数 granule 里确实不含某个特定 UUID，才能高效跳过！）
+    - **`Projection`**：直接在每个 Part 目录内多存一份按 `ORDER BY (account_id, ts)` 重排好的数据副本，与主表 Part 同生共死（同步原子更新、合并、删分区），查询优化器自动路由至 Projection，直接跳过 **99.5%** 无关数据！
+
+    **逐项辨析干扰项：**
+    - **关于「`minmax` 跳过 99%」**：`minmax` 仅在列值与主排序键单调/强相关（如 `event_ts` 与 `ingest_ts` 高度接近）时有效，对均匀散布的 `account_id` 彻底失效。
+    - **关于「`bloom_filter` 会物理重排数据」**：跳数索引只是块级摘要元数据文件，绝不会改变数据的物理存放顺序。
+    - **关于「Projection 与原表异步解耦、合并/删分区后变脏」**：恰恰相反！Projection **物理内嵌于每个 Part 目录内**，随原表 Part 原子落盘、同步 Merge、同步 `DROP PARTITION`，一致性保障比外部独立 Materialized View 强得多！
+- id: storage_034
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - array
+  - nested
+  - asof_join
+  - orderbook
+  difficulty: 2
+  title: ClickHouse Array/Nested 存储十档盘口与 ASOF JOIN 语义特性
+  prompt: 量化高频团队在 ClickHouse 中落地 L2 十档盘口表 `l2_book` 和逐笔成交表 `ticks`。以下关于用 `Array` / `Nested` 建模十档盘口，以及用 ClickHouse
+    原生 `ASOF JOIN` 关联逐笔成交与最近盘口的说法，最准确的是？
+  options:
+  - key: A
+    text: '`Array`/`Nested` 底层按平行数组列独立存储（支持 `ARRAY JOIN` 展开与 `arrayMap` 向量化），避免拆 10 行重复存键；`ASOF LEFT JOIN`
+      按等值键与单个不等式键（`ticks.ts >= l2_book.ts`）匹配最近盘口'
+  - key: B
+    text: ClickHouse 的 `Nested(...)` 底层会将单行内所有嵌套子字段打包序列化为不透明 JSON 字符串存入单个物理列，因此仅读取 `bids.price` 时也必须反序列化解析完整的
+      `bids.qty` 数据
+  - key: C
+    text: 在 ClickHouse 中执行 `ticks ASOF LEFT JOIN l2_book` 关联时，若某只股票的首笔成交早于当日第一条盘口快照时间，引擎会自动将其判定为无效记录并从结果集中直接过滤丢弃
+  - key: D
+    text: ClickHouse 中的 `ARRAY JOIN` 只是标准关联语法的简写别名，其执行计划与数据语义等同于在两张独立物理表之间按数组下标执行等值 `INNER JOIN` 连接
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：ClickHouse 的 **`Nested(p Float64, q UInt32)` 本质是多个等长平行 `Array` 列**（物理列存分离，只读价格不读量！），配合 `arrayMap`/`arraySum` 向量化计算十档委买总量、VWAP 极快；而原生 **`ASOF LEFT JOIN`** 通过“等值键 + 单一不等式键”高效实现逐笔-盘口 PIT 对齐！
+
+    补充两个高频工程细节：
+    1. **`Nested` 的物理真相**：声明 `bids Nested(price Float64, qty UInt32)` 在 ClickHouse 底层会被展开成两个独立列文件 `bids.price`（`Array(Float64)`）和 `bids.qty`（`Array(UInt32)`），只是约束两者在每一行的数组长度严格一致！因此计算十档买一到买五加权价时，享受纯列存局部性，完全不必序列化 JSON！
+    2. **ClickHouse `ASOF JOIN` 语法注意**：ClickHouse 支持 `ASOF INNER JOIN` 和 `ASOF LEFT JOIN`，例如：
+       ```sql
+       SELECT t.symbol, t.ts, t.price, b.bids.price[1] AS bid1
+       FROM ticks AS t
+       ASOF LEFT JOIN l2_book AS b
+         ON t.symbol = b.symbol AND t.ts >= b.ts;
+       ```
+       注意 ClickHouse 的 `ASOF JOIN` 默认按右表放入内存构建有序映射（大表关联时需注意把右表控制合理规模或按交易日分段执行，或开启 `join_algorithm = 'partial_merge'`/`grace_hash` 等策略）。
+
+    **逐项辨析干扰项：**
+    - **关于「`Nested` 序列化成 JSON 字符串」**：彻底误解！`Nested` 享受完整的列存分离与独立压缩，读 `bids.price` 一字节都不会碰 `bids.qty`。
+    - **关于「`ASOF LEFT JOIN` 丢弃无匹配盘口的成交」**：`LEFT` 语义明确保留左表所有行（右表字段填默认值/NULL），只有 `ASOF INNER JOIN` 才会丢弃无匹配左行。
+    - **关于「`ARRAY JOIN` 等同于两表 `INNER JOIN`」**：`ARRAY JOIN` 是**单表行内数组展开（Unnest / Explode）**算子，把一行 10 元素数组炸成 10 行，与两张物理表关联的 `INNER JOIN` 完全不同。
+- id: storage_035
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_clickhouse_olap
+  tags:
+  - clickhouse
+  - final
+  - argmax
+  - query_performance
+  difficulty: 3
+  title: ClickHouse SELECT ... FINAL 的查询期代价机理与工程替代权衡
+  prompt: 关于在 ClickHouse `ReplacingMergeTree` / `CollapsingMergeTree` 大表上使用 **`SELECT ... FINAL`** 修饰符的底层执行行为、性能瓶颈与替代实践，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: '`SELECT ... FINAL` 在查询执行期实时对排序键区间重叠的多个 Part 执行归并排序去重，需要额外读取全部排序键列与版本/符号列，在亿级大表高并发查询下容易引起 CPU、内存与延迟显著抬升'
+  - key: B
+    text: 执行一次 `SELECT ... FINAL` 会顺带把合并去重后的大 Part 持久化写回磁盘覆盖旧 Part，因此跑完一次 `FINAL` 后，后续不加 `FINAL` 的普通查询也再也不会读到重复数据
+  - key: C
+    text: 若开启了 `do_not_merge_across_partitions_select_final = 1`（或表本身各分区独立），且不同 Part 之间的主键区间完全不重叠（或某历史分区早已合并为单一
+      Part），新版 ClickHouse 在执行 `FINAL` 时可直接绕过无重叠 Part 的归并开销，因此 `FINAL` 的实际代价高度取决于 Part 间的键区间重叠度
+  - key: D
+    text: 在高吞吐生产聚合接口中，使用显式 `GROUP BY key` + `argMax(val, version)`（或对盘后离线快照表采用 `Staging + REPLACE PARTITION`
+      保证分区内零重复）通常比全表无脑加 `FINAL` 具备更可控的并行扩展性与查询延迟
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：吃透 `FINAL` 的真相——它只是**查询期内存即时归并**（不写盘）、开销高度取决于**活跃 Part 间的排序键重叠程度**，生产高频聚合往往优先 `argMax` 或原子分区替换！
+
+    - **「查询期实时归并带来额外读列与 CPU/RAM 开销」正确**：哪怕你只 `SELECT sum(amount)`，加了 `FINAL` 后 ClickHouse 也被迫把 `ORDER BY` 全部排序键列和 `version` 列全从磁盘读出来做多路归并去重！
+    - **「非重叠 Part / 单 Part 分区可跳过归并，开销取决于键重叠度」正确**：这正是现代 ClickHouse（22.x/23.x+）对 `FINAL` 做的重要优化（配合 `max_final_threads` 并行化）——对于早已合并为单 Part 的历史冷分区，`FINAL` 几乎零额外成本；真正慢的是刚写入大量键值重叠碎片 Part 的当日热分区！
+    - **「高频生产用 `argMax` 或 `REPLACE PARTITION` 更稳健」正确**：`argMax` 可以自然享受全核哈希聚合并行，而且还能顺手解决跨分区重复与 `is_deleted` 墓碑过滤问题；对 T+1 静态盘后表则干脆用 `REPLACE PARTITION` 保证物理零重复，查表连去重都省了！
+
+    **排除干扰项：**
+    - **关于「`SELECT ... FINAL` 会把合并后的 Part 持久化写回磁盘」**：完全错误！`SELECT ... FINAL` 是纯只读查询期合并，绝对不会修改磁盘上的任何 Part 文件（只有 `OPTIMIZE TABLE ... FINAL` 才会改写磁盘 Part，但后者 I/O 极重、线上慎用）。
+- id: storage_036
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - hyperloglog
+  - bitmap
+  - bloom_filter
+  - probabilistic
+  difficulty: 2
+  title: HyperLogLog、Bitmap 与布隆过滤器（Bloom Filter）的内存与能力边界选型
+  prompt: |-
+    某量化投研平台需用 Redis 实现三项亿级规模统计/过滤功能，要求极致节省内存：
+    - **需求 1**：统计每日访问行情 API 的独立去重用户/策略数（规模可达 $10^8$），允许约 **1% 以内**的基数估算误差，不需要反查单个 ID 是否访问过；
+    - **需求 2**：对连续整型编号 `0 ~ 10,000,000` 的千万个账户标记当日是否活跃，需**100% 精确判断**单个账户活跃状态，并支持求“连续 7 天均活跃账户数”（按位与 `BITOP AND`）；
+    - **需求 3**：在缓存前置拦截不存在的随机订单 UUID 查询（防**缓存穿透**），要求对已存在订单 **0% 误杀（无假阴性）**，容忍极低比例（如 0.1%）假阳性透传至数据库。
+
+    按需求 1、2、3 依次选出最匹配的 Redis 数据结构组合：
+  options:
+  - key: A
+    text: '**HyperLogLog**（约 12 KB 估算亿级基数） / **Bitmap**（约 1.25 MB 精确标记与位运算） / **Bloom Filter**（零假阴性拦截穿透）'
+  - key: B
+    text: '**Bloom Filter**（多哈希位图统计亿级独立 UV） / **HyperLogLog**（压缩位数组做 7 天留存交集） / **Bitmap**（映射随机 UUID 防缓存穿透）'
+  - key: C
+    text: '**Bitmap**（按位统计亿级独立访问基数） / **Bloom Filter**（精确判断连续整型活跃状态） / **HyperLogLog**（预检随机 UUID 存在性）'
+  - key: D
+    text: 三项需求均使用普通 Redis **`SET`** 精确存储全量元素，结合 `SCARD`/`SINTER`/`SISMEMBER` 实现，内存占用与上述概率结构基本相当
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：三大空间压缩神器各司其职——**亿级近似去重计数选 HyperLogLog（恒定 12 KB）**，**稠密连续整型精确布尔标记 + 交并集选 Bitmap（1 bit/元素）**，**高基数字符串防穿透成员存在性预检选 Bloom Filter（无假阴性）**！
+
+    算清三者的精确内存与核心边界：
+    1. **HyperLogLog (`PFADD` / `PFCOUNT` / `PFMERGE`)**：
+       - 基于哈希值前导零概率极值估算基数，无论灌入 10 万还是 10 亿个不同元素，单个 HLL 键最多只占 **`12 KB`**（$16384 \times 6\text{ bit}$），标准误差约 **`0.81%`**；
+       - **局限**：只存概率寄存器，**无法**判断某个具体元素是否在集合中，也无法导出明细！
+    2. **Bitmap (`SETBIT` / `GETBIT` / `BITCOUNT` / `BITOP`)**：
+       - 每个连续整型偏移仅占 **1 bit**：1,000 万账户只需 $10^7 / 8 \approx \mathbf{1.25\text{ MB}}$！
+       - **强项**：100% 精确、支持极速按位 `AND/OR/XOR` 计算留存/活跃交集；
+       - **局限**：如果偏移量极度稀疏（比如只给 offset = $2^{32}-1$ 置 1），会瞬间分配 ~512 MB 全零内存变成 BigKey！
+    3. **Bloom Filter (RedisBloom `BF.ADD` / `BF.EXISTS`)**：
+       - 多个独立哈希函数映射到位数组：报告**“不存在”则 100% 绝对不存在（0% 假阴性）**，报告“可能存在”有极小可配假阳性率（放行去查库兜底即可）；
+       - **局限**：标准布隆过滤器**不支持安全删除**元素（删位会误伤共享该位的其他元素；需删除则改用 Counting Bloom Filter 或 Cuckoo Filter）。
+
+    **逐项辨析干扰项：**
+    - **关于「顺序错配」**：HyperLogLog 无法做单点精确存在性判断，Bitmap 无法直接索引随机 128 位 UUID 字符串，Bloom Filter 无法直接输出亿级精确去重计数。
+    - **关于「全用普通 `SET` 内存同数量级」**：往普通 Redis `SET` 塞 1 亿个字符串 UUID 会吃掉 **10 GB+** 内存，比 HyperLogLog 的 12 KB 差了将近 **100 万倍**！
+- id: storage_037
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - maxmemory
+  - lru
+  - lfu
+  - eviction
+  difficulty: 3
+  title: Redis maxmemory 淘汰策略深度剖析：近似 LRU、LFU 抗扫描污染与 noeviction
+  prompt: 关于 Redis 内存触及 `maxmemory` 上限时的淘汰算法实现与策略选型，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 将 `maxmemory-policy` 设为 `noeviction` 时，一旦内存达到上限，Redis 会静默丢弃后续写命令并仍向客户端返回 `OK`，以防止业务程序抛出异常
+  - key: B
+    text: Redis 的 `allkeys-lru` 并非维护覆盖全库所有 key 的全局精确双向链表（那会耗费大量指针内存与更新开销），而是采用近似 LRU——每次随机抽样 `maxmemory-samples`（默认
+      5）个 key 并维护一个小型候选淘汰池，从中淘汰最久未访问者
+  - key: C
+    text: 当业务中存在偶发批量冷数据顺序扫描（例如盘后脚本一口气拉取 50 万只历史冷门合约缓存）时，`allkeys-lfu`（基于访问频次的对数计数与时间衰减）比 `allkeys-lru` 更能防止真正高频热
+      key 被一次性冷扫描挤出缓存（抗缓存污染）
+  - key: D
+    text: 如果某个 Redis 实例承载的是不可重建的在线状态（如风控限流配额、分布式锁或未消费完的 Redis Streams），不应配置 `allkeys-lru` 任其静默驱逐关键状态，而应将其与纯只读缓存物理拆分、采用
+      `noeviction` 并配严格内存水位告警
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    **核心解析**：吃透 Redis 内存治理的三大底层细节——**随机抽样近似 LRU 省内存**、**LFU 凭频次+衰减抗扫描污染**、以及**状态型实例与纯缓存实例分离（状态用 `noeviction`）**！
+
+    - **「近似 LRU 采用随机抽样 + 淘汰池」正确**：如果给 1 亿个 key 维护精确全局 LRU 双向链表，单前后指针就要多吞 1.6 GB RAM；Redis 3.0+ 用 24 位时钟字段 + `maxmemory-samples` 采样淘汰池（默认 5，调到 10 时曲线已极度逼近真 LRU），省内存又高效！
+    - **「`allkeys-lfu` 抗冷数据扫描污染」正确**：LRU 只看“最后一次访问时间”——如果一个热点 key 过去一小时被读了 100 万次但最近 2 秒没读，而被脚本刚扫过 1 次的冷 key 是 1 秒前读的，LRU 会毫不留情把真热点踢出去！LFU（Redis 4.0+，用 8 位 Morris 对数计数器 + `lfu-decay-time` 衰减）只认长期访问频率，刚扫 1 次的冷 key 频次极低，会被优先清理！
+    - **「状态/锁/流实例隔离并使用 `noeviction`」正确**：绝不能把“可随时回源重建的缓存”和“丢了就出事故的锁/流/配额”混在同一个开启 LRU 淘汰的实例里！
+
+    **排除干扰项：**
+    - **关于「`noeviction` 静默丢弃写命令并返回 `OK`」**：完全错误！`noeviction` 会在内存满时对任何需要新分配内存的写命令**直接返回 `OOM command not allowed when used memory > 'maxmemory'` 明确报错**（读命令与 `DEL`/`UNLINK` 释放内存命令仍正常执行）。
+- id: storage_038
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_redis_cache
+  tags:
+  - redis
+  - unlink
+  - lazyfree
+  - bigkey
+  - latency
+  difficulty: 2
+  title: Redis UNLINK 异步惰性释放机理与服务端 lazyfree 配置全覆盖
+  prompt: 在治理 Redis BigKey（例如含 300 万元素的 Hash 或 Set）引发的主线程延迟尖刺时，关于 `UNLINK` 命令与 `lazyfree-*` 配置项的底层机制，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 执行 `UNLINK big_key` 时，主线程仅以 $O(1)$ 代价将该 key 从顶层键空间字典摘除（对外立刻不可见），随后把庞大集合内部数百万节点的内存释放工作投递给后台 BIO 异步线程执行，避免卡死主事件循环
+  - key: B
+    text: 当 `UNLINK` 作用于很小的普通 String 或极少元素的集合（释放代价低于内部阈值 `LAZYFREE_FREE_EFFORT = 64`）时，Redis 会直接在主线程同步释放，以避免跨线程入队与加锁的额外开销
+  - key: C
+    text: 即使应用代码已把所有显式 `DEL` 全部替换为 `UNLINK`，如果未在服务端开启 `lazyfree-lazy-expire yes`、`lazyfree-lazy-eviction yes`
+      和 `lazyfree-lazy-server-del yes`，当一个 BigKey 因 TTL 到期自动过期、`maxmemory` 淘汰或被 `RENAME` 隐式覆盖时，主线程仍可能同步释放而爆发延迟尖刺
+  - key: D
+    text: 在服务端开启全部 `lazyfree` 配置并将应用层 `DEL` 替换为 `UNLINK` 后，线上可直接将 2 GB 全市场明细存入单个 Redis Hash 中管理，不会再引发集群内存倾斜、网卡带宽拥塞或主从同步延迟问题
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心解析**：`UNLINK` 只是管住了“主动删 BigKey”这一条路径，**TTL 自动过期、内存淘汰、`RENAME` 隐式覆盖**三条隐蔽路径同样会同步 `free()` BigKey，必须靠 `lazyfree-lazy-*` 配置全覆盖！
+
+    - **「`UNLINK` 主线程 $O(1)$ 摘键 + BIO 线程异步回收」正确**：`DEL` 删一个 300 万字段的大 Hash 可能卡死主线程几百毫秒到数秒，而 `UNLINK` 主线程瞬间返回，后台线程慢慢释放内存。
+    - **「小对象低于阈值主线程直接同步释放」正确**：对仅占 1 块连续内存的普通 String 或少量元素的集合，直接 `free()` 只需几十纳秒，走后台队列反而画蛇添足，Redis 通过 `lazyfreeGetFreeEffort()` 自动判定。
+    - **「未开 `lazyfree-lazy-expire/eviction/server-del` 仍会在过期/淘汰/覆盖时卡主线程」正确**：很多团队把代码里的 `DEL` 全改成了 `UNLINK`，却在每天凌晨 00:00 大批 BigKey TTL 到期瞬间被主线程同步释放打爆延迟！在 `redis.conf` 打开这几项（以及从库全量同步清空旧数据的 `replica-lazy-flush yes`）是现代 Redis 生产标配！
+
+    **排除干扰项：**
+    - **关于「开了 `lazyfree` 就可以放心存 2 GB 巨型 Hash」**：大错特错！`lazyfree` 只解决“释放时阻塞”，丝毫解决不了 `HGETALL`/全量读取打爆网卡、Cluster 分片内存严重倾斜、主从全量同步缓冲爆掉以及 `fork()` COW 延迟问题！根治 BigKey 永远离不开**业务拆片（Sharding）**。
+- id: storage_039
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - parquet
+  - arrow_ipc
+  - feather
+  - hdf5
+  - csv
+  difficulty: 2
+  title: Parquet、Arrow IPC（Feather）、HDF5 与 CSV 在量化数据栈中的工程选型
+  prompt: |-
+    量化研究与回测基础设施中存在三个典型数据存储场景：
+    - **场景 1（云对象存储 / 湖仓长期归档）**：保存 10 年 50 TB 全市场 L1/逐笔历史表（含字符串 `symbol`、时间戳、价量 40 列），要求极致压缩节省 S3 存储与网络带宽，且支持 DuckDB / Polars 按列和行组谓词下推读取；
+    - **场景 2（本地高速 NVMe 跨进程极速特征缓存）**：多核回测进程（Python / Rust / C++）反复只读同一份 20 GB 当季因子宽表，要求通过 `mmap` **零拷贝（Zero-Copy）**免解压直接映射为内存列式数组、将反序列化 CPU 降至接近 0；
+    - **场景 3（深度学习 / 矩阵回测稠密三维张量）**：保存固定形状 `(T=2500, N=5000, F=128)` 的全数值 `float32` 稠密特征张量，需要按任意切片维度高效抽块。
+
+    按场景 1、2、3 依次选择最契合的存储格式：
+  options:
+  - key: A
+    text: '**CSV**（通用文本归档便于跨引擎扫描） / **Parquet**（本地多进程 `mmap` 零拷贝共享） / **HDF5**（列式表格存储稠密浮点张量）'
+  - key: B
+    text: '**Parquet**（高压缩列存归档与 Zone Map 下推） / **Arrow IPC（Feather v2）**（`mmap` 零拷贝免解码） / **HDF5**（多维稠密张量分块切片）'
+  - key: C
+    text: '**HDF5**（云对象存储高压缩列式归档） / **CSV**（多进程只读共享免反序列化） / **Parquet**（三维固定形状浮点张量任意切片）'
+  - key: D
+    text: '**Arrow IPC（Feather v2）**（极致压缩长期冷归档） / **HDF5**（跨语言零拷贝内存列式表） / **CSV**（稠密三维矩阵分块抽样）'
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：现代量化数据底座不是“一种格式打天下”，而是分层协同——**冷热湖仓归档用 Parquet，本地进程间极速共享用 Arrow IPC（Feather v2），多维稠密浮点张量用 HDF5（或 Zarr/NumPy memmap），CSV 仅用于小体量人工预览交换**！
+
+    四种格式的核心权衡一张清单讲透：
+    1. **Parquet**：磁盘紧凑度之王（Dictionary + RLE + Delta + ZSTD），天然带 Footer 元数据与 Zone Map，极度适合 S3/OSS 与冷热湖仓；但读取时必须经过 CPU **解压与解码**才能变成内存中的 Arrow 列！
+    2. **Arrow IPC（Feather v2，非压缩模式）**：磁盘字节布局与 **Apache Arrow 内存列式布局 1:1 完全一致**！配合 OS `mmap`，10 个 Python/C++ 回测进程可以共享同一份物理页缓存、**零拷贝、零反序列化**瞬间访问几十 GB 宽表；代价是磁盘体积比 Parquet 大数倍（因此不适合长期 S3 归档）。
+    3. **HDF5**：面向科学计算的层次化多维数组容器，存 `(T, N, F)` 稠密 `float32` 张量并按分块（Chunking）切片极其顺手；但对变长字符串表格、云对象存储部分读与多进程并发写支持较弱（且单文件损坏易波及整库）。
+    4. **CSV**：纯文本无类型（`000001` 读成整数 `1`、浮点精度丢失）、体积暴大 5~10 倍、文本解析吃满 CPU 且不支持跳列/跳块，**严禁**用于大规模行情/因子主存储！
+
+    **逐项辨析干扰项：**
+    - **关于「用 CSV 存 50 TB 归档或三维张量」**：空间浪费与解析开销灾难级，且毫无谓词/列裁剪能力。
+    - **关于「把 HDF5 / Parquet / Arrow IPC 错位」**：HDF5 在 S3 对象存储上的随机 Range Read 与列式谓词下推生态远不如 Parquet；Parquet 在本地反复读取需要反复 CPU 解压解码，不如 Arrow IPC `mmap` 零拷贝极致；Arrow IPC 体积过大不适合 50 TB 长期对象存储归档。
+- id: storage_040
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - parquet
+  - small_file_problem
+  - row_group
+  - compaction
+  - data_lake
+  difficulty: 2
+  title: Parquet 湖仓“小文件灾难（Small-File Problem）”根因与 Compaction 治理
+  prompt: 实时采集任务把全市场 5,000 只股票的行情按“每只股票每分钟落 1 个 Parquet 文件”的方式直接写入 S3 对象存储，一个交易日（240 分钟）就产出 **120 万个**平均体积仅
+    **8 KB** 的微型 Parquet 文件（总数据量不到 10 GB）。次日研究员用 Polars / DuckDB 扫描这 10 GB 单日数据时耗时竟超过 **6 分钟**（而同体积的大文件仅需 2
+    秒）。最核心的根因与治理方案是？
+  options:
+  - key: A
+    text: Parquet 格式更适合单日 5 GB 以下的中小规模离线表，超大规模对象存储下 Footer 校验开销会线性恶化，应将该 120 万个文件全部改存为无头部的纯文本 CSV
+  - key: B
+    text: 主要耗时源于 ZSTD 解压 CPU 占用过高，将每个 8 KB 小文件的压缩算法替换为更轻量的 Snappy 后，单日 10 GB 的总扫描耗时可从 6 分钟降至 2 秒以内
+  - key: C
+    text: 每个文件默认的 128 MB Row Group 上限远大于单文件体积导致并发切分不足，将 Row Group 参数调小至 1 KB 可提升多核并发度并将耗时压降至 2 秒
+  - key: D
+    text: 触发了 Parquet 小文件灾难：百万级 8 KB 文件带来海量 S3 `LIST` 与 Footer 往返并破坏压缩；应通过攒批或 Compaction 合并为 128~512 MB 文件（按
+      `(symbol, ts)` 排序）
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：对象存储（S3/OSS）上的 Parquet **极怕海量 KB 级小文件**！单文件过小会让 99% 的时间全耗在对象存储目录列举（`LIST`）、HTTP 连接握手与解析 120 万份冗余 Footer 上，同时完全丧失列存压缩与向量化吞吐优势！
+
+    定量感受一下 120 万个 8 KB 文件 vs 32 个 300 MB 文件的云端 I/O 差距：
+    - **120 万个 8 KB 小文件**：单次 S3 `LIST` 最多返回 1,000 个对象 → 光列目录就要 1,200 次串行翻页 API 请求！接下来至少 120 万次 HTTP GET 读 Footer 和数据块，哪怕 64 并发、每次 RTT 20 ms，也得足足跑 **6 分钟以上**，而且还要交一大笔 S3 API 请求费！同时每个 8 KB 文件里只有寥寥几十行，Footer 元数据可能比数据本身还大，字典/RLE 几乎压不动！
+    - **Compaction 合并为 ~32 个 300 MB 大文件（Row Group ~128 MB，按 `(symbol, ts)` 排好序）**：仅 1 次 `LIST` + 几十次高带宽大块流式 Range GET，ZSTD 压缩率提升数倍，Polars/DuckDB 多核满速拉取 **1~2 秒**收工！
+
+    **逐项辨析干扰项：**
+    - **关于「Parquet 不支持超 5 GB、改存 CSV」**：Parquet 专为 TB/PB 级大数据设计，存成 120 万个 CSV 只会让体积暴涨、解析更慢。
+    - **关于「换 Snappy 即可 2 秒搞定」**：瓶颈 99% 在 120 万次网络 API 往返与元数据开销，根本不在解压算法！
+    - **关于「把 Row Group 调小到 1 KB」**：火上浇油！更小的 Row Group 会制造更多元数据碎片并进一步破坏列存压缩与向量化吞吐。
+- id: storage_041
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - mongodb
+  - sharding
+  - hotspot
+  - shard_key
+  - nosql
+  difficulty: 3
+  title: MongoDB 单调递增分片键（Shard Key）写热点陷阱与复合分片键设计
+  prompt: '策略审计与订单事件系统部署了 8 分片（8 Shards）的 **MongoDB 分片集群**，集合 `order_logs` 每秒写入 80,000 条文档。开发为了方便按时间清理，将**范围分片键（Ranged
+    Shard Key）**设为了单调递增的 `{ created_at: 1 }`（或默认单调递增的 `{ _id: 1 }` ObjectId）。上线后监控发现：**Shard 8 的 CPU 与磁盘 I/O
+    持续打满 100%，而 Shard 1 ~ Shard 7 几乎完全闲置**。最准确的根因分析与重构方案是？'
+  options:
+  - key: A
+    text: '单调递增的范围分片键会把实时新文档全部路由到 `[..., MaxKey]` 的唯一活跃 Chunk（Shard 8）造成单调写热点；应改用哈希分片键或高基数前导复合分片键（如 `{ symbol:
+      1, created_at: 1 }`）兼顾写均衡与单标的定向查询'
+  - key: B
+    text: MongoDB 分片集群默认仅把最后一个分片 Shard 8 设为可写主分片（Primary Shard），运维须对 Shard 1~7 逐一执行 `sh.enableWrite()` 激活写入权限后才会分摊流量
+  - key: C
+    text: '保持 `{ created_at: 1 }` 范围分片键不变，将集群从 8 个分片水平扩容至 32 个分片后，Balancer 会把实时新增时间段的写入热点自动切分并均摊到全部 32 个分片节点上'
+  - key: D
+    text: '将分片键调整为仅有 `''B''`/`''S''` 两个取值的低基数字段 `{ side: 1 }`，利用买卖双方委托数量近似 1:1 的均衡分布特性即可将 80,000 TPS 写入均匀铺满全部
+      8 个分片'
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：**范围分片（Range Sharding）+ 单调递增键（时间戳 / 自增 ID / ObjectId） = 100% 写入砸向单分片热点**！这是所有分布式范围分片存储（MongoDB、HBase、TiDB、Spanner）共通的经典架构陷阱！
+
+    理解复合分片键如何兼顾“写均匀”与“读定向”：
+    1. **为什么 `{ created_at: 1 }` 让 7 台机器看戏？** Range Sharding 按键区间切 Chunk，比如 Shard 1 管 1 月、...、Shard 8 管 `[今天, MaxKey]`；因为所有实时新写入的 `created_at` 永远比历史更大，所以 **100% 的新写入全部冲进 Shard 8 的最右端 Chunk**！就算扩到 100 台分片，永远也只有 1 台在扛全部写入！
+    2. **两种标准破局方案**：
+       - **纯哈希分片 `{ order_id: "hashed" }`**：写入绝对均匀，但按 `created_at` 做范围查询会变成 **Scatter-Gather（广播扫全部分片）**。
+       - **复合分片键 `{ symbol: 1, created_at: 1 }`（或 `{ shard_bucket: 1, created_at: 1 }`）**：盘中全市场 5,000 只股票同时成交，前导键 `symbol`（或高基数均匀散列前缀）把同一秒的写入均匀打散到全部 8 个分片；同时按“查某只标的最近 1 小时日志”只需精准打到 **1 个分片**（Targeted Query），读写双赢！
+
+    **逐项辨析干扰项：**
+    - **关于「默认只启用 Shard 8 写入」**：MongoDB 分片集群所有分片天然可写，单分片过载纯属路由区间全指向 MaxKey Chunk 所致。
+    - **关于「扩容到 32 分片自动均摊」**：无论扩到多少个分片，MaxKey 所在的尾部 Chunk 永远只位于**1 个分片**上，扩容对单调写热点毫无作用！
+    - **关于「用只有 2 个取值的 `{ side: 1 }` 均匀利用 8 个分片」**：分片键基数只有 2，最多只能拆成 2 个不可再分的巨型 Jumbo Chunk，最多利用 2 个分片，其余 6 个分片完全空转！
+- id: storage_042
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - lsm_tree
+  - rocksdb
+  - compaction
+  - bloom_filter
+  - ddia
+  difficulty: 3
+  title: LSM-Tree（RocksDB / ClickHouse）写放大、Compaction 与布隆过滤器机理（DDIA）
+  prompt: DDIA 第 3 章深入对比了基于原地更新页的 **B+ 树** 与基于追加合并的 **LSM-Tree（Log-Structured Merge-Tree，如 RocksDB、LevelDB、Cassandra、ClickHouse
+    MergeTree 思想）**。关于 LSM-Tree 的读写放大权衡、**Compaction（合并压缩）** 以及 **布隆过滤器（Bloom Filter）** 的核心作用，以下说法最准确的是？
+  options:
+  - key: A
+    text: LSM-Tree 在接收随机写入时会直接原地修改磁盘上已落盘的旧 SSTable 数据页，因此写入阶段随机磁盘寻道较多，但基本不存在后台合并带来的写放大问题
+  - key: B
+    text: LSM-Tree 为每个 SSTable 配备内存布隆过滤器的核心作用是加速 `BETWEEN` 范围扫描时的区间定位，而对点查一个不存在的 key并不能减少磁盘 SSTable 探测次数
+  - key: C
+    text: LSM-Tree 靠「WAL + MemTable → 不可变 SSTable → Compaction」变随机写为顺序写；用布隆过滤器快速排除不含目标 key 的 SSTable 降读放大，代价是后台写放大（Leveled
+      空间/读放大更低、写放大常更高）
+  - key: D
+    text: LSM-Tree 中的 Size-Tiered Compaction 与 Leveled Compaction 均只在内存中更新逻辑指针索引而不重刷数据块，既不消耗磁盘带宽也能将空间放大率稳定维持在
+      1.0
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：LSM-Tree 的本质是用**顺序追加写**碾压 B+ 树的随机页写入吞吐，再用 **内存布隆过滤器**压制读放大，并在 **Compaction 策略**上平衡经典的 **RUM（Read / Update-Write / Memory-Space Amplification）三难权衡**！
+
+    把 DDIA 第 3 章 LSM-Tree 的四大核心要点一次串通：
+    1. **为什么写得飞快？** 写入只顺序追加 WAL 日志 + 插入内存红黑树/跳表（MemTable），刷盘时将整块 Immutable MemTable 一次性顺序写成不可变有序文件 **SSTable**——全程无随机磁盘覆写！
+    2. **为什么必须配 Bloom Filter？** 查一个**根本不存在的 key** 时，如果没布隆过滤器，引擎必须从 MemTable 一路往下，把 L0、L1、L2... 每一层相关 SSTable 全部查一遍（最坏读放大极高！）。给每个 SSTable 挂一个极小的内存 Bloom Filter，凡是返回“绝对不存在”就直接跳过该 SSTable，**零磁盘 I/O**！
+    3. **Size-Tiered vs Leveled Compaction**：
+       - **Size-Tiered（如早期 Cassandra / ClickHouse 类似思路）**：把大小相近的 SSTable 合并成更大的 SSTable → **写放大较低**，但合并瞬间需要大量临时额外空间（**空间放大高**，常需留 50% 空余磁盘），且同 key 多版本散落多个大文件（**读放大较高**）。
+       - **Leveled（RocksDB / LevelDB 默认）**：L1 及以上每层切分成键区间**互不重叠**的定长 SSTable，每层容量呈 10 倍增长 → **空间放大极低（~1.1x）且每层最多只查 1 个 SSTable（读放大低）**，但数据逐层下推反复合并导致**写放大更高**！
+
+    **逐项辨析干扰项：**
+    - **关于「原地修改旧 SSTable 页」**：彻底混淆了 B+ 树与 LSM-Tree；SSTable 一旦落盘**严格不可变**，更新/删除只追加新版本或墓碑，待 Compaction 清理。
+    - **关于「布隆过滤器加速范围扫描、对不存在 key 无效」**：完全说反了！布隆过滤器只能对**精确点查 key** 做哈希存在性判断（不支持 `BETWEEN` 范围查询），它最大的战功恰恰是拦截“查不存在的 key”免去无效磁盘读！
+    - **关于「Compaction 不耗磁盘带宽且空间放大永远 1.0」**：后台 Compaction 极耗磁盘带宽（线上高峰甚至会与前台读抢盘导致 P99 延迟飙升），且未合并前同一 key 的旧版本与墓碑并存必然产生 $> 1.0$ 的空间放大。
+- id: storage_043
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_parquet_nosql
+  tags:
+  - mongodb
+  - objectid
+  - wiredtiger
+  - cache
+  - working_set
+  difficulty: 3
+  title: MongoDB ObjectId 单调局部性与 WiredTiger 缓存架构辨析
+  prompt: 关于 MongoDB 默认主键 `ObjectId` 的内部结构特征，以及其默认存储引擎 **WiredTiger** 的并发控制与双层缓存设计，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: WiredTiger 沿用了早期 MMAPv1 的数据库级全局写锁（Database-level Write Lock），因此同一时刻整个数据库内只能有一个线程执行文档写操作
+  - key: B
+    text: MongoDB 默认 12 字节 `_id`（`ObjectId`）的前 4 字节为精确到秒的 Unix 时间戳，因此在单机或非 `_id` 范围分片的集合上，按 `_id` B-tree 插入具有良好的右端趋势递增局部性，不像随机
+      UUIDv4 那样引发剧烈随机页分裂与缓存抖动
+  - key: C
+    text: 为了压榨极致读性能，生产上应当把 WiredTiger 内部缓存（`cacheSizeGB`）调大到宿主机总物理内存的 95%，省去 Linux OS Page Cache 占用的内存空间
+  - key: D
+    text: WiredTiger 采用内部缓存（默认约 `50% × (RAM - 1 GB)`，存解压后的活跃 B-tree 页与索引）+ OS Page Cache（存磁盘上 Snappy/ZSTD 压缩态块）双层缓存协作；当活跃工作集（热索引
+      + 高频访问文档）超过 WiredTiger 缓存上限并触发密集页淘汰时，查询与写入尾延迟会断崖式恶化
+  answer:
+  - B
+  - D
+  explanation: |-
+    **核心解析**：记住 MongoDB WiredTiger 的两个核心性能底座——**`ObjectId` 4 字节时间戳前缀带来单节点顺序写局部性**，以及**WiredTiger 未压缩缓存 + OS 压缩页缓存的双层协同（切忌把 WiredTiger 缓存调到 95% 饿死 OS Page Cache 与引发 OOM）**！
+
+    - **「`ObjectId` 前 4 字节为时间戳，单节点右端顺序局部性好」正确**：12 字节 `ObjectId` = `4B Unix 时间戳 + 5B 随机进程标识 + 3B 自增计数器`。单机写入时天然往 `_id` B-tree 右边缘追加，页填充率与缓存命中率远好于纯随机 UUIDv4！（注意：但在**分片集群**里切勿直接拿单调 `_id` 做 Range Shard Key，否则会触发单分片写热点——两道题结合记极透彻！）
+    - **「WiredTiger 未压缩内部缓存 + OS 压缩页缓存，工作集超限尾延迟陡增」正确**：WiredTiger 内部缓存同时保存内存态解压文档、B-tree 索引页与并发写事务更新链；一旦热索引装不进缓存，每次查询都得频繁置换磁盘页，延迟立刻从亚毫秒飙升到几十上百毫秒。
+
+    **排除干扰项：**
+    - **关于「沿用数据库级全局写锁」**：MMAPv1 早已被淘汰；WiredTiger 采用**文档级乐观并发控制（Document-Level Concurrency Control）+ MVCC**，多客户端并发写不同文档完全并行不互斥！
+    - **关于「把 WiredTiger 缓存调到 95% 物理内存」**：致命运维误区！MongoDB 除 WiredTiger 缓存外，连接线程栈、聚合排序内存、JavaScript 引擎以及底层 **OS Page Cache（承载压缩磁盘块与日志文件）** 都需要充足内存；设成 95% 会立刻饿死 OS 缓存、导致频繁磁盘读甚至触发 Linux OOM Killer 直接杀掉 `mongod`！
+- id: storage_044
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - distributed_systems
+  - delivery_semantics
+  - at_least_once
+  - idempotency
+  - ddia
+  difficulty: 2
+  title: At-most-once、At-least-once 与端到端 Effectively-once 的本质区别
+  prompt: 交易清算链路通过消息队列（Kafka）将成交回报投递给下游消费服务，再写入外部关系型数据库 PostgreSQL 更新资金持仓。关于消息投递语义（At-most-once / At-least-once
+    / Effectively-once）在跨独立系统（MQ + 外部 DB）时的工程落地，以下说法最准确的是？
+  options:
+  - key: A
+    text: 消费者采用「先自动提交 Kafka Offset、再异步写入 PostgreSQL」（At-most-once）流程，通过解耦位点确认与数据库落盘，可在节点崩溃场景下同时保证成交零丢失与零重复
+  - key: B
+    text: 依赖底层 TCP 可靠传输协议并开启 Kafka 客户端 `enable.auto.commit = true` 定时位点提交，无需额外数据库幂等约束即可在消费进程崩溃重启时实现端到端严格 Exactly-once
+  - key: C
+    text: 受限于网络分区两将军问题与进程崩溃窗口，跨越消息队列与外部关系型数据库无法实现最终账务不重不漏，因此金融清算链路只能容忍偶发重复记账并在盘后人工调账
+  - key: D
+    text: 跨独立系统无法靠网络层消除重复投递窗口；生产落地端到端 Effectively-once 的标准范式是 `At-least-once`（先提交 DB 事务再手动交 Offset）+ 消费端严格幂等写（业务键
+      `UNIQUE`/去重表）
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：分布式工程界最经典的恒等式——**`Effectively-once（端到端等效精确一次） = At-least-once（绝不丢） + Idempotent Sink（重放不重算）`**！
+
+    拆解消费逻辑中“提交 DB”与“提交 MQ Offset”两种顺序的崩溃后果：
+    1. **先提交 Offset，后写 DB（At-most-once）**：Offset 提交完、DB 还没落盘时进程崩了 → 重启后 MQ 认为这条消息已经处理过了，**这笔成交永久丢失**！金融交易绝不可接受！
+    2. **先写 DB `COMMIT`，后手动提交 Offset（At-least-once）**：
+       - DB 提交前崩了 → DB 回滚、Offset 未推进 → 重启重放正常入库；
+       - DB 提交后、Offset 提交前崩了 → 重启后 MQ **重复投递**该消息 → 消费者再次写入时被下游 `UNIQUE(exchange, exec_id)` / 去重表拦截，**跳过重复累加并安全补交 Offset**！最终业务状态 100% 精确！
+    - （进阶补充：若把 Kafka Offset 本身作为一列和业务修改写入**同一张 PostgreSQL 事务表**，由单库 ACID 事务原子提交业务数据和消费位点，也可在下游 DB 内达成强原子 Exactly-once！）
+
+    **逐项辨析干扰项：**
+    - **关于「先提交 Offset 再写 DB 保零丢失」**：正相反，这是典型的会丢数据的 **At-most-once** 反模式！
+    - **关于「TCP + `enable.auto.commit=true` 自动端到端 Exactly-once」**：TCP 只管单连接字节可靠传输，进程重启或连接中断后的应用层状态它一无所知；Kafka 默认定时 `auto.commit` 更是极易在业务尚未落库时提前把 Offset 交掉导致丢单！
+    - **关于「无法精确不重不漏，只能接受错账」**：混淆了“网络消息传输层绝不重传”与“业务最终状态等效精确一次（Effectively-once）”，通过幂等设计完全可以做到业务零错账！
+- id: storage_045
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - kafka
+  - partition
+  - ordering
+  - consumer_group
+  - rebalance
+  difficulty: 2
+  title: Kafka 按 symbol 分区保序、消费组并行上限与 Rebalance 行为
+  prompt: 实时行情与订单状态 Topic `order_events` 配置了 **12 个 Partition（分区）**。生产者发送每条消息时将 **`symbol` 作为消息 Key**（默认哈希分区器），下游由同一个
+    Consumer Group（消费组）消费。以下关于消息保序性、水平扩容上限与 Rebalance（重平衡）行为的描述，正确的是？
+  options:
+  - key: A
+    text: 同 `symbol` 经哈希固定落入同一 Partition 保证单标的内部 FIFO 保序（无跨分区全局顺序）；同消费组最多 12 个实例有效并行（多余实例空闲）；Rebalance 时未提交
+      Offset 可能重放，消费端须幂等
+  - key: B
+    text: 生产者将 `symbol` 设为消息 Key 后，Kafka Broker 会基于全局协调时间戳保证全部 12 个 Partition 之间、跨所有股票的消费顺序严格递增有序
+  - key: C
+    text: 当消费组处理积压时，将同组消费者实例数从 12 水平扩容至 48，Kafka 会自动把每个 Partition 拆分为 4 段并行推送给 4 个消费者，使消费吞吐同步提升至 4 倍
+  - key: D
+    text: 若单只权重股 `'600519'` 占全市场 40% 流量，在同消费组内继续增加消费者实例数即可将 `'600519'` 所在的单个 Partition 流量自动分摊给多个消费者并发处理
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：Kafka 架构三条铁律一次牢记——① **仅单 Partition 内部保序**（按业务实体 Key 哈希进同分区）；② **同一消费组内，一个 Partition 同一时刻至多只能分配给 1 个 Consumer**（因此 `有效并发上限 = Partition 数`）；③ **Rebalance 期间未提交位点会重放**（推荐使用 Cooperative Sticky 增量协作重平衡 + 幂等消费）！
+
+    再补充一个量化热点标的排障追问：
+    - **如果 `'600519'` 单只股票流量太大把 1 个 Partition 的单消费线程打爆了怎么办？**
+      - 同组加再多消费者也没用（一个 Partition 只能给 1 个 Consumer）！
+      - 正解是在该 Consumer 内部保持单线程轻量拉取，再按更细维度（例如 `order_id % K` 或 `(symbol, account_id)`）路由到内部 **K 个有界顺序工作队列/协程**并行处理（同时注意按 `symbol` 保序与按 `order_id` 保序的业务粒度界定；且手动提交 Offset 需使用连续水位线提交，避免跳过未完成消息！）。
+
+    **逐项辨析干扰项：**
+    - **关于「保证全 Topic 跨 12 分区全局有序」**：Kafka 放弃了全局有序以换取分区水平扩展吞吐，跨不同 Partition 的消费进度彼此独立，绝无全局顺序保证。
+    - **关于「扩到 48 个消费者把单分区拆 4 份」**：违反 Kafka 消费组分配不变量！同一消费组中一个 Partition 绝不会同时分配给两个 Consumer（否则单分区保序就彻底破坏了！），多出的 36 个消费者全部空闲吃灰。
+    - **关于「加消费者即可分散 `'600519'` 单分区热点」**：同上，单分区消费只能由组内唯一 1 个消费者负责，且只要 Key 都是 `'600519'`，扩分区也依然全落在 1 个分区里！
+- id: storage_046
+  type: single_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - ddia
+  - transactional_outbox
+  - cdc
+  - debezium
+  - dual_write
+  difficulty: 3
+  title: Transactional Outbox 与 CDC（Debezium）根治 DB 与 MQ 双写不一致（DDIA）
+  prompt: |-
+    风控审批服务在更新 PostgreSQL 中的策略额度表 `limits` 后，必须向 Kafka 发送一条 `LimitUpdated` 事件通知下游交易网关刷新内存缓存。团队尝试了两种直连双写写法：
+    - 写法 ①：先 `COMMIT` PostgreSQL，成功后再 `kafka.send(event)`；
+    - 写法 ②：先 `kafka.send(event)`，成功后再 `COMMIT` PostgreSQL。
+
+    架构师指出两种写法在崩溃/网络超时下均存在**双写不一致漏洞**，并建议采用 **Transactional Outbox（事务发件箱）+ CDC（如 Debezium）**。以下剖析最准确的是？
+  options:
+  - key: A
+    text: 写法 ① 在应用层将 PostgreSQL `COMMIT` 与 `kafka.send` 封装进同一个 Python `try ... except` 异常处理块后，即可获得与分布式两阶段提交等价的原子性，避免事件丢失
+  - key: B
+    text: 写法 ② 在一致性上更为可靠，因为若后半步 PostgreSQL 事务提交失败回滚，Kafka Broker 会自动触发补偿机制撤回并删除已投递给下游消费者的消息
+  - key: C
+    text: 采用 Transactional Outbox 搭配 Debezium 解析 WAL 日志后，架构本身可提供全链路精确一次零重复投递语义，下游交易网关消费者无需再实现幂等去重逻辑
+  - key: D
+    text: 写法 ① 易致 DB 已提交却丢事件，写法 ② 易致 DB 回滚却发幽灵事件；Transactional Outbox 将业务与事件写入同一本地事务，再由 Debezium CDC 读 WAL
+      以 At-least-once 转发至 Kafka（下游幂等）
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：跨越数据库与消息队列的直连双写（Dual Write）无论先写谁，都会在崩溃/超时窗口撕裂一致性！**Transactional Outbox + CDC（Debezium）** 把“跨系统双写”巧妙降维为**“单库本地 ACID 事务 + 异步日志捕获投递”**，彻底封死不一致缺口！
+
+    看清为什么 Debezium CDC + Outbox 成为现代分布式架构（DDIA 推崇）的黄金标准：
+    1. **本地事务原子绑定**：`BEGIN; UPDATE limits ...; INSERT INTO outbox_events (event_id, payload) VALUES (...); COMMIT;` —— 要么业务改成了且事件进了发件箱，要么一起回滚，绝不存在半成品！
+    2. **为什么用 Debezium 读 WAL/binlog（CDC）比定时 `SELECT` 轮询发件箱表更好？**
+       - 低延迟（毫秒级尾随数据库提交日志，无需高频 `SELECT` 轮询给主库加负载）；
+       - 严格按数据库提交日志顺序输出；
+       - 只捕获真正 `COMMIT` 的事务日志，天然跳过回滚事务！
+    3. **为什么下游仍必须做幂等？** Debezium 发出消息到 Kafka 后、还没来得及记录最新 LSN 位点就重启，会从上一个位点重发该事件（**At-least-once**）；下游交易网关按 `event_id` 或额度版本号 `version` 幂等更新即可闭环！
+
+    **逐项辨析干扰项：**
+    - **关于「放在同一个 `try ... except` 就原子」**：宿主机断电或进程 `SIGKILL` / OOM 时，`except` 代码压根没机会运行！应用层 `try/except` 绝不可能替代持久化原子事务。
+    - **关于「Kafka 自动撤回已发送消息」**：Kafka 是不可变追加日志，消息一旦发出并被下游拉走，绝不可能“撤回”。
+    - **关于「CDC 天然零重复、下游无需幂等」**：Debezium / CDC Relay 交付的是 At-least-once 语义，故障切换或重启必有重发可能，下游消费端幂等必不可少。
+- id: storage_047
+  type: multi_choice
+  module: storage
+  tracks:
+  - data
+  chapter: infra_dist_idempotency
+  tags:
+  - backpressure
+  - bounded_queue
+  - oom
+  - streaming
+  - reliability
+  difficulty: 2
+  title: 实时行情与流处理链路的有界队列、背压（Backpressure）与防 OOM 雪崩
+  prompt: 盘中开盘集合竞价瞬间，交易所 L1/L2 行情突发峰值达 250,000 条/秒，而下游某个入库/因子计算环节因磁盘抖动临时降速至 60,000 条/秒。关于上下游之间的队列设计、**背压（Backpressure）**与防
+    OOM 雪崩策略，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 若上下游间使用无界内存队列（如默认 `maxsize = 0` 的 `queue.Queue` / `asyncio.Queue`），持续供大于求会令队列内存无限膨胀，最终触发 Linux OOM
+      Killer 杀掉整个进程，把原本健康的交易/行情通道一起拖入全局宕机
+  - key: B
+    text: 面对持续性的下游处理速度低于上游生产速度，最优根治办法是把内存缓冲队列上限从 1 GB 调大到 32 GB，这样就能在不丢消息的前提下把端到端行情延迟稳定保持在 1 毫秒以内
+  - key: C
+    text: 使用有界队列（Bounded Queue）时必须按业务语义明确溢出策略：对于盘口最新快照流，可采用按 `symbol` 覆盖合并（Conflation / Drop-Oldest），始终保留每只股票最新盘口以确保策略拿到低延迟新鲜报价；而对于成交回报/账务事件（绝不可丢），则必须采用阻塞背压（向上游传递流控/暂停
+      Kafka `pause()`）或落盘持久化队列（Kafka/WAL）削峰填谷
+  - key: D
+    text: 对有界队列持续监控填充率（Queue Depth）、消费滞后（Lag）与处理耗时分位，并在触及高水位时提前告警、降级非核心计算或熔断上游重试，可防止下游抖动经由盲目重试放大为全链路雪崩（Retry
+      Storm）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：**「生产系统严禁无界队列！」** 有界队列 + 显式背压/合并策略，是隔离局部慢节点、守住内存红线与低延迟底线的系统工程铁律。
+
+    - **「无界队列引发 OOM Killer 全局雪崩」正确**：内存不是无限的！无界队列把“局部降速”悄悄伪装成“一切正常”，直到内存吃光瞬间整进程暴毙，连带丢失缓冲区里积攒的所有未落盘消息。
+    - **「按业务语义区分 Conflation（盘口快照）vs 阻塞/持久化背压（成交账务）」正确**：这是量化工程最体现功力的分流设计——策略做交易最怕吃进 30 秒前的陈旧 L1 盘口（不如直接覆盖丢旧、永远只算最新一帧 Conflation！），而成交回报每一笔都牵涉真实持仓与资金，绝对一笔不能丢，必须靠阻塞反压或持久化流队列（Kafka）扛住波峰再追赶！
+    - **「队列深度/Lag 监控 + 限流防 Retry Storm」正确**：如果下游慢了而上游超时疯狂无退避重试，会把流量翻倍成 3~5 倍彻底打死下游；配合指数退避+抖动（Exponential Backoff with Jitter）与背压限流才能优雅自愈。
+
+    **排除干扰项：**
+    - **关于「队列扩到 32 GB 既不丢消息又保持 1 毫秒延迟」**：违背排队论（Little's Law，$L = \lambda W$）基本常识！把队列塞进 32 GB 积压数据不仅依然会在持续供大于求下 OOM，还会把队列排队延迟（Bufferbloat）直接拉爆到**几十秒甚至数分钟**，彻底丧失 1 毫秒低延迟！

@@ -1,0 +1,1632 @@
+module: databases
+version: 1
+questions:
+- id: databases_001
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - mvcc
+  - isolation
+  - gap_lock
+  - deadlock
+  - innodb
+  difficulty: 3
+  title: InnoDB 事务隔离级别、MVCC 与锁机制辨析
+  prompt: 关于 MySQL InnoDB 引擎的事务隔离级别、MVCC 与加锁机制，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 在 `READ COMMITTED`（RC）隔离级别下，事务内每一次普通 `SELECT`（快照读）都会重新生成新的 `ReadView`，因此同一事务内可能出现不可重复读
+  - key: B
+    text: 在 `REPEATABLE READ`（RR）隔离级别下，InnoDB 对范围当前读（如 `SELECT ... FOR UPDATE`）采用 Next-Key Lock（记录锁 + 间隙锁），可在当前读路径下阻止其他事务向扫描区间内插入幻行
+  - key: C
+    text: 在 `REPEATABLE READ`（RR）隔离级别下，事务内的 `UPDATE` 语句同样只基于事务开始时的历史快照版本执行，不会读取其他事务新提交的行
+  - key: D
+    text: 若 `UPDATE` 或 `DELETE` 的 `WHERE` 条件无法命中有效索引，InnoDB 扫描聚簇索引加锁时会锁住大量无关记录甚至退化为锁全表/大量间隙，大幅增加锁冲突与死锁风险
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **结论：选 A、B、D。**
+
+    把 InnoDB 并发控制拆成「快照读走 MVCC 版本链，当前读走锁机制」两条线，选项对错非常清晰：
+    - **A 正确**：RC 与 RR 在 MVCC 上的本质区别就在 `ReadView` 生成时机——RC 每次普通 `SELECT` 重拍一张 `ReadView`，所以能看到别人刚 `COMMIT` 的结果（防脏读但存在不可重复读）；RR 只在首次快照读时拍一次并复用。
+    - **B 正确**：RR 下快照读靠固定 `ReadView` 防幻读，而当前读（如 `SELECT ... FOR UPDATE`）靠 Next-Key Lock 同时锁住已有记录和记录之间的间隙，拦住其他事务往这个范围插新行。
+    - **D 正确**：InnoDB 的行锁是加在**索引项**上的！如果 `WHERE` 没走索引，引擎只能顺着聚簇索引全表扫一遍并对扫描过的记录和间隙加锁（RR 下尤为惨重），极易引发大面积阻塞和死锁。
+
+    **排除干扰项：**
+    - **C 错误**：`UPDATE`、`DELETE`、`INSERT` 和 `SELECT ... FOR UPDATE` 都属于**当前读**，永远读取最新已提交版本并加锁，绝对不能基于过时的历史快照盲改，否则会直接丢更新（Lost Update）。
+- id: databases_002
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - exists
+  - subquery
+  - coalesce
+  - nullif
+  difficulty: 3
+  title: 相关子查询、EXISTS、COALESCE 与 NULLIF 语义辨析
+  prompt: 在编写复杂量化取数与数据清洗 SQL 时，关于相关子查询、`EXISTS`、`NOT IN` 以及 `COALESCE` / `NULLIF` 函数，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 当外层表大、子查询过滤表存在关联索引时，用 `EXISTS (SELECT 1 FROM ...)` 做半连接（Semi-Join）只要找到第一条匹配行即可短路返回 `TRUE`，且 `NOT
+      EXISTS` 天然不受子查询列含 `NULL` 的三值逻辑毒化影响
+  - key: B
+    text: 由于 SQL 优化器会将反连接谓词统一重写为半连接取反，即使子查询列 `t.x` 允许为 `NULL`，`WHERE col NOT IN (SELECT x FROM t)` 与 `WHERE
+      NOT EXISTS (SELECT 1 FROM t WHERE t.x = outer.col)` 仍返回一致的结果集
+  - key: C
+    text: '`COALESCE(a, b, 0)` 按从左到右顺序返回第一个非 `NULL` 表达式的值；而 `NULLIF(x, y)` 在 `x = y` 时返回 `NULL`、否则返回 `x`，二者常组合写成
+      `COALESCE(num / NULLIF(denom, 0), 0)` 来优雅防护除零并赋默认值'
+  - key: D
+    text: 在 `SELECT` 投影列表里直接写未解相关的相关子查询（如对外部每一行再去扫描大表求 `MAX`），如果优化器未能自动改写为连接或聚合，可能退化为对外部每一行重复扫一次子表的嵌套循环，将其改写为
+      `LEFT JOIN` 预聚合表或窗口函数通常性能更稳
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：正确说法涵盖 **`EXISTS` 短路半连接与对 `NULL` 安全**、**`COALESCE` + `NULLIF` 防除零组合范式**，以及 **将 `SELECT` 中的相关子查询改写为 `JOIN`/窗口函数以防逐行重复扫描**。
+
+    - **「`EXISTS` 短路与 `NOT EXISTS` 免疫 `NULL` 毒化」正确**：`EXISTS` 只关心子查询是否至少返回 1 行（不关心具体列值），命中首行即短路；而在 `NOT EXISTS` 里，若子查询某行 `t.x` 为 `NULL`，比较 `NULL = outer.col` 得 `UNKNOWN`（不命中），不会像 `NOT IN` 那样把整个外层结果集一锅端清零。
+    - **「`COALESCE` 与 `NULLIF` 语义及组合防护」正确**：`COALESCE` 返回参数列表中首个非空值（常用于空值兜底）；`NULLIF(denom, 0)` 在分母为 0 时主动转成 `NULL`，从而把除零异常转化成安全的 `NULL` 结果，再由外层 `COALESCE(..., 0)` 按业务口径填默认值，一气呵成。
+    - **「相关子查询改写为 `JOIN` 或窗口函数」正确**：相关子查询依赖外层当前行的值，在部分复杂场景下优化器无法将其去相关化（decorrelation），导致外层 10 万行触发子表 10 万次探查；改为一次性 `GROUP BY` 后 `LEFT JOIN` 或直接用窗口函数，执行计划更加可控。
+
+    **排除干扰项：**
+    - **「即使含 `NULL`，`NOT IN` 与 `NOT EXISTS` 仍返回一致结果集」错误**：只有当内外连接列均严格保证 `NOT NULL` 时优化器才可将两者等价改写；只要子查询结果集里混进一个 `NULL`，`NOT IN` 会直接返回 0 行，与 `NOT EXISTS` 结果大相径庭！
+- id: databases_003
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - cte
+  - temp_table
+  - query_optimization
+  difficulty: 2
+  title: CTE（WITH 子句）与临时表（Temporary Table）的工程权衡
+  prompt: 在 PostgreSQL / MySQL 8.0 中开发多步骤因子清洗与回测 SQL 管道时，工程师常在 **CTE（Common Table Expression，`WITH ... AS (...)`）**
+    与 **会话级临时表（`CREATE TEMPORARY TABLE`）** 之间做权衡。以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 非递归 CTE 的作用域仅限于当前单条 SQL 语句，语句结束即消亡，且无法在 CTE 上直接执行 `CREATE INDEX` 手动建二级索引
+  - key: B
+    text: 会话级临时表在当前数据库连接存续期间可被多条独立 SQL 语句反复复用，并且支持对其建索引及运行 `ANALYZE` 收集统计信息，适合被多次自连接或跨多步 ETL 复用的大体积中间因子面板
+  - key: C
+    text: CTE 在执行一次后会自动常驻共享内存，跨多条独立 SQL 语句自动复用缓存结果，且数据库会自动在 CTE 的每一列上建好 B+ 树索引
+  - key: D
+    text: 在 PostgreSQL 12+ 中，单次引用的非递归 CTE 默认可被优化器内联（inlined）进主查询以便做谓词下推与索引利用；若同一 CTE 被多次引用或显式声明 `AS MATERIALIZED`，则会物化避免重复计算
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心解析**：CTE 擅长**提升单条 SQL 的可读性与逻辑分层**，临时表擅长**跨语句复用、物化落盘 + 建索引 + 统计信息助力复杂连接**。
+
+    - **「CTE 作用域限于单条语句且不能手动建索引」正确**：CTE 不是物理表，生命周期随单条语句结束而释放，用户无法对其执行 `CREATE INDEX`。
+    - **「临时表支持跨语句复用、建索引与 `ANALYZE`」正确**：在量化多步骤 ETL 中，若一张中间清洗表（如 200 万行标的截面）后续要分别拿去做 5 种不同维度的 `JOIN` 与校验，将其落入临时表并在关联键上建索引、`ANALYZE` 生成精准直方图，优化器选出的连接计划往往比把所有逻辑塞进巨型多层 CTE 稳定得多。
+    - **「PG 12+ CTE 内联与 `MATERIALIZED` 行为」正确**：PostgreSQL 12 之前 CTE 总是充当优化围栏（强制物化，挡住了外层 `WHERE` 谓词下推）；PG 12+ 改为默认内联单次引用且无副作用的 CTE，既保可读性又不丢索引下推，需要强制物化缓存中间计算结果时可显式写 `WITH tmp AS MATERIALIZED (...)`。
+
+    **排除干扰项：**
+    - **「CTE 跨语句常驻缓存且自动为所有列建 B+ 树索引」错误**：纯属臆想——CTE 离开当前 SQL 语句就不存在，也不会自动给每列建 B+ 树索引。
+- id: databases_004
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - innodb
+  - postgresql
+  - wal
+  - mvcc
+  - undo_log
+  difficulty: 3
+  title: InnoDB 三大日志与 PostgreSQL MVCC 底层机制全景辨析
+  prompt: 对比 MySQL InnoDB 与 PostgreSQL 的日志持久化及多版本并发控制（MVCC）架构，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: InnoDB 的 `redo log` 是固定大小循环写入的物理页 WAL 日志，负责崩溃恢复与持久性（D）；`undo log` 记录逻辑回滚信息，同时支撑事务原子性（A）与 MVCC 历史版本链
+  - key: B
+    text: MySQL 的 `binlog` 位于 Server 层而非特定存储引擎层，以追加方式记录逻辑变更事件，是主从复制与基于时间点恢复（PITR）的基础
+  - key: C
+    text: PostgreSQL 不使用独立的 undo 表空间来回滚旧版本，而是将新旧版本元组都直接存放在堆表数据页中（通过 `xmin` / `xmax` 标识可见区间），因此高频更新表高度依赖 `VACUUM`
+      回收死元组与防止事务号回卷（XID Wraparound）
+  - key: D
+    text: 无论是 MySQL InnoDB 还是 PostgreSQL，长期未提交的空闲事务（`idle in transaction`）都会阻止后台回收历史旧版本（InnoDB 阻滞 `undo` purge，PostgreSQL
+      阻滞 `VACUUM` 清理死元组），导致存储膨胀与查询扫描退化
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    **核心解析**：四个选项全部正确，完整串联了 MySQL InnoDB 三大日志分工、PostgreSQL 堆表 MVCC 特性，以及两大数据库共同的「长事务阻塞历史版本回收」生产通病。
+
+    - **「InnoDB `redo log` 管持久恢复、`undo log` 管回滚与 MVCC 版本链」正确**：`redo log` 采用顺序写 WAL 解决随机刷脏页慢的问题（Crash-Safe）；`undo log` 既能在 `ROLLBACK` 时反向撤销修改，又通过 `roll_pointer` 串出旧版本供快照读沿链追溯。
+    - **「MySQL `binlog` 属 Server 层逻辑日志，支撑主从与 PITR」正确**：`binlog`（推荐 `ROW` 格式）独立于引擎层，记录数据变更流，用于主从同步和结合全量备份做任意时间点恢复。
+    - **「PostgreSQL 堆表多版本 + `VACUUM` 回收死元组与防 XID 回卷」正确**：PostgreSQL 的 `UPDATE` 本质是写新版本元组、标旧元组 `xmax`，既需要 `VACUUM` 释放页内死元组防表膨胀，又需要 `VACUUM FREEZE` 冻结老旧元组的 32 位事务号以防事务号回卷停库。
+    - **「两大数据库下长事务均阻滞旧版本回收」正确**：因为只要有一个老事务的快照还活着，数据库就不敢销毁在它之后被修改/删除的任何旧版本！在 InnoDB 里会撑爆 `undo` 表空间并拉长版本链遍历耗时；在 PostgreSQL 里会直接把堆表与索引膨胀到数倍甚至数十倍。
+- id: databases_005
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - mvcc
+  - isolation
+  - repeatable_read
+  - current_read
+  difficulty: 3
+  title: InnoDB RR 下快照读与当前读混用引发的幻读
+  prompt: |-
+    MySQL InnoDB 默认隔离级别 **`REPEATABLE READ`（RR）** 下，持仓表 `positions(symbol VARCHAR(16) PRIMARY KEY, qty INT)` 初始只有一行 `('600519', 100)`，不存在 `'000001'`。现在两个事务按如下时间顺序执行：
+
+    1. `T1`: `BEGIN;`
+    2. `T1`: `SELECT qty FROM positions WHERE symbol = '000001';`（返回空集）
+    3. `T2`: `BEGIN; INSERT INTO positions VALUES ('000001', 200); COMMIT;`
+    4. `T1`: `UPDATE positions SET qty = qty + 50 WHERE symbol = '000001';`
+    5. `T1`: `SELECT qty FROM positions WHERE symbol = '000001';`
+
+    请问第 4 步 `UPDATE` 和第 5 步 `SELECT` 的执行结果分别是？
+  options:
+  - key: A
+    text: '`UPDATE` 影响 0 行，第 5 步 `SELECT` 返回空集（因为 RR 复用第 2 步的快照，始终看不见 T2 的写入）'
+  - key: B
+    text: '`UPDATE` 因与第 2 步 `SELECT` 持有的共享间隙锁发生互斥而被阻塞，最终触发死锁检测并报错回滚'
+  - key: C
+    text: '`UPDATE` 影响 1 行，但第 5 步 `SELECT` 仍返回空集（因为普通 `SELECT` 仍复用旧 `ReadView`）'
+  - key: D
+    text: '`UPDATE` 影响 1 行，第 5 步 `SELECT` 返回 `250`（当前读看到 T2 已提交行并将其 `trx_id` 改写为 T1，导致后续快照读突然可见）'
+  answer:
+  - D
+  explanation: |-
+    **结论：选 D。**
+
+    这是 InnoDB MVCC 最经典的“快照读 + 当前读混用”反例，拆开每一步看非常直观：
+    - 第 2 步是**普通 `SELECT`（快照读）**：不加锁，生成本事务的 `ReadView`，此时 `'000001'` 还没插入，返回空。
+    - 第 3 步 `T2` 插入 `('000001', 200)` 并提交，该行的隐藏列 `trx_id = T2`。
+    - 第 4 步 `UPDATE` 属于**当前读**：写操作绝不能拿旧快照盲改，它会直接读最新已提交版本并加排他锁，因此**精准命中了 `T2` 提交的那一行**，把 `qty` 改成 `250`，更关键的是把这一行的 **`trx_id` 改成了 `T1` 自己**！
+    - 第 5 步再做普通 `SELECT`：虽然还是用第 2 步那张旧 `ReadView`，但 `ReadView` 的可见性规则第一条就是「`trx_id == 当前事务自己` 的版本永远可见」！于是原本看不见的记录凭空冒了出来，返回 `250`。
+
+    **逐项排除干扰项：**
+    - **A 错**：混淆了快照读与当前读；`UPDATE/DELETE/INSERT` 永远执行当前读，不看历史快照。
+    - **B 错**：第 2 步是普通 `SELECT`（无锁快照读），根本没有加任何锁，不会阻塞 `T2` 也不会死锁。
+    - **C 错**：忽略了第 4 步 `UPDATE` 已经把该行的 `trx_id` 刷新成了 `T1`，当前事务总是能读到自己修改过的最新行。
+- id: databases_006
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - window_function
+  - rank
+  difficulty: 2
+  title: ROW_NUMBER、RANK 与 DENSE_RANK 同分排名差异
+  prompt: |-
+    有 5 只股票的当日因子得分如下：
+
+    | `symbol` | `score` |
+    | :--- | :---: |
+    | A | 95 |
+    | B | 90 |
+    | C | 90 |
+    | D | 85 |
+    | E | 80 |
+
+    按 `ORDER BY score DESC` 分别计算 `ROW_NUMBER()`、`RANK()`、`DENSE_RANK()`，则股票 **D（`score = 85`）** 对应的三个排名值依次为？
+  options:
+  - key: A
+    text: '`4, 3, 3`'
+  - key: B
+    text: '`4, 4, 3`'
+  - key: C
+    text: '`3, 4, 3`'
+  - key: D
+    text: '`4, 4, 4`'
+  answer:
+  - B
+  explanation: |-
+    **结论：选 B（`4, 4, 3`）。**
+
+    把 5 只股票逐行排出来一目了然：
+    - `A (95)`：`ROW_NUMBER=1`, `RANK=1`, `DENSE_RANK=1`
+    - `B (90)`：`ROW_NUMBER=2`, `RANK=2`, `DENSE_RANK=2`
+    - `C (90)`：`ROW_NUMBER=3`, `RANK=2`, `DENSE_RANK=2`（注意 `B`、`C` 在 `ROW_NUMBER` 里谁拿 2 谁拿 3 不确定，但都占掉了 2、3 两个名额）
+    - **`D (85)`**：
+      - **`ROW_NUMBER()` = 4**：不管同不同分，强行按顺序编号 `1, 2, 3, 4, 5`。
+      - **`RANK()` = 4**：奥运会规则，两个并列第 2（`B`、`C`），跳过第 3 名，下一个直接第 4！
+      - **`DENSE_RANK()` = 3**：密集排名，两个并列第 2 后**不跳号**，下一个紧接着第 3！
+
+    **逐项排除干扰项：**
+    - **A 错**：把 `RANK()` 和 `DENSE_RANK()` 搞混了，`RANK()` 在出现并列后会跳号，不是 3。
+    - **C 错**：`ROW_NUMBER()` 不会因为前面有并列就少占一个名额，第 4 行必然是 4。
+    - **D 错**：`DENSE_RANK()` 的核心特征就是“并列不跳号”，因此 D 是第 3 档而不是第 4 档。
+- id: databases_007
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - idempotency
+  - unique_index
+  - concurrency
+  - transaction
+  difficulty: 2
+  title: 成交回报高并发幂等落库方案
+  prompt: 交易网关将交易所成交回报 `(exchange, exec_id, symbol, price, qty)` 投递到消息队列，后端有 8 个独立消费进程并发消费并写入 PostgreSQL /
+    MySQL 的 `fills` 表。由于网络重连与至少一次投递（at-least-once）语义，同一笔 `(exchange, exec_id)` 可能在毫秒内被两个不同消费进程同时收到。以下哪种方案能**在并发与多进程场景下严格保证幂等不重记，且无需锁住整张表**？
+  options:
+  - key: A
+    text: 在 `(exchange, exec_id)` 上建 `UNIQUE` 索引，写入用 `ON CONFLICT DO NOTHING`（或 `INSERT IGNORE`）原子去重
+  - key: B
+    text: 在事务内先执行 `SELECT 1 FROM fills WHERE exchange = ? AND exec_id = ?` 检查是否存在，未查到时再执行 `INSERT`，依靠事务隔离防止重记
+  - key: C
+    text: 仅在 `fills` 表上保留自增主键 `id`，将事务隔离级别设为 `READ COMMITTED` 并在提交前启用行级排他锁来阻止重复成交写入
+  - key: D
+    text: 在消费端使用 Python `threading.Lock` 包裹“先查后插”的逻辑，将并发写入串行化后再提交入库，从而省去数据库唯一索引维护开销
+  answer:
+  - A
+  explanation: |-
+    **结论：选 A。**
+
+    高并发幂等落库的黄金法则：**不要在应用层用“先查再插（check-then-act）”跟并发赛跑，而是把幂等键的唯一性下沉给数据库引擎的原子唯一约束**。在 `(exchange, exec_id)` 上建 `UNIQUE` 索引并配合 `ON CONFLICT DO NOTHING`（MySQL 用 `INSERT IGNORE` 或 `ON DUPLICATE KEY UPDATE`），即使两个进程在同一微秒插入相同成交，数据库也会只放行一条、幂等忽略另一条，而且只对冲突索引项做极细粒度裁决，不会锁整张表。
+
+    **逐项排除干扰项：**
+    - **B 错**：典型的 TOCTOU（检查与使用间的时间差）竞态——两个进程同时 `SELECT` 都返回“不存在”，紧接着双双 `INSERT`，直接导致重复记账、持仓算翻倍！
+    - **C 错**：自增主键每次插入都会生成不同 `id`，根本不检查业务幂等键 `(exchange, exec_id)` 是否重复，`READ COMMITTED` 隔离级别更无法阻止重复业务数据插入。
+    - **D 错**：`threading.Lock` 只在单个进程内部生效；题目明确是 8 个独立消费进程，跨进程完全互不互斥。
+- id: databases_008
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - window_function
+  - rows_vs_range
+  difficulty: 3
+  title: SQL 窗口帧 RANGE 与 ROWS 的隐蔽陷阱
+  prompt: |-
+    逐笔行情表 `intraday_ticks(symbol, ts, seq, price)` 中，`ts` 为整数毫秒时间戳，同一标的在同一毫秒 `ts` 内可能有多笔成交（用递增序号 `seq` 区分）。研究员想计算「当前这笔成交及之前最近 2 笔成交（共最多 3 笔）的移动均价」，写了如下 SQL：
+
+    ```sql
+    SELECT symbol, ts, seq,
+           AVG(price) OVER (
+             PARTITION BY symbol
+             ORDER BY ts
+             RANGE BETWEEN 2 PRECEDING AND CURRENT ROW
+           ) AS avg3
+    FROM intraday_ticks;
+    ```
+
+    关于这段 SQL，以下判断最准确的是？
+  options:
+  - key: A
+    text: 写法正确；当 `ORDER BY ts` 的列为整数类型时，`RANGE BETWEEN 2 PRECEDING AND CURRENT ROW` 按排序位置向前数 2 条记录，与 `ROWS`
+      语义一致
+  - key: B
+    text: 语义错误：`RANGE` 按 `ts` 值差（`[ts-2, ts]` 毫秒内所有行含同 `ts` 并列行）划窗而非物理笔数；应改为 `ROWS BETWEEN 2 PRECEDING AND
+      CURRENT ROW` 并补 `ORDER BY ts, seq`
+  - key: C
+    text: 语法错误：标准 SQL 中只有累计求和 `SUM()` 与计数 `COUNT()` 允许搭配 `BETWEEN ... PRECEDING` 自定义窗口帧，`AVG()` 只能使用默认全分区窗口
+  - key: D
+    text: 结果仍为当前及前 2 笔的移动均价，区别仅在于 `RANGE` 会先对同一毫秒 `ts` 内的多笔成交按 `price` 去重取均值，再纳入最近 3 笔窗口计算
+  answer:
+  - B
+  explanation: |-
+    **结论：选 B。**
+
+    `ROWS` 和 `RANGE` 的区别是量化写滚动因子 SQL 最常踩的隐蔽大坑：
+    - **`ROWS` 看物理行数**：`ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` 严格往前数 2 行加上当前行（最多 3 行）。同时，由于同一毫秒 `ts` 下有多笔成交，仅写 `ORDER BY ts` 会让同毫秒内行的排列顺序不确定，必须写成 `ORDER BY ts, seq` 保证确定性。
+    - **`RANGE` 看排序列的数值差**：`RANGE BETWEEN 2 PRECEDING AND CURRENT ROW` 实际圈进的是所有满足 `cur.ts - 2 <= row.ts <= cur.ts` 的行！如果在那 2 毫秒里成交了 50 笔，它就把 50 笔全平均进去了，而且还会把同 `ts` 下排在当前行后面的并列行也吞进窗口（甚至悄悄引入同毫秒内的未来笔！）。顺便提醒：如果你只写 `OVER (PARTITION BY symbol ORDER BY ts)` 而省略帧子句，SQL 默认用的恰恰也是 **`RANGE`** 而不是 `ROWS`！
+
+    **逐项排除干扰项：**
+    - **A 错**：`RANGE` 始终按 `ORDER BY` 列的值域差划窗而非物理行数，只在排序键严格唯一且相邻差值恰为 1 时才碰巧与 `ROWS` 一致，一般场景下语义截然不同。
+    - **C 错**：`AVG()`、`SUM()`、`MIN()`、`MAX()`、`COUNT()` 等聚合窗口函数均支持自定义窗口帧。
+    - **D 错**：`RANGE` 不会做任何去重，而是会把落在该值域区间内的所有行（含并列 peer rows）全部纳入计算。
+- id: databases_009
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - connection_pool
+  - lock_contention
+  - transaction
+  - troubleshooting
+  difficulty: 3
+  title: 数据库连接池耗尽 vs 长事务行锁竞争排障
+  prompt: '交易后台服务高峰期突然大面积报错 `ConnectionPoolTimeout: QueuePool limit of size 20 overflow 10 reached`。值班同学立即排查：数据库机器
+    CPU 仅 12%、磁盘 I/O 很低，但查看 `pg_stat_activity` / `SHOW PROCESSLIST` 发现大量连接停留在 `Waiting for row lock` 和 `idle
+    in transaction`，追查阻塞源头是一个开启数据库事务更新持仓行后、在事务内同步调用外部风控 HTTP 接口（偶发卡顿 30 秒超时）的接口。以下根因判断与优先处理最合理的是？'
+  options:
+  - key: A
+    text: 将应用连接池 `pool_size` 从 20 扩容至 500 并同步调大数据库 `max_connections`，以容纳更多并发事务排队等待，从而消除连接池超时并提升整体吞吐
+  - key: B
+    text: 数据库 CPU 仅 12% 且磁盘 I/O 很低，说明数据库侧负载充裕，阻塞大概率源于应用与数据库间的网络抖动或 TCP 丢包重传，应优先排查网络链路而非事务锁
+  - key: C
+    text: 将数据库事务隔离级别提升为 `SERIALIZABLE`，借助可串行化冲突检测替代普通行锁排队机制，缩短热点持仓行的等待队列并释放连接池槽位
+  - key: D
+    text: 根因是长事务持行锁期间同步调用外部 RPC 导致锁与连接久占不放，连锁耗尽连接池；应将外部 HTTP 移出事务，并配置 `lock_timeout` 与空闲事务超时兜底
+  answer:
+  - D
+  explanation: |-
+    **结论：选 D。**
+
+    这是线上排障最经典的“症状在连接池，病根在长事务与锁竞争”：
+    - **为什么数据库 CPU 很低连接池却爆了？** 因为大家都在**睡觉等锁**（`Waiting for row lock`）或**举着事务发呆等外部 HTTP 返回**（`idle in transaction`），根本没在干活，CPU 当然低！
+    - 只要一个事务持着热点持仓行的排他锁去等 30 秒的外部 RPC，后面所有要改同一行的请求就会立刻排成一条长龙，几秒内把 30 个连接池槽位全占死，连完全无关的查询也借不到连接一起雪崩。
+    - **正确治理**：严格遵守「**事务里只放纯 DB 读写，绝不做外部网络 RPC**」；同时在 DB/会话级加上锁等待超时（`lock_timeout`）和空闲事务超时（`idle_in_transaction_session_timeout`），防止单个异常调用拖死全库。
+
+    **逐项排除干扰项：**
+    - **A 错**：治标不治本甚至火上浇油！把连接池盲目扩到 500，只会让 500 个连接一起卡死在锁队列里，迅速打爆数据库进程内存与上下文切换开销。
+    - **B 错**：CPU 低恰恰符合“锁等待 / 外部 I/O 阻塞”的典型特征，不能仅凭 CPU 低就排除数据库锁问题。
+    - **C 错**：`SERIALIZABLE` 是隔离级别最严、锁/冲突中止开销最高的级别，不仅不能减少冲突，反而会让并发进一步恶化。
+- id: databases_010
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - 'null'
+  - three_valued_logic
+  - not_in
+  difficulty: 2
+  title: NOT IN 遇 NULL 的 SQL 三值逻辑全空陷阱
+  prompt: |-
+    标的池表 `universe(symbol VARCHAR(16))` 共有 5000 只有效股票（均非 `NULL`），风控黑名单表 `blacklist(symbol VARCHAR(16))` 共有 3 行：`('600001')`、`('600002')` 以及 1 行脏数据 `(NULL)`。策略盘前运行以下 SQL 剔除黑名单标的：
+
+    ```sql
+    SELECT symbol
+    FROM universe
+    WHERE symbol NOT IN (SELECT symbol FROM blacklist);
+    ```
+
+    这条 SQL 在标准 SQL（MySQL / PostgreSQL / DuckDB 等）中的实际返回结果与推荐改写方式是？
+  options:
+  - key: A
+    text: 返回 4998 行；SQL 评估 `NOT IN` 时会自动跳过子查询结果集中的 `NULL`，仅剔除 `'600001'` 与 `'600002'`，无需改写语句
+  - key: B
+    text: 返回 0 行；`NOT IN` 含 `NULL` 等价于 `AND symbol <> NULL`，整体恒为 `UNKNOWN` 或 `FALSE`，应改用 `NOT EXISTS` 或子查询加
+      `IS NOT NULL`
+  - key: C
+    text: 直接抛出运行时错误（如空值比较异常）并中止查询执行，因为标准 SQL 禁止将非空列与包含 `NULL` 的子查询集合做 `NOT IN` 比较
+  - key: D
+    text: 返回全部 5000 行；因为子查询包含 `NULL` 会使否定谓词 `symbol <> NULL` 短路求值为 `TRUE`，导致黑名单过滤条件整体失效
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：返回 **0 行**，应改用 `NOT EXISTS` 或在子查询内显式过滤 `WHERE symbol IS NOT NULL`。
+
+    SQL 采用**三值逻辑（`TRUE` / `FALSE` / `UNKNOWN`）**，任何值与 `NULL` 用普通比较运算符（`=`、`<>`、`!=`）比较，结果都不是 `TRUE` 或 `FALSE`，而是 **`UNKNOWN`**。
+    - `x NOT IN (a, b, NULL)` 在语义上等价于 `x <> a AND x <> b AND x <> NULL`。
+    - 无论 `x` 取什么股票代码，`x <> NULL` 永远是 `UNKNOWN`；在三值逻辑里，`TRUE AND UNKNOWN` 结果仍是 `UNKNOWN`（若前面已有 `FALSE` 则为 `FALSE`）。
+    - `WHERE` 子句只放行判定为 **`TRUE`** 的行，结果 5000 只正常股票无一幸免，全军覆没返回 0 行（盘前直接空仓事故！）。
+    - **工程修法**：优先用 `NOT EXISTS (SELECT 1 FROM blacklist b WHERE b.symbol = u.symbol)`（子查询中 `NULL = u.symbol` 为 `UNKNOWN` 导致找不到匹配，从而外层 `NOT EXISTS` 稳稳返回 `TRUE`），或者在 `NOT IN` 子查询中显式保证 `WHERE symbol IS NOT NULL`。
+
+    **逐项辨析干扰项：**
+    - **关于「自动忽略子查询中的 `NULL` 返回 4998 行」**：混淆了 `IN` 与 `NOT IN`——`IN` 等价于 `OR` 连接，`TRUE OR UNKNOWN = TRUE`，所以 `IN` 匹配到正常值时不受 `NULL` 影响；但 `NOT IN` 是 `AND` 连接，一颗 `NULL` 就能毒死整个结果集。
+    - **关于「直接抛运行时异常」**：三值逻辑是 SQL 标准正常行为，数据库不会报错，正因静默返回 0 行才最危险。
+    - **关于「短路退化为 `TRUE` 返回 5000 行」**：逻辑完全说反了，`AND UNKNOWN` 永远无法产生 `TRUE`，结果只会全部被 `WHERE` 滤掉。
+- id: databases_011
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - count
+  - 'null'
+  - aggregation
+  difficulty: 1
+  title: COUNT(*)、COUNT(1)、COUNT(col) 与 COUNT(DISTINCT col) 差异
+  prompt: |-
+    因子表 `alpha_snap` 中共有 5 行记录，字段 `score` 的取值依次为：`10`、`10`、`NULL`、`20`、`NULL`。执行以下查询：
+
+    ```sql
+    SELECT
+      COUNT(*) AS c_star,
+      COUNT(1) AS c_one,
+      COUNT(score) AS c_col,
+      COUNT(DISTINCT score) AS c_dist
+    FROM alpha_snap;
+    ```
+
+    返回的 `(c_star, c_one, c_col, c_dist)` 依次为？
+  options:
+  - key: A
+    text: '`(5, 3, 3, 2)`'
+  - key: B
+    text: '`(5, 5, 3, 3)`'
+  - key: C
+    text: '`(3, 5, 3, 2)`'
+  - key: D
+    text: '`(5, 5, 3, 2)`'
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：返回 **`(5, 5, 3, 2)`**。
+
+    记住 `COUNT` 家族对 `NULL` 的铁律：**不看列值就按行计，指定列就只计非 `NULL`**。
+    1. `COUNT(*)`：统计总行数，哪怕整行所有列全是 `NULL` 也照计不误，结果为 **5**。
+    2. `COUNT(1)`：对每一行把常量非空表达式 `1` 计入，等价于统计总行数（在现代 MySQL / PostgreSQL 优化器里，`COUNT(*)` 与 `COUNT(1)` 语义和性能基本等价，且 `COUNT(*)` 是 SQL 标准专门优化的写法），结果为 **5**。
+    3. `COUNT(score)`：只统计 `score IS NOT NULL` 的行（`10, 10, 20` 共 3 行），自动跳过 2 个 `NULL`，结果为 **3**。
+    4. `COUNT(DISTINCT score)`：先忽略 `NULL`，再对剩余非空值去重（仅剩 `{10, 20}`），结果为 **2**。
+
+    **逐项辨析干扰项：**
+    - **关于 `(5, 3, 3, 2)`**：误以为 `COUNT(1)` 代表“统计第 1 列非空值”；实际上 `1` 是字面量常量而非列序号，永远非 `NULL`。
+    - **关于 `(5, 5, 3, 3)`**：误把 `NULL` 也当成一个独立的去重值算进 `COUNT(DISTINCT score)`；标准 SQL 中聚合函数 `COUNT(DISTINCT col)` 同样先排除 `NULL`（注意这与 `GROUP BY` / `SELECT DISTINCT` 会保留一个 `NULL` 分组不同！）。
+    - **关于 `(3, 5, 3, 2)`**：误以为 `COUNT(*)` 会跳过包含 `NULL` 列的记录，恰恰相反，`COUNT(*)` 只数行本身。
+- id: databases_012
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - window_function
+  - last_value
+  - frame
+  difficulty: 3
+  title: LAST_VALUE 默认窗口帧陷阱
+  prompt: |-
+    日内分钟线表 `bars_1m(symbol, bar_time, close)` 记录了每只股票每天 240 根分钟 K 线（`bar_time` 在同一标的当日内严格递增无重复）。研究员希望在每一行旁边都贴上「该股票当日最后一根 K 线的收盘价 `day_close`」，写了如下 SQL：
+
+    ```sql
+    SELECT
+      symbol,
+      bar_time,
+      close,
+      LAST_VALUE(close) OVER (
+        PARTITION BY symbol
+        ORDER BY bar_time ASC
+      ) AS day_close
+    FROM bars_1m;
+    ```
+
+    这段 SQL 的实际运行结果与正确修法是？
+  options:
+  - key: A
+    text: 正确输出每只股票全天最后一根 K 线的收盘价，因为 `LAST_VALUE` 属于分区级取值函数，即使写有 `ORDER BY` 也会默认覆盖整个 `PARTITION`
+  - key: B
+    text: 语法直接报错，因为 `LAST_VALUE` 属于聚合类窗口函数，必须搭配 `GROUP BY symbol` 或显式指定 `ROWS` 窗口帧后才能通过语法校验
+  - key: C
+    text: 每行 `day_close` 均退化为当前行自身 `close`，因带 `ORDER BY` 时默认帧止于 `CURRENT ROW`；应显式补 `UNBOUNDED FOLLOWING` 帧边界
+  - key: D
+    text: 每行 `day_close` 均等于上一分钟收盘价（首行返回 `NULL`），因为按升序排列时 `LAST_VALUE(close)` 的默认语义与 `LAG(close, 1)` 一致
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：`day_close` 会退化成**当前行自己的 `close`**，必须显式指定全分区窗口帧 `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`（或改写为 `FIRST_VALUE(close) OVER (PARTITION BY symbol ORDER BY bar_time DESC)`）。
+
+    这是标准 SQL 窗口函数里头号隐蔽大坑：
+    - 只要 `OVER (...)` 里写了 `ORDER BY` 却省略帧子句，SQL 默认的窗口帧是 **`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`**（从分区开头到当前行，**绝不往后看**！）。
+    - 对于 `FIRST_VALUE()`，分区第一行本来就在开头，所以默认帧碰巧是对的；
+    - 但对于 `LAST_VALUE()`，当前窗口帧的末尾就是**当前行本身**（若 `bar_time` 有并列则是当前值域的最后一行），所以每行取到的永远是当前时刻的 `close`，压根看不到收盘那一行！
+    - 补上 `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` 才能让窗口帧覆盖整只股票全天 240 行；或者反过来按 `bar_time DESC` 排再用 `FIRST_VALUE(close)`，同样简洁无坑。
+
+    **逐项辨析干扰项：**
+    - **关于「默认覆盖整个 `PARTITION`」**：只有**不写 `ORDER BY`** 时窗口帧才覆盖整个分区；一旦写了 `ORDER BY`，帧终点就收紧到了 `CURRENT ROW`。
+    - **关于「必须搭配 `GROUP BY` 报错」**：`LAST_VALUE` 是窗口函数而非普通分组聚合函数，完全不需要 `GROUP BY`。
+    - **关于「等价于 `LAG(close, 1)` 取上一分钟」**：`LAG` 是偏移函数，取当前行往前数第 $k$ 行；`LAST_VALUE` 取的是当前窗口帧里的最后一行，两者毫无关系。
+- id: databases_013
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - mysql
+  - explain
+  - index
+  - query_plan
+  difficulty: 2
+  title: MySQL EXPLAIN 中 type=index 的真实含义与访问效率分级
+  prompt: 排查一条 3000 万行 MySQL InnoDB 订单表的慢查询时，执行 `EXPLAIN` 发现输出中 `type = index`、`rows = 29850000`、`Extra = Using
+    where; Using index`。一位新同学看到 `type = index` 和 `Using index` 后认为“这已经走了索引快速二分定位，性能问题一定不在 SQL 上”。以下对该执行计划的准确解读是？
+  options:
+  - key: A
+    text: 新同学判断正确，`type = index` 代表命中二级 B+ 树等值点查，访问效率仅次于 `const`，慢查询耗时主要来自网络传输与结果序列化
+  - key: B
+    text: '`type = index` 表示命中了唯一索引或主键查找，单次查询耗时为 $O(1)$，`rows = 29850000` 仅是统计信息未及时 `ANALYZE` 导致的估算偏差'
+  - key: C
+    text: '`type = index` 说明优化器放弃了全部二级索引而改走聚簇索引全表扫描，与 `type = ALL` 在物理读取页数和回表开销上无实质区别'
+  - key: D
+    text: '`type = index` 是全二级索引扫描（虽命中 `Using index` 免回表，略轻于 `ALL`），仍需遍历整棵二级索引近 3000 万条记录，常见于最左前缀或函数失效'
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`type = index` 是**全索引扫描（Full Index Scan）**，在 `EXPLAIN` 访问类型效率梯度里只排在倒数第二（仅略好于全表扫描 `ALL`），绝不是快速 B+ 树二分定位！
+
+    背熟 MySQL `EXPLAIN` 最核心的 `type` 性能梯度（从最优到最差）：
+    `system > const > eq_ref > ref > range > index > ALL`
+    - **`const` / `eq_ref`**：主键或唯一索引等值精准命中至多 1 行。
+    - **`ref`**：普通非唯一二级索引等值匹配。
+    - **`range`**：利用索引做范围定位（`>`、`BETWEEN`、`IN`、`LIKE 'abc%'`）。
+    - **`index`**：从头到尾扫描**整棵二级索引的叶子链表**！为什么优化器选它而不选 `ALL`？因为查询所需列全在二级索引里（`Extra = Using index` 覆盖索引），二级索引树比存整行数据的聚簇索引瘦得多，所以全扫二级索引比全扫表便宜一点，但本质依然是 $O(N)$ 全量扫描（所以 `rows` 高达 2985 万！）。
+
+    **逐项辨析干扰项：**
+    - **关于「代表 B+ 树等值点查、仅次于 `const`」**：把 `index` 和 `eq_ref`/`ref` 混为一谈，被字面单词 `index` 骗了。
+    - **关于「命中唯一主键查找、耗时 $O(1)$」**：主键等值点查的 `type` 是 `const`（或连接里的 `eq_ref`），`rows = 1`，绝不会出现 `type = index` 且 `rows = 2985万`。
+    - **关于「与 `type = ALL` 没有任何物理差异」**：有明显物理差异——`ALL` 扫描的是存满所有列的聚簇索引整表，`index` 扫描的是体积小得多的二级索引树且免回表（`Using index`），但面对 3000 万行依然非常慢，必须调整索引或改写 `WHERE` 使其升级为 `ref`/`range`。
+- id: databases_014
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - mysql
+  - innodb
+  - redo_log
+  - binlog
+  - two_phase_commit
+  difficulty: 3
+  title: InnoDB redo log 与 binlog 两阶段提交（2PC）的一致性原理
+  prompt: MySQL InnoDB 开启 `binlog` 进行主从复制与时间点恢复（PITR）时，事务提交内部采用 **`redo log` 与 `binlog` 的两阶段提交（`redo prepare
+    -> 写 binlog -> redo commit`）**。假设取消两阶段提交，改为「先直接把 `redo log` 写成最终提交状态并落盘，再写 `binlog`」，一旦数据库恰好在**写完 `redo
+    log`、尚未写出 `binlog` 的瞬间崩溃重启**，会导致什么严重后果？
+  options:
+  - key: A
+    text: 主库崩溃恢复后会因缺少 `binlog` 确认而自动回滚该事务，但从库已提前拉取并重放了变更，导致从库多出一条数据
+  - key: B
+    text: 主从数据仍保持一致，因为从库在重连发现 `binlog` 断点缺失时，会自动读取主库的物理 `redo log` 补齐未同步事务
+  - key: C
+    text: 主库重启后凭 `redo log` 恢复出该已提交变更，但 `binlog` 缺失该记录，导致从库同步或 `binlog` 恢复出的备份库永久丢失这笔变更
+  - key: D
+    text: 只会丢失 `undo log` 中记录的历史快照版本链，影响崩溃前老事务的快照读可见性，但不影响主库与从库的最新数据一致
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：主库靠 `redo log` 恢复出这笔已提交修改，但 `binlog` 漏记了它，结果主库有、从库/备份恢复库没有，酿成**主从数据永久分叉**！
+
+    把两阶段提交（2PC）拆成两半看就能一辈子记住：
+    1. **`redo log` 负责主库崩溃恢复（物理 WAL，保证 D 持久性）**；**`binlog` 负责主从复制与时间点恢复 PITR（Server 层逻辑日志）**。两者必须同生共死！
+    2. 如果不用 2PC：
+       - **先写完 `redo` 再写 `binlog`**，中间崩了 → 主库恢复出新数据，从库/备份没收到 → **主多从少**（本题场景）。
+       - **先写完 `binlog` 再写 `redo`**，中间崩了 → 主库没落 `redo` 所以恢复后没有这笔修改，但 `binlog` 已经传给从库执行了 → **主少从多**。
+    3. **两阶段提交怎么解决？**
+       - 第 1 阶段：InnoDB 把 `redo log` 刷盘并标记为 **`prepare`** 状态（带上事务唯一 `XID`）；
+       - 第 2 阶段：Server 层把 `binlog` 刷盘（同样带 `XID`）；
+       - 第 3 阶段：InnoDB 在 `redo log` 中打上 **`commit`** 标记。
+       崩溃恢复时，凡是看到处于 `prepare` 状态的 `redo log`，MySQL 就拿它的 `XID` 去查 `binlog`：如果 `binlog` 里完整存在该事务就自动提交，否则直接回滚！无论在哪一步断电，主库与 `binlog` 永远严格一致。
+
+    **逐项辨析干扰项：**
+    - **关于「主库回滚、从库多出数据」**：这是**相反顺序**（先写 `binlog` 再写 `redo log` 中间崩溃）才会发生的现象。
+    - **关于「从库直接读主库物理 `redo log`」**：错误！`redo log` 是 InnoDB 引擎层的循环覆写物理页日志，MySQL 主从复制严格基于 Server 层的 `binlog` 而不是 `redo log`。
+    - **关于「只丢 `undo log` 不影响主从一致」**：错误，主库数据已经持久化而 `binlog` 缺失，主从数据直接分叉。
+- id: databases_015
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - mysql
+  - innodb
+  - primary_key
+  - uuid
+  - page_split
+  difficulty: 2
+  title: UUIDv4 随机主键引发 InnoDB 页分裂与二级索引膨胀
+  prompt: 交易流水表 `order_events` 建有 4 个二级索引，日增 500 万行。架构升级时某团队把主键从自增 `BIGINT`（8 字节）改成了随机生成的 `CHAR(36)` **UUIDv4**，上线一周后发现写入吞吐暴跌、磁盘空间翻倍、Buffer Pool 缓存命中率明显下降。以下根因分析与更优替代方案最准确的是？
+  options:
+  - key: A
+    text: InnoDB 聚簇索引仅支持自增整型主键，改用 `CHAR(36)` 字符串主键会迫使引擎退化为无聚簇索引的堆表存储，导致每次写入与二级索引查找均需扫堆
+  - key: B
+    text: UUIDv4 的性能瓶颈在于应用侧生成加密级随机数的 CPU 耗时过高，改为提前在内存中批量预生成 UUIDv4 池后，写入吞吐与磁盘占用即可恢复正常
+  - key: C
+    text: '`CHAR(36)` 定长填充放大了页内空洞，将主键类型改为变长 `VARCHAR(36)` 并开启行压缩即可消除随机插入引发的 B+ 树页分裂与空间膨胀'
+  - key: D
+    text: 随机 UUIDv4 不断向聚簇索引历史页乱插，引发高频页分裂与 Buffer Pool 抖动，且 36 字节胖主键拖累全部 4 个二级索引膨胀；宜改用趋势递增 BIGINT 或 `BINARY(16)`
+      UUIDv7
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：随机 `CHAR(36)` UUIDv4 同时踩中 InnoDB 聚簇索引的**三大死穴**——「随机乱插引发页分裂 + 破坏 Buffer Pool 热点局部性 + 36 字节胖主键拖累所有二级索引膨胀」；分布式场景应改用趋势递增的 64 位整数（Snowflake/发号器）或时间有序的 `BINARY(16)` **UUIDv7**。
+
+    拆开物理细节看为什么差距能达到数倍：
+    1. **页分裂与碎片**：自增 `BIGINT` / 时间有序 `UUIDv7` 永远往 B+ 树最右侧叶子页顺序追加，页填充率高达 ~90% 以上，写热点集中在少数最新页里；而随机 `UUIDv4` 像撒胡椒面一样随机落向几百 GB 的历史旧页，目标页已满就必须触发**页分裂**（分配新页、搬运一半数据、更新父节点指针），不仅放大写 I/O，还让大量叶子页半空（填充率跌到 50%~70%）。
+    2. **Buffer Pool 抖动**：随机插入不断把早已冷掉的历史旧页从磁盘读入 Buffer Pool，挤掉真正热乎的盘中活跃页，缓存命中率直线下降。
+    3. **二级索引全面膨胀**：InnoDB 每个二级索引叶子都必须挂一份主键！主键从 8 字节涨到 36 字节（若 utf8mb4 甚至更多），4 个二级索引每一行都要多存上百字节，树更高、内存装得更少。
+
+    **逐项辨析干扰项：**
+    - **关于「退化为无索引堆表」**：InnoDB 任何显式主键（包括字符串）依然严格按主键组织聚簇索引 B+ 树，不会退化为堆表，恰恰是因为强行按随机字符串维持聚簇有序才会剧烈页分裂！
+    - **关于「仅因生成随机数的 CPU 耗时过高」**：生成 UUIDv4 只需几十纳秒，真正压垮数据库的是磁盘随机 I/O、页分裂和索引体积膨胀，预生成毫无帮助。
+    - **关于「改为 `VARCHAR(36)` 可消除页分裂」**：UUID 字符串长度固定 36 字符，`VARCHAR(36)` 反而多 1 字节长度前缀，既没变短也没变有序，页分裂丝毫不会减少。
+- id: databases_016
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - postgresql
+  - distinct_on
+  - row_number
+  - index
+  difficulty: 2
+  title: PostgreSQL DISTINCT ON 的排序前缀约束与与 ROW_NUMBER() 对比
+  prompt: |-
+    PostgreSQL 行情快照表 `quotes(symbol, ts, bid1, ask1)` 建有联合索引 `idx_sym_ts (symbol ASC, ts DESC)`。工程师想取出全市场每只标的**最新时刻**的那一条盘口报价，并按 `ts DESC` 输出，尝试写了如下 SQL：
+
+    ```sql
+    SELECT DISTINCT ON (symbol) symbol, ts, bid1, ask1
+    FROM quotes
+    ORDER BY ts DESC, symbol ASC;
+    ```
+
+    关于这条 SQL 的执行行为以及 `DISTINCT ON` 与 `ROW_NUMBER()` 的工程对比，以下说法正确的是？
+  options:
+  - key: A
+    text: 该 SQL 合法且优化器可借 `idx_sym_ts` 一次流式去重，先按全局 `ts DESC` 排序并保留每个 `symbol` 首次出现的最新一条盘口报价
+  - key: B
+    text: 该 SQL 不会报错，但因 `ORDER BY` 首列与 `DISTINCT ON` 不一致，PostgreSQL 会忽略 `ts DESC` 并按堆表扫描顺序为每只标的任挑一条记录
+  - key: C
+    text: '`DISTINCT ON (symbol)` 属于 ANSI SQL 窗口扩展语法，在 MySQL 8.0 与 PostgreSQL 中均可免改写执行，且与 `ROW_NUMBER()` 执行计划相同'
+  - key: D
+    text: 该 SQL 直接报错——PostgreSQL 要求 `DISTINCT ON (...)` 必须与 `ORDER BY` 最左前缀一致；应写 `ORDER BY symbol ASC, ts DESC`（契合索引），需按时间展示再套外层排序
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：PostgreSQL 的 `DISTINCT ON (expr1, ...)` 严格要求 `ORDER BY` 子句的**最左列前缀必须与 `DISTINCT ON` 列表一致**，因此 `ORDER BY ts DESC, symbol ASC` 会直接报 `SELECT DISTINCT ON expressions must match initial ORDER BY expressions` 错误！
+
+    拆解 `DISTINCT ON` 与 `ROW_NUMBER()` 的异同：
+    1. **正确写法**：
+       ```sql
+       SELECT * FROM (
+         SELECT DISTINCT ON (symbol) symbol, ts, bid1, ask1
+         FROM quotes
+         ORDER BY symbol ASC, ts DESC
+       ) latest
+       ORDER BY ts DESC;
+       ```
+    2. **为什么这么设计？** `DISTINCT ON (symbol)` 的底层物理执行是按 `symbol` 排好序（或直接利用 `(symbol ASC, ts DESC)` 索引顺序扫描）后做 **Unique 算子**，每进入一个新的 `symbol` 分组就吐出第一行并跳过该组剩余行，因此不需要像 `ROW_NUMBER()` 那样先套一层 CTE/子查询再写 `WHERE rn = 1`；在 PostgreSQL 里通常语法更简洁且内存开销略低。
+    3. **可移植性注意**：`DISTINCT ON` 是 PostgreSQL（及 DuckDB 等）扩展语法，标准跨库场景（如 MySQL 8.0 / Oracle）仍应使用 `ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY ts DESC)`。
+
+    **逐项辨析干扰项：**
+    - **关于「合法且直接按 `ts DESC` 输出」**：违背了 `DISTINCT ON` 的最左 `ORDER BY` 前缀强约束，解析/规划阶段就会直接报错拒绝执行。
+    - **关于「忽略 `ts DESC` 随机挑行」**：PostgreSQL 不会静默忽略错误排序键，而是直接抛出明确的语法语义校验错误。
+    - **关于「是 ANSI 标准 SQL，MySQL 8.0 直接兼容」**：MySQL 并不支持 `DISTINCT ON` 语法，跨库代码写 `ROW_NUMBER()` 才具备可移植性。
+- id: databases_017
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - window_function
+  - ntile
+  - quantile
+  - factor
+  difficulty: 2
+  title: NTILE(k) 因子五分位分桶的余数分配规则与同分跨桶陷阱
+  prompt: 某截面因子回测需要对当日 12 只股票按 `ORDER BY factor_val DESC` 用 `NTILE(5) OVER (ORDER BY factor_val DESC)` 划分为
+    5 个等人数分位组（1 为最高组、5 为最低组）。已知这 12 只股票中，排名第 3 和第 4 的两只股票具有**完全相同的 `factor_val = 0.80`**。以下关于 `NTILE(5)` 行为的描述正确的是？
+  options:
+  - key: A
+    text: 5 个桶的数量依次为 `3, 3, 2, 2, 2`（余数 2 优先分给靠前的桶），且第 3、4 只同分股票会被按物理行序硬拆进桶 1 和桶 2，未补次排序键时归属不确定
+  - key: B
+    text: 5 个桶的数量依次为 `2, 2, 2, 3, 3`（余数补入编号靠后的桶），且遇到相同 `factor_val` 时 `NTILE(5)` 会将并列股票一并归入同一个分位桶
+  - key: C
+    text: 因 12 无法被 5 整除，`NTILE(5)` 会先按整除容量每桶分配 2 只股票，并将排名最末的 2 只股票标记为 `NULL` 移出分位组以维持五组严格等量
+  - key: D
+    text: '`NTILE(5)` 会按 `factor_val` 的最大最小值跨度做 5 段等宽直方图切分，因此各桶内股票数量会随得分偏态分布而悬殊（如 `8, 1, 1, 1, 1`）'
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：`NTILE(k)` 按总行数 $N$ 均分，$q = \lfloor N/k \rfloor$、余数 $r = N \bmod k$，前 $r$ 个桶各分 $q+1$ 行、后 $k-r$ 个桶各分 $q$ 行；且 **`NTILE` 按物理行序硬切，不顾及排序键并列值**！
+
+    对本题 $N=12, k=5$ 验证：
+    1. **桶容量分布**：$12 = 5 \times 2 + 2$，所以前 2 个桶（桶 1、桶 2）各拿 **3** 只，后 3 个桶（桶 3、桶 4、桶 5）各拿 **2** 只，即 **`3, 3, 2, 2, 2`**。
+    2. **量化因子分层的经典坑（同分跨桶）**：桶 1 拿走第 1、2、3 行，桶 2 拿走第 4、5、6 行。第 3 行和第 4 行虽然 `factor_val` 都是 `0.80`，但一个进了顶层多头桶 1，一个掉进桶 2！如果底层没有补确定性次排序键（如 `ORDER BY factor_val DESC, symbol ASC`），每次重跑谁进多头桶还会漂移；对离散因子（如分析师评级、整数打分）做分层研究时，往往更应结合 `PERCENT_RANK()` / `CUME_DIST()` 或业务阈值分组。
+
+    **逐项辨析干扰项：**
+    - **关于「桶量为 `2, 2, 2, 3, 3` 且同分合并」**：SQL 标准明确规定多出来的余数行优先分配给编号较小的靠前桶，且 `NTILE` 从不为了同分打破桶大小上限。
+    - **关于「丢弃或将最末 2 只股票标为 `NULL`」**：窗口函数不会删除或弃置输入行，输出行数恒等于输入行数 12，且每行均落入 `1..5` 有效桶号。
+    - **关于「按数值等宽切分导致 `8, 1, 1, 1, 1`」**：那是 `WIDTH_BUCKET`（等宽分箱）的语义，而 `NTILE` 是**等频（按行数）分桶**，任意两桶大小之差绝不超过 1。
+- id: databases_018
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - window_function
+  - percent_rank
+  - cume_dist
+  difficulty: 3
+  title: PERCENT_RANK() 与 CUME_DIST() 在含并列分截面中的精确计算
+  prompt: |-
+    某截面共有 5 只股票，其当日评分如下：
+
+    | `symbol` | `score` |
+    | :--- | :---: |
+    | A | 90 |
+    | B | 80 |
+    | C | 80 |
+    | D | 70 |
+    | E | 60 |
+
+    执行以下窗口查询：
+    ```sql
+    SELECT
+      symbol,
+      PERCENT_RANK() OVER (ORDER BY score DESC) AS pct_rank,
+      CUME_DIST()    OVER (ORDER BY score DESC) AS cume_dist
+    FROM scores;
+    ```
+
+    请问股票 **B（`score = 80`）** 对应的 `(pct_rank, cume_dist)` 精确取值依次为？
+  options:
+  - key: A
+    text: '`(0.20, 0.40)`'
+  - key: B
+    text: '`(0.25, 0.40)`'
+  - key: C
+    text: '`(0.25, 0.60)`'
+  - key: D
+    text: '`(0.50, 0.60)`'
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：股票 B 的 `PERCENT_RANK()` = **`0.25`**，`CUME_DIST()` = **`0.60`**。
+
+    牢记 SQL 标准中这两个分布窗口函数的精确闭式公式（设分区总行数 $N = 5$）：
+    1. **`PERCENT_RANK()`** $= \dfrac{\text{RANK}() - 1}{N - 1}$（值域 $[0, 1]$，仅 1 行时定义为 0）：
+       - 先求各行 `RANK()`（按 `score DESC`）：A=1、B=2、C=2、D=4、E=5。
+       - 股票 B 的 $\text{RANK} = 2$，代入得 $\dfrac{2 - 1}{5 - 1} = \dfrac{1}{4} = \mathbf{0.25}$（同分的 C 也是 `0.25`）。
+    2. **`CUME_DIST()`** $= \dfrac{\text{分区中排在当前行之前或与当前行并列（peer）的总行数}}{N}$（值域 $(0, 1]$）：
+       - 在 `ORDER BY score DESC` 下，与 B（`score = 80`）相比排在前面或并列的行共有 **A(90)、B(80)、C(80)** 这 **3 行**！
+       - 因此 B（以及同分的 C）的 `CUME_DIST()` $= \dfrac{3}{5} = \mathbf{0.60}$！
+
+    完整 5 行对照表一目了然：
+    - `A (90)`：`pct_rank = 0.00`, `cume_dist = 0.20`
+    - `B (80)`：`pct_rank = 0.25`, `cume_dist = 0.60`
+    - `C (80)`：`pct_rank = 0.25`, `cume_dist = 0.60`
+    - `D (70)`：`pct_rank = 0.75`, `cume_dist = 0.80`
+    - `E (60)`：`pct_rank = 1.00`, `cume_dist = 1.00`
+
+    **逐项辨析干扰项：**
+    - **关于 `(0.20, 0.40)`**：错把 `PERCENT_RANK` 分母当成 $N=5$，又漏算了并列同行 C。
+    - **关于 `(0.25, 0.40)`**：算对了 `PERCENT_RANK`，但算 `CUME_DIST` 时错误地按行号 `2/5 = 0.40` 计算，忽略了 `CUME_DIST` 必须把所有相同排序键的 peer 行（含 C）一并计入分子！
+    - **关于 `(0.50, 0.60)`**：错用 `(3-1)/4 = 0.50` 算成了同分末尾位置而非 `RANK()` 起始位置。
+- id: databases_019
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - case_when
+  - conditional_aggregation
+  - pivot
+  - count
+  difficulty: 1
+  title: CASE WHEN 条件聚合透视中 COUNT(... ELSE 0) 的静默错算
+  prompt: |-
+    逐笔成交表 `fills(symbol, side, amount)` 中，股票 `'600519'` 当日共有 5 笔成交：3 笔买入（`side = 'B'`，每笔 `amount = 100`），2 笔卖出（`side = 'S'`，每笔 `amount = 200`）。某同学为了单次扫描透视出买卖笔数与成交额，写了如下 SQL：
+
+    ```sql
+    SELECT
+      symbol,
+      COUNT(CASE WHEN side = 'B' THEN 1 ELSE 0 END) AS buy_cnt,
+      SUM(CASE WHEN side = 'B' THEN amount ELSE 0 END) AS buy_amt,
+      COUNT(CASE WHEN side = 'S' THEN 1 END) AS sell_cnt
+    FROM fills
+    WHERE symbol = '600519'
+    GROUP BY symbol;
+    ```
+
+    这条 SQL 返回的 `(buy_cnt, buy_amt, sell_cnt)` 依次为？
+  options:
+  - key: A
+    text: '`(5, 300, 2)`——因为 `COUNT(expr)` 统计所有非 `NULL` 行，`ELSE 0` 中的 `0` 同样非空，导致 `buy_cnt` 把卖出笔数也全算进去了'
+  - key: B
+    text: '`(3, 300, 2)`——因为 `COUNT` 会自动把表达式结果 `0` 当作 `FALSE` 跳过不计'
+  - key: C
+    text: '`(3, 300, NULL)`——因为 `sell_cnt` 缺少 `ELSE` 分支，遇不匹配行会令整个 `COUNT` 感染成 `NULL`'
+  - key: D
+    text: '`(5, 700, 5)`——因为 `CASE WHEN` 无法与 `GROUP BY` 同时使用，所有条件都会退化为全组统计'
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：返回 **`(5, 300, 2)`**！`COUNT(CASE WHEN ... THEN 1 ELSE 0 END)` 是 SQL 透视（Pivot）写作里最高发的静默 Bug。
+
+    记住 `COUNT(expr)` 与 `SUM(expr)` 在条件聚合里的黄金区别：
+    - **`COUNT(expr)` 只认 `NULL` 与非 `NULL`**，不认 `0` 与 `1`！无论是 `1`、`0`、空字符串 `''` 还是 `FALSE`，统统属于非 `NULL`，全都会被 `COUNT` 计入 +1！因此 `buy_cnt` 对 5 行返回了 3 个 `1` 和 2 个 `0`，全是非空，计数直接变成 **5**！
+    - **`sell_cnt` 反而是对的**：省略 `ELSE` 分支时，`CASE WHEN` 默认返回 `NULL`，而 `COUNT` 自动忽略 `NULL`，于是只计入 2 笔卖出，得到 **2**。
+    - **`buy_amt` 也是对的**：`SUM` 累加数值时，不满足条件返回 `0`（或 `NULL`）不影响求和，3 笔买入合得 **300**（区别在于若全组无买单，`ELSE 0` 返回 `0` 而省略 `ELSE` 返回 `NULL`）。
+    - **正确透视计数写法**：`COUNT(CASE WHEN side = 'B' THEN 1 END)`、`SUM(CASE WHEN side = 'B' THEN 1 ELSE 0 END)`，或在 PostgreSQL / DuckDB 中用更优雅的标准语法 `COUNT(*) FILTER (WHERE side = 'B')`。
+
+    **逐项辨析干扰项：**
+    - **关于「`COUNT` 自动跳过 `0`」**：把 `COUNT` 错当成了 `SUM` 或布尔计数，SQL 中 `0 IS NOT NULL` 为真，一定会被 `COUNT` 计入。
+    - **关于「缺少 `ELSE` 会让 `COUNT` 变成 `NULL`」**：聚合函数 `COUNT` 会跳过 `NULL` 值而非被 `NULL` 传染（即便全组全是 `NULL`，`COUNT(col)` 返回的也是 `0` 而非 `NULL`！）。
+    - **关于「`CASE WHEN` 不能与 `GROUP BY` 同用」**：`SUM/COUNT(CASE WHEN ...)` 正是标准 SQL 实现单趟行列透视（Conditional Aggregation）的经典范式。
+- id: databases_020
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_semantics_window
+  tags:
+  - sql
+  - cross_join
+  - full_outer_join
+  - self_join
+  - reconciliation
+  difficulty: 2
+  title: CROSS JOIN、FULL OUTER JOIN 与 SELF JOIN 的工程语义及性能边界
+  prompt: 在量化数据面板构造与盘后持仓对账 SQL 开发中，关于 `CROSS JOIN`、`FULL OUTER JOIN` 和 `SELF JOIN` 的使用与陷阱，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 用 `trading_calendar CROSS JOIN universe` 可一次性生成完整的 `(trade_date, symbol)` 笛卡尔面板骨架，再 `LEFT JOIN` 稀疏行情或事件表以防停牌日缺行；但在大表上误写无关联条件或漏
+      `WHERE` 裁剪的 `CROSS JOIN` 会触发 $M \times N$ 行数爆炸
+  - key: B
+    text: 在内部持仓表 `a` 与券商托管表 `b` 做 `a FULL OUTER JOIN b ON a.symbol = b.symbol` 对账时，直接 `SELECT a.symbol, a.qty,
+      b.qty` 即可保证仅存在于券商侧的标的也正常显示其代码
+  - key: C
+    text: 在 `a FULL OUTER JOIN b ON a.symbol = b.symbol` 后，配合 `COALESCE(a.symbol, b.symbol)` 投影标的，并以 `WHERE
+      a.qty IS DISTINCT FROM b.qty`（或 `COALESCE(a.qty, 0) <> COALESCE(b.qty, 0)`）过滤，可一条 SQL 抓全“内有外无、外有内无、两边数量不平”三类对账差异
+  - key: D
+    text: 用自连接 `SELF JOIN` 生成同行业无序股票对时，使用 `t1.symbol < t2.symbol` 可同时剔除自配对 `(A, A)` 与镜像重复对 `(B, A)`；而若是计算单只股票相邻交易日的涨跌幅，通常应优先用窗口函数
+      `LAG()` 而非按日期范围做自连接，以避免平方级连接开销
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：精准把握三类连接的经典用途与防坑法则——`CROSS JOIN` 建稠密网格防漏行、`FULL OUTER JOIN` 做双向对账用 `COALESCE` + `IS DISTINCT FROM`、以及 `SELF JOIN` 去重配对与相邻行改 `LAG()` 优化。
+
+    - **「`CROSS JOIN` 构造 `(trade_date, symbol)` 骨架与防爆炸」正确**：这是量化面板对齐的标准起手式，但务必先裁剪 `calendar` 与 `universe` 的有效范围（如上市/退市区间），避免无谓的亿级笛卡尔积。
+    - **「`FULL OUTER JOIN` + `COALESCE` + `IS DISTINCT FROM` 一网打尽三类差异」正确**：注意如果写成普通 `WHERE a.qty <> b.qty`，当一边为 `NULL`（单边缺失持仓！）时 `NULL <> 100` 结果为 `UNKNOWN`，反而把最严重的单边漏单滤掉了！`IS DISTINCT FROM`（或在 `COALESCE(..., 0)` 后比较）把 `NULL` 与非空视为不等，完美捕获全部三类差异。
+    - **「`SELF JOIN` 用 `<` 去自环与镜像，相邻行差优先 `LAG()`」正确**：`t1.symbol < t2.symbol` 是 SQL 构造无序组合对 $\binom{n}{2}$ 的经典技巧；而相邻行对比用 `LAG()` 只需 $O(N \log N)$ 排序一趟扫描，比自连接省力得多。
+
+    **排除干扰项：**
+    - **关于「直接 `SELECT a.symbol` 保证券商独有标的也显示代码」**：错误！对仅存在于右表 `b` 的行，左表 `a` 所有列均为 `NULL`，因此 `a.symbol` 输出的是 `NULL`，必须写 `COALESCE(a.symbol, b.symbol)`。
+- id: databases_021
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_pit_analytics
+  tags:
+  - sql
+  - locf
+  - forward_fill
+  - window_function
+  - lookahead_bias
+  difficulty: 3
+  title: 交易日历缺口补齐与严格无未来函数的 SQL 前向填充（LOCF）
+  prompt: 将 `(trading_calendar CROSS JOIN universe)` 左连接日行情表后得到面板 `panel(symbol, trade_date, close)`，停牌日的 `close`
+    为 `NULL`。现在需要在 **PostgreSQL / MySQL 8.0**（暂不依赖 `LAST_VALUE ... IGNORE NULLS` 语法）中实现严格的 **LOCF（Last Observation
+    Carried Forward，前向填充）**——即停牌日沿用**此前最近一个非空交易日的 `close`**，且上市前无历史价时保持 `NULL`、**绝不引入未来函数**。以下纯标准 SQL 方案完全正确的是？
+  options:
+  - key: A
+    text: 直接写 `COALESCE(close, LEAD(close, 1) OVER (PARTITION BY symbol ORDER BY trade_date))` 补齐缺失收盘价，可从相邻非空交易日承接价格并避免子查询
+  - key: B
+    text: 先按 `symbol` 按日计算累积非空计数 `grp = COUNT(close) OVER (... ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT
+      ROW)` 分岛，再按 `(symbol, grp)` 取岛内 `MAX(close)` 完成无前视前向填充
+  - key: C
+    text: 直接写 `COALESCE(close, FIRST_VALUE(close) OVER (PARTITION BY symbol ORDER BY trade_date))`，在按日期升序的默认窗口帧内自动把最近一次非空收盘价向后顺延
+  - key: D
+    text: 使用 `COALESCE(close, AVG(close) OVER (PARTITION BY symbol))` 对同标的全样本非空收盘价取均值填补停牌日 `NULL`，既无前视偏差又能保持序列连续性
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：在不支持 `IGNORE NULLS` 的关系库（PostgreSQL / MySQL 8.0）中，**「累积 `COUNT(col)` 分岛 + 岛内 `MAX(col)`」** 是实现严格无未来函数 SQL 前向填充（LOCF）的教科书级技巧！
+
+    用一个小例子手推一遍，立刻惊叹它的巧妙：
+    假设某股票 6 个交易日的 `close` 依次为 `[NULL, 10.0, NULL, NULL, 12.5, NULL]`：
+    - **第一步**：`COUNT(close) OVER (PARTITION BY symbol ORDER BY trade_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` 因为 `COUNT(col)` **只对非空值 +1**，算出的岛编号 `grp` 依次为：
+      `[0, 1, 1, 1, 2, 2]`！
+    - 观察每一个岛 `(symbol, grp)` 里的 `close` 值：
+      - `grp = 0`（首次有价之前）：`[NULL]` → `MAX(close)` = **`NULL`**（无未来泄漏！）
+      - `grp = 1`：`[10.0, NULL, NULL]` → 岛内**有且仅有 1 个非空值** `10.0` → `MAX(close)` = **`10.0`**！
+      - `grp = 2`：`[12.5, NULL]` → 岛内有且仅有 1 个非空值 `12.5` → `MAX(close)` = **`12.5`**！
+    - 最终输出：`[NULL, 10.0, 10.0, 10.0, 12.5, 12.5]`——100% 精确 LOCF，仅需两次窗口扫描、零自连接、严格无未来函数！（若使用 DuckDB / ClickHouse / Snowflake，则也可直接用原生 `LAST_VALUE(close IGNORE NULLS) OVER (...)`。）
+
+    **逐项辨析干扰项：**
+    - **关于「用 `LEAD(close, 1)` 填补」**：致命未来函数！`LEAD` 偷看了明天复牌后的价格，而且连续停牌两天时第 1 天还是 `NULL`。
+    - **关于「`FIRST_VALUE(close)`」**：它在全周期永远只取**分区第一行**（若首日为 `NULL` 更是全填 `NULL`，若首日是 10 元则三年后停牌也填回 3 年前的 10 元！）。
+    - **关于「全周期 `AVG(close)`」**：直接用包含未来多年行情的全局均值填充历史停牌价，严重未来函数泄漏且破坏价格连续性。
+- id: databases_022
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_pit_analytics
+  tags:
+  - sql
+  - keyset_pagination
+  - composite_cursor
+  - tuple_comparison
+  difficulty: 2
+  title: 复合排序键（ts, id）键集分页的逻辑陷阱与元组比较写法
+  prompt: 实盘成交流水表 `fills(ts BIGINT, id BIGINT, symbol VARCHAR(16), qty INT)` 建有联合索引 `idx_ts_id(ts, id)`，同一毫秒
+    `ts` 内存在多笔不同 `id` 的成交，且分布式发号使较新 `ts` 的 `id` 偶尔略小于旧 `ts` 的 `id`。增量同步脚本按 `ORDER BY ts ASC, id ASC LIMIT 1000`
+    分页拉取，上一页最后一条为 `(:last_ts, :last_id)`。下列翻页 `WHERE` 条件中，**既绝不漏行/重行（即便并发插入较早记录）、又能高效走 `idx_ts_id` 索引**的是？
+  options:
+  - key: A
+    text: '`WHERE (ts, id) > (:last_ts, :last_id)`'
+  - key: B
+    text: '`WHERE ts > :last_ts AND id > :last_id`'
+  - key: C
+    text: '`WHERE ts >= :last_ts AND id > :last_id`'
+  - key: D
+    text: '`WHERE ts > :last_ts OR id > :last_id`'
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：复合排序键 `(ts, id)` 的键集分页（Keyset / Seek Pagination）必须使用**字典序元组比较 `(ts, id) > (:last_ts, :last_id)`**（逻辑等价于 `ts > :last_ts OR (ts = :last_ts AND id > :last_id)`）！
+
+    逐个击破其他三种看似直觉、实则全错的常见手写 Bug：
+    - **为什么 `(ts, id) > (:last_ts, :last_id)` 是唯一正解？**
+      - 严格按照 `(ts ASC, id ASC)` 字典序定义下一条起点：要么时间戳严格更晚（`ts > :last_ts`，此时不管 `id` 大小统统拉出），要么同毫秒但 `id` 严格更大（`ts = :last_ts AND id > :last_id`）；
+      - PostgreSQL 和 MySQL 8.0+ 对行值元组比较 `(ts, id) > (?, ?)` 都能原生直接走联合索引 `idx_ts_id(ts, id)` 做单次 B+ 树范围定位！
+      - 即使拉取期间历史页有删除或新插入比 `:last_ts` 更早的数据，游标也不会像 `OFFSET` 那样发生行号漂移导致重复拉或漏拉。
+
+    **逐项辨析干扰项：**
+    - **关于「`WHERE ts > :last_ts AND id > :last_id`」**：双重漏数据！既漏掉了当前毫秒 `:last_ts` 还没拉完的剩余行（因为用了 `ts >`），又漏掉了后续新毫秒里任何 `id <= :last_id` 的行！
+    - **关于「`WHERE ts >= :last_ts AND id > :last_id`」**：依然漏数据！后续新毫秒 `ts > :last_ts` 中只要出现 `id <= :last_id` 的记录，就会被 `AND id > :last_id` 无情丢弃！
+    - **关于「`WHERE ts > :last_ts OR id > :last_id`」**：重复拉历史旧数据！哪怕某条记录是昨天旧的 `ts < :last_ts`，只要它碰巧 `id > :last_id`，就会被 `OR` 反复捞出来！
+- id: databases_023
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_pit_analytics
+  tags:
+  - sql
+  - asof_join
+  - pit
+  - duckdb
+  - microstructure
+  difficulty: 2
+  title: ASOF JOIN 在逐笔成交与 L1 盘口对齐中的语义与同毫秒防前视边界
+  prompt: 在 DuckDB / ClickHouse 中，需要将 1 亿行逐笔成交表 `trades(symbol, trade_ts, price)` 与 5 亿行 L1 盘口快照表 `quotes(symbol,
+    quote_ts, bid1, ask1)` 对齐，为每笔成交贴上**成交前最新一笔有效盘口报价**（若某成交前尚无报价则保留成交、报价列置 `NULL`）。关于 `ASOF LEFT JOIN` 的实现原理与不等号边界选择，以下说法最准确的是？
+  options:
+  - key: A
+    text: '`ASOF JOIN` 底层仍需先执行非等值范围 `LEFT JOIN` 物化全部历史匹配对再按时间去重，内存开销与普通范围连接配合 `ROW_NUMBER()` 基本一致，主要作用是简化 SQL
+      书写'
+  - key: B
+    text: 应将连接条件写成 `ABS(t.trade_ts - q.quote_ts) <= 100`，当成交前恰好缺少盘口更新时可取成交后 100 毫秒内最近一条报价补齐，从而减少空值行
+  - key: C
+    text: '`ASOF LEFT JOIN` 允许在 `ON` 子句中同时声明多个有序不等式范围键（如同时按 `quote_ts <= trade_ts` 与 `bid1 <= price` 取各自最近匹配），以满足多维对齐需求'
+  - key: D
+    text: '`ASOF LEFT JOIN` 按 `(symbol, ts)` 排序后以单趟线性归并查找每笔成交的最近盘口，避免了范围连接的中间行膨胀；若同毫秒盘口可能反映成交后状态，还需评估用严格 `<`
+      防微秒级前视泄漏'
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：`ASOF LEFT JOIN` 专为时序非精确对齐而生——底层采用排序后双指针归并（Merge Scan），时间复杂度 $O((N+M)\log)$、无需物化海量中间历史匹配对；同时在高频微观结构回测中，必须警惕 `<=` vs `<` 的同时间戳前视边界！
+
+    对比传统 SQL 与 `ASOF JOIN` 的数量级差距：
+    - **传统 `LEFT JOIN` + `ROW_NUMBER()`**：每笔成交都去匹配当天早于它的全部数万条盘口，1 亿 × 数万 = 万亿级中间行，直接把内存和磁盘临时空间撑爆！
+    - **`ASOF LEFT JOIN`**：
+      ```sql
+      SELECT t.symbol, t.trade_ts, t.price, q.bid1, q.ask1
+      FROM trades t
+      ASOF LEFT JOIN quotes q
+        ON t.symbol = q.symbol
+       AND q.quote_ts < t.trade_ts;   -- 或依据撮合序号/时间戳精度选 <=
+      ```
+      每只股票只需维护一条“当前最新盘口”指针随成交时间单调推进，内存和耗时直接从不可计算降到秒级！
+    - **微秒级 PIT 细节**：若 `quotes` 和 `trades` 来自同一毫秒截断的时间戳，同毫秒的 `quote` 可能是该笔 `trade` 扫穿盘口**之后**生成的快照！若拿它算买入滑点或盘口不平衡 OBI，就会把成交本身造成的冲击偷看进去，因此常用 `<` 或按交易所递增序列号 `seq_no` 严格比较。
+
+    **逐项辨析干扰项：**
+    - **关于「只是语法糖、与范围 `LEFT JOIN` 内存相同」**：大错特错，`ASOF JOIN` 拥有专用物理算子（有序流式合并），避免了平方级中间结果膨胀。
+    - **关于「用 `ABS(trade_ts - quote_ts) <= 100`」**：绝对值会匹配到成交**之后**的未来盘口（`quote_ts > trade_ts`），属于赤裸裸的未来函数！
+    - **关于「允许多个不等式范围键同时取最近」**：`ASOF JOIN` 语义要求等值分区键（如 `symbol`）加**恰好一个**有序不等式键（如 `ts`），以唯一定义“最近一条”的偏序关系。
+- id: databases_024
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: sql_pit_analytics
+  tags:
+  - sql
+  - tick_stream
+  - dedup
+  - tombstone
+  - event_sourcing
+  difficulty: 3
+  title: 含更正与撤销事件的逐笔成交修订流 SQL 去重与状态重建
+  prompt: 交易所推送的逐笔成交事件日志以 Append-Only 方式落盘在 `tick_events(symbol, trade_id, seq_no, event_type, price, qty,
+    ingest_ts)` 中，其中 `event_type` 取值为 `'NEW'`（新成交）、`'CORRECT'`（价量更正）或 `'CANCEL'`（交易所撤单作废），同一 `(symbol, trade_id)`
+    的后续事件具有严格递增的 `seq_no`。关于用 SQL 重建盘后最终有效成交表与历史时点回放，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 重建盘后最终有效成交时，必须先按 `(symbol, trade_id)` 分区、按 `ORDER BY seq_no DESC, ingest_ts DESC` 取 `ROW_NUMBER()
+      = 1` 拿到每笔成交的终态，再在外层过滤 `WHERE event_type <> 'CANCEL'`
+  - key: B
+    text: 如果在内层排序前提前加上 `WHERE event_type <> 'CANCEL'` 过滤，会把 `'CANCEL'` 墓碑事件提前扔掉，导致原本已作废的 `'NEW'` 成交错误地“复活”为有效成交
+  - key: C
+    text: 保持 Append-Only 日志不做原地 `UPDATE/DELETE`，不仅便于审计，还能在任意历史回放时刻 `replay_ts` 通过在排名内层增加 `WHERE ingest_ts <=
+      :replay_ts` 精准复原当时看到的成交快照（PIT Replay）
+  - key: D
+    text: 直接对 `tick_events` 执行 `SELECT DISTINCT symbol, trade_id, price, qty FROM tick_events WHERE event_type
+      <> 'CANCEL'` 即可自动保留更正后的最新价量并去除所有历史旧版
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心解析**：处理带 `NEW / CORRECT / CANCEL` 生命周期的事件流，铁律是**「先按版本号取终态，后滤墓碑 `CANCEL`」**，切忌在取最新之前提前扔掉 `CANCEL`！
+
+    - **「先 `ROW_NUMBER() = 1` 取终态，再外层滤掉 `CANCEL`」正确**：只有保留全部事件参与排序，最新的 `CANCEL`（`seq_no` 最大）才能稳稳占据 `rn = 1` 并覆盖掉之前的 `NEW` / `CORRECT`，随后外层 `WHERE rn = 1 AND event_type <> 'CANCEL'` 把它干净剔除。
+    - **「内层提前滤掉 `CANCEL` 导致幽灵成交复活」正确**：这是高频数据清洗里极其致命的“墓碑丢失”Bug！把 `seq_no = 2` 的 `CANCEL` 提前滤掉后，`seq_no = 1` 的 `NEW` 就又成了唯一一条 `rn = 1`，已撤成交凭空复活！
+    - **「Append-Only + `WHERE ingest_ts <= :replay_ts` 精准 PIT 回放」正确**：比如 10:05 成交一笔，10:12 交易所才发来撤单；站在 10:08 回放时，策略当时确实以为成交了，加上 `ingest_ts <= '10:08'` 即可 100% 还原实盘所见。
+
+    **排除干扰项：**
+    - **关于「用 `SELECT DISTINCT` 自动保留最新更正价量」**：完全错误！`NEW`（价 10.0）和 `CORRECT`（价 10.2）的 `price` 不同，`DISTINCT` 会把新旧两条当成不同行**全部留下来**，既算重成交量，又把本该被 `CANCEL` 的记录全留了下来！
+- id: databases_025
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - bplus_tree
+  - fanout
+  - innodb
+  - cmu_15445
+  difficulty: 2
+  title: B+ 树高扇出定量估算：为何亿级（10^8）表树高仅 3~4 层
+  prompt: 在 MySQL InnoDB 中，数据页大小为 **16 KiB**，某表主键为 8 字节 `BIGINT`，聚簇索引内部（非叶子）节点中每条路由项占 **14 字节**（8B 主键 + 6B
+    子页指针，忽略页头开销约可存 ~1,100 个指针，即扇出 $F \approx 1100$）；叶子节点每行数据占约 **1 KiB**（每页约存 15 行）。按此估算，当该表数据量达到 **$10^8$（1
+    亿）行**时，这棵聚簇 B+ 树的高度（层数）以及在非叶子层常驻 Buffer Pool 时的主键点查磁盘 I/O 次数分别是？
+  options:
+  - key: A
+    text: 树高约 27 层（按二叉树折半公式 $\log_2 10^8 \approx 27$ 估算），即便缓冲池缓存了顶层若干节点，主键点查仍需超过 20 次磁盘随机读
+  - key: B
+    text: 树高约 10 层（每层单页扇出上限限制为 10 路以防页内二分查找退化），非叶子层占用过大难以常驻缓冲池，主键点查约需 6~8 次磁盘 I/O
+  - key: C
+    text: 树高仅 4 层（3 层容量约 1800 万行，4 层可达约 200 亿行）；若上层内部节点常驻 Buffer Pool，主键点查最坏仅需 1 次读目标叶子页磁盘 I/O
+  - key: D
+    text: 树高固定为 2 层（1 个根节点存放全部叶子页目录直接指向约 660 万个叶子页），数据规模增大仅扩充根节点目录而不增层数，点查仅需 1 次磁盘 I/O
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：由于 B+ 树内部节点**不存整行数据、只存键和子页指针**，单个 16 KiB 页的扇出高达 $F \approx 1100$，因此树高按 $\log_{1100} N$ 极缓增长——**4 层即可容纳约 200 亿行**，1 亿行稳稳落在 **4 层**！
+
+    手算各层最大容量（假设 1 个叶子页存 15 行，1 个内部页有 $F \approx 1100$ 个子指针）：
+    - **1 层**（只有 1 个叶子根页）：$15$ 行
+    - **2 层**（1 根 + 1100 叶子）：$1100 \times 15 \approx 1.65 \times 10^4$ 行
+    - **3 层**（根 → 1100 内节点 → $1100^2$ 叶子）：$1100^2 \times 15 \approx 1.8 \times 10^7$ 行（约 1800 万行）
+    - **4 层**（根 → 1100 → $1100^2$ → $1100^3$ 叶子）：$1100^3 \times 15 \approx 2.0 \times 10^{10}$ 行（约 200 亿行！）
+    - **磁盘 I/O 计算**：1 亿行约需 $10^8 / 15 \approx 667$ 万个叶子页；往上一层的第 3 层内节点仅约 $667\text{万} / 1100 \approx 6,060$ 页，第 2 层仅约 6 页，根节点 1 页——**全部 3 层内部节点加起来仅约 $6,067 \times 16\text{ KiB} \approx 97\text{ MB}$**，极易完全常驻在几十 GB 的 Buffer Pool 中！因此真正可能触发磁盘随机读的往往只有最后那 **1 个目标叶子页**。
+
+    **逐项辨析干扰项：**
+    - **关于「树高 27 层」**：那是二叉树（如红黑树，扇出 $F=2$）的树高！数据库绝不用红黑树存磁盘索引，正是因为 27 次磁盘随机读会慢到灾难级。
+    - **关于「每层最多分叉 10 路」**：页内 1100 个有序键做内存二分只需 $\log_2 1100 \approx 10$ 次 CPU 比较（纳秒级），相比毫秒级磁盘 I/O 微不足道，所以 B+ 树刻意把单页扇出做得极大。
+    - **关于「固定 2 层」**：1 个 16 KiB 根页最多只能放下 ~1100 个子页指针，不可能直接指向 660 万个叶子页。
+- id: databases_026
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - postgresql
+  - brin
+  - time_series
+  - index
+  difficulty: 3
+  title: PostgreSQL BRIN 索引在追加写时序行情表中的机理与失效边界
+  prompt: PostgreSQL 中有一张 800 GB 的逐笔日志表 `order_audit_log(ts TIMESTAMPTZ, order_id BIGINT, payload JSONB)`，严格按时间顺序追加写入（永不修改历史
+    `ts`）。若在 `ts` 上建普通 B-tree 索引，仅该索引就占用超过 120 GB 磁盘与大量写入维护开销。DBA 改用 **`CREATE INDEX idx_ts_brin ON order_audit_log
+    USING brin (ts);`**，结果索引体积瞬间缩小到不足 **20 MB**，且按时间区间查询依然能跳过 99% 以上的数据页。关于 BRIN（Block Range Index）的原理与适用边界，以下说法正确的是？
+  options:
+  - key: A
+    text: BRIN 同样为表中每一行保存了精确的堆元组 TID 指针，只是采用比 B-tree 更激进的 ZSTD 块级字典压缩算法把 120 GB 索引数据压缩到了 20 MB
+  - key: B
+    text: BRIN 依靠哈希桶划分页块区间，同样适合建在取值随机分布的 `order_id`（如 UUIDv4）上，即使物理存放顺序与列值不相关也能跳过 99% 的无关数据页
+  - key: C
+    text: BRIN 索引支持声明 `UNIQUE` 唯一约束，且对单行等值点查（`WHERE ts = ?`）可通过块摘要直接定位目标堆页，单行点查性能优于普通 B-tree 索引
+  - key: D
+    text: BRIN 按连续物理页块（默认 128 页）仅存每块列值的 `(min, max)` 摘要，体积极小、追加维护成本极低；但裁剪高度依赖列值与物理顺序的相关性，乱序或频繁更新会使区间重叠致裁剪失效
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：PostgreSQL 的 **BRIN（Block Range Index）** 本质是堆表上的“轻量级 Zone Map（块范围最小/最大值摘要）”，用极小的 MB 级索引代价换取追加写时序大表的高效范围剪枝，但**前提是物理存储顺序与索引列高度线性相关**！
+
+    把 BRIN 和 B-tree 放在一起对比，选型清清楚楚：
+    1. **为什么 120 GB 缩到 20 MB？** 800 GB 表大约有 $10^8$ 个 8 KiB 页；按默认 `pages_per_range = 128` 分组，全表一共只有约 80 万个块范围，BRIN 每个块范围只记一条 `(min_ts, max_ts)`，索引体积暴降数千倍！
+    2. **什么时候 BRIN 很强？** 严格 Append-Only 的时序日志、审计流水、单调自增 ID 等（物理相关度 $\approx 1$），按时间范围扫描（如“查最近 10 分钟”）时，BRIN 瞬间排掉 99.9% 的无关块范围，只扫描命中的那几个 1 MB 块范围。
+    3. **什么时候 BRIN 失效？** ① 建在随机乱序键（如 UUID、按时间写入表上的 `symbol`）上时，每个 1 MB 块里都包含最小到最大的所有值，BRIN 一个块也跳不过；② 频繁原地 `UPDATE`/`VACUUM` 把新时间戳塞进旧空洞页后，历史块范围的 `max_ts` 被拉成最新时刻，裁剪失效！
+
+    **逐项辨析干扰项：**
+    - **关于「每行都存精确 TID 指针、只是压缩率高」**：完全错误，BRIN 是极粗粒度的“块范围索引”，根本不存单行指针，因此查询时总需走 Bitmap Heap Scan 扫完命中的整个 128 页块范围再逐行 `Recheck`。
+    - **关于「适合建在随机 UUIDv4 上」**：恰恰是 BRIN 的头号禁忌场景！随机分布下每块 `[min, max]` 几乎覆盖全值域，完全无法剪枝。
+    - **关于「支持 `UNIQUE` 且单行点查优于 B-tree」**：BRIN 不支持 `UNIQUE`，且单行精确点查命中的一整个 128 页块范围都要扫描过滤，点查延迟不如 B-tree。
+- id: databases_027
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - postgresql
+  - partial_index
+  - query_planner
+  - oltp
+  difficulty: 2
+  title: PostgreSQL 部分索引（Partial Index）加速活跃挂单查询与命中条件
+  prompt: |-
+    交易订单表 `orders(order_id BIGINT PRIMARY KEY, account_id INT, symbol VARCHAR(16), status VARCHAR(16), created_at TIMESTAMPTZ)` 累计有 2 亿条历史订单，其中 99.95% 已进入终态（`'FILLED'` / `'CANCELLED'`），盘中处于活跃挂单状态（`status = 'OPEN'`）的始终只有约 10 万条。为了极致加速盘中按账户拉取活跃挂单，DBA 在 PostgreSQL 上创建了部分索引：
+
+    ```sql
+    CREATE INDEX idx_orders_open_acc
+    ON orders (account_id, created_at)
+    WHERE status = 'OPEN';
+    ```
+
+    以下关于该部分索引的收益与查询命中规则，说法正确的是？
+  options:
+  - key: A
+    text: 部分索引仅在索引页中省略终态行的载荷指针从而小幅节省磁盘空间，但对 99.95% 终态订单的插入与状态更新仍需每次加锁维护 B-tree 节点
+  - key: B
+    text: 当查询包含 `WHERE account_id = 1001` 时，即便未写任何关于 `status` 的过滤条件，优化器仍可扫描 `idx_orders_open_acc` 并自动回表补齐该账户的全部历史与活跃订单
+  - key: C
+    text: 该索引仅收录 10 万活跃单，体积缩小约 2,000 倍且终态订单写入免维护；但查询的 `WHERE` 条件须在逻辑上蕴含索引谓词 `status = 'OPEN'`（如加上该等值条件），优化器才会选用它
+  - key: D
+    text: 当一条活跃订单成交并执行 `UPDATE orders SET status = 'FILLED' WHERE order_id = ?` 时，其旧索引项会长期滞留在 `idx_orders_open_acc`
+      中无法被 `VACUUM` 回收，导致索引持续膨胀
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：**部分索引（Partial Index）** 只把满足 `WHERE <predicate>` 的极少数热点行编进 B-tree，在“海量历史终态 + 极少量活跃态”的订单/任务队列场景里可把索引体积压缩千倍并大幅降低写放大；前提是查询谓词必须能被优化器证明**逻辑蕴含（imply）**索引定义中的 `WHERE` 条件！
+
+    理解部分索引的三个工程细节：
+    1. **体积极致瘦身 + 写开销骤降**：2 亿行里只索引 10 万行，索引只有几 MB，稳稳驻留共享缓冲池；对于直接以终态导入的批量历史归档数据，完全不写该索引。
+    2. **严格谓词蕴含才能命中**：
+       - `WHERE status = 'OPEN' AND account_id = 1001` → 蕴含 `status = 'OPEN'` → **命中**！
+       - `WHERE status IN ('OPEN', 'PARTIAL') AND account_id = 1001` → `'PARTIAL'` 不在索引里 → **无法命中**！
+       - `WHERE account_id = 1001`（无 `status` 过滤）→ 结果集需要包含 `'FILLED'`/`'CANCELLED'`，索引里压根没存它们 → **无法命中**！
+    3. **状态变更的清理**：当订单从 `'OPEN'` 变为 `'FILLED'` 时，新版本元组不再满足 `status = 'OPEN'`，因此不会向该部分索引插入新项，旧死索引项会随常规 `VACUUM` 被回收复用。
+
+    **逐项辨析干扰项：**
+    - **关于「对终态订单仍需维护索引」**：正相反，不满足部分索引谓词的插入/更新不会向该索引新增条目。
+    - **关于「不写 `status` 条件也能用它查全量历史订单」**：索引里根本没有终态订单，用它查全量订单会漏掉 99.95% 的数据，优化器绝不允许这么干。
+    - **关于「更新为 `FILLED` 后永久残留无限膨胀」**：PostgreSQL 的 `autovacuum` 会正常清理指向已死旧元组的索引条目，不会无限膨胀（只要没有长事务卡住 `VACUUM`）。
+- id: databases_028
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - cmu_15445
+  - hash_join
+  - nested_loop_join
+  - sort_merge_join
+  - query_plan
+  difficulty: 3
+  title: CMU 15-445 三大物理连接算子（Nested Loop / Hash / Sort-Merge）选型
+  prompt: 在 PostgreSQL / DuckDB 中，需要将两张**均未在连接列上建索引、且磁盘存储均无序**的大表做等值连接：表 A（`500 万`行）与表 B（`5,000 万`行）按 `a.order_id
+    = b.order_id` 连接，查询结果**不需要**按 `order_id` 排序。在三大经典物理连接算子（Nested Loop Join、Hash Join、Sort-Merge Join）中，优化器通常优先选择哪种算法及何种执行方式？
+  options:
+  - key: A
+    text: 优先选 Hash Join：取较小的表 A 作为 Build 侧建内存哈希表（超 `work_mem` 则退化为 Grace Hash Join 分区溢写），再流式扫描大表 B 探测，接近线性
+      $O(|A| + |B|)$ I/O
+  - key: B
+    text: 优先选 Block Nested Loop Join：按块读入表 A 并对每块全表顺序扫描一次 5,000 万行的表 B，因为嵌套循环无需额外哈希表内存且磁盘顺序读局部性最佳
+  - key: C
+    text: 优先选 Index Nested Loop Join：即便两表在 `order_id` 上未建 B+ 树索引，执行器也会直接利用堆表物理页号做 $O(1)$ 随机探查定位表 B 的匹配记录
+  - key: D
+    text: 优先选 Sort-Merge Join：对两张无序大表分别做外部归并排序（$O(|A|\log|A| + |B|\log|B|)$）再合并的整体 I/O 与 CPU 开销，在大数据量下低于构建哈希表的
+      Hash Join
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：面对**两张无索引、无序大表的等值连接（Equi-Join）**，**Hash Join**（小表 Build、大表 Probe，内存不够时自动切换分区 Grace Hash Join）通常是 CMU 15-445 与现代 CBO 的头号首选！
+
+    一张速查表吃透三大物理连接算子的主场：
+    1. **Hash Join**：
+       - **主场**：无索引、无序的中大表**等值连接**（`=`）；
+       - **技巧**：必须用**较小表做 Build 侧**建哈希表、大表流式 Probe，代价约 $O(M + N)$（Grace Hash Join 约 $3(M + N)$ 页 I/O）。
+    2. **Index Nested Loop Join (INLJ)**：
+       - **主场**：外层过滤后行数很少（如 500 行），内层大表在连接列上有 **B+ 树索引**，只需 500 次索引探查即可瞬秒，无需全扫大表！若无索引退化为 Block Nested Loop，则是 $O(M \cdot N / B)$，百万级表直接跑死。
+    3. **Sort-Merge Join (SMJ)**：
+       - **主场**：两张表**已经按连接键预排序**（例如走索引有序扫出），或上游/下游正好需要按连接键 `ORDER BY` / `GROUP BY`（顺便白嫖排序结果），或需要极稳健可控的磁盘归并表现（不怕哈希倾斜）。
+
+    **逐项辨析干扰项：**
+    - **关于「Block Nested Loop 扫 5000 万行最优」**：两张数百万/数千万行无索引表跑 Nested Loop 会触发天量重复表扫描，属于灾难级执行计划。
+    - **关于「无索引时选 Index Nested Loop」**：前提矛盾，没有连接键索引根本无法执行 Index Nested Loop Join。
+    - **关于「对无序大表外部排序的 SMJ 永远比 Hash Join 便宜」**：在无序且不需要有序输出时，Hash Join 只需对小表建哈希表、大表单趟流扫，免去了对 5,000 万行大表做多趟外部归并排序的昂贵 CPU 与临时磁盘 I/O。
+- id: databases_029
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_index_plan
+  tags:
+  - cmu_15445
+  - optimizer
+  - cbo
+  - analyze
+  - join_algorithms
+  difficulty: 3
+  title: 查询优化器代价估计（CBO）、统计信息过期与物理连接边界
+  prompt: 依据 CMU 15-445 查询优化器与物理执行引擎原理，关于统计信息直方图、代价模型与物理连接算子特性，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 标准 Hash Join 仅适用于等值连接（`a.k = b.k`），无法直接求值纯范围不等式连接（如 `a.ts < b.ts`）；而 Nested Loop Join 可处理任意连接谓词
+  - key: B
+    text: 执行内存 Hash Join 时，优化器优先选取估算行数更多的大表作为 Build 侧构建哈希表，以便在 Probe 阶段仅对较小的另一张表执行哈希计算，从而降低整体 CPU 哈希开销
+  - key: C
+    text: 向一张原本只有几百行的新表一次性批量灌入 3,000 万行数据后，如果未及时运行 `ANALYZE` 更新表统计信息与列直方图，CBO 可能误判该表仍是极小表而错误选出 Nested Loop
+      Join，导致查询从几秒恶化至数小时
+  - key: D
+    text: 当连接的两张表已经天然按连接键有序（如均通过 B+ 树索引有序读出），或者查询最终要求按连接键 `ORDER BY` 时，Sort-Merge Join 可省去额外排序代价并直接流式输出有序结果
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **核心解析**：现代关系库优化器（CBO）高度依赖准确的统计信息（基数、MCV 高频值、直方图）在 Hash / Sort-Merge / Nested Loop 间做定量权衡。
+
+    - **「Hash Join 仅支持等值连接，NLJ 支持任意谓词」正确**：哈希函数只保证相等的键落入同一个桶（`h(x) = h(y)`），完全不保持大小偏序关系，因此无法用于纯 `<`、`>` 非等值连接。
+    - **「大批量灌数后漏 `ANALYZE` 导致 CBO 误选 NLJ 雪崩」正确**：这是量化 ETL 盘后批量导数后最经典的“昨天 2 秒、今天卡死”元凶！批量 `COPY`/`LOAD DATA` 后立刻对目标表执行 `ANALYZE` 刷新统计信息，是数据管线必备 SOP。
+    - **「已有序输入或下游需有序时 Sort-Merge Join 占优」正确**：省略两侧排序后，Sort-Merge Join 只需 $O(M + N)$ 双指针同步归并，且输出天然有序（CMU 15-445 中的“Interesting Order”优化概念！）。
+
+    **排除干扰项：**
+    - **关于「Hash Join 优先用更大表建哈希表」**：完全说反了！内存是最稀缺的资源，Hash Join 永远优先选**估算体积更小的表**作为 Build 侧建哈希表，力求让整个哈希表稳稳塞进 `work_mem` 避免溢写磁盘，再用大表逐行流式 Probe。
+- id: databases_030
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - ddia
+  - write_skew
+  - snapshot_isolation
+  - ssi
+  - serializable
+  difficulty: 3
+  title: 快照隔离（Snapshot Isolation）下的写偏斜（Write Skew）与防护（DDIA）
+  prompt: |-
+    某交易台的风控规则要求「台组 `D1` 的当日总报单名义敞口严格不得超过 **100 万**」。当前表 `desk_orders(id, desk, symbol, notional)` 中 `D1` 已有敞口 **80 万**。在 **PostgreSQL 默认的 `REPEATABLE READ`（快照隔离，Snapshot Isolation）** 级别下，两个并发事务同时执行：
+
+    - `T1`：`SELECT SUM(notional) FROM desk_orders WHERE desk = 'D1';`（读到 80 万）→ 校验 `80 + 15 <= 100` 通过 → `INSERT INTO desk_orders VALUES (101, 'D1', '600519', 15); COMMIT;`
+    - `T2`：`SELECT SUM(notional) FROM desk_orders WHERE desk = 'D1';`（读到 80 万）→ 校验 `80 + 15 <= 100` 通过 → `INSERT INTO desk_orders VALUES (102, 'D1', '000001', 15); COMMIT;`
+
+    关于这两个事务的最终结果与正确根治方案，以下判断最准确的是？
+  options:
+  - key: A
+    text: PostgreSQL `REPEATABLE READ` 会通过快照一致性校验检测到两笔并发插入破坏了总额 100 万的约束，自动中止较晚提交的事务并抛出序列化冲突错误，总敞口维持在 95 万
+  - key: B
+    text: 两事务均会成功提交使总敞口达 110 万，这是典型的写偏斜（各自插入不重叠行，未触发 SI 写-写冲突）；可升级 `SERIALIZABLE`（SSI）或对父表 `desk_limits` 对应行
+      `FOR UPDATE` 物化冲突来根治
+  - key: C
+    text: 由于 `REPEATABLE READ` 复用旧快照导致双方看不到对方插入，将隔离级别降为 `READ COMMITTED` 让每次读取刷新视图即可规避此类并发写偏斜并守住 100 万限额
+  - key: D
+    text: 该异常源于两事务执行的是 `INSERT` 新行而非修改已有行；若改为两个事务按不同 `symbol` 分别执行 `UPDATE` 修改已有持仓行，快照隔离的写冲突检测即可拦住写偏斜
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：**写偏斜（Write Skew）** 是 DDIA 第 7 章最经典的并发异常——快照隔离（SI）只拦住“两事务写**同一行**”的写-写冲突（First-Committer-Wins），却拦不住“两事务读同一前提，各自写**不同行**（或插新行）”破坏跨行不变量！
+
+    拆解本题的三种工程解法：
+    1. **可串行化隔离（`SERIALIZABLE`）**：PostgreSQL 采用 **SSI（Serializable Snapshot Isolation）**，不加阻塞读锁，而是追踪事务间的读写反依赖（`rw-antidependency`）——检测到 `T1` 与 `T2` 形成危险环时，在提交阶段中止其中一个（抛出 `40001 serialization_failure`，应用层重试即可）。
+    2. **物化冲突（Materializing Conflicts）**：在实践中极其常用且高性能！单独建一张台组额度父表 `desk_limits(desk PRIMARY KEY, used_notional)`，两个事务开头都先 `SELECT * FROM desk_limits WHERE desk = 'D1' FOR UPDATE` 锁住同一条台组行，把无冲突的跨行插入强行转化为单行串行竞争！
+    3. **两阶段锁（2PL / 谓词锁）**：对 `WHERE desk = 'D1'` 的查询条件加范围/谓词锁（如 MySQL `SELECT ... FOR UPDATE` 的 Next-Key Lock 锁住 `desk = 'D1'` 间隙），阻止并发新插入。
+
+    **逐项辨析干扰项：**
+    - **关于「PG `REPEATABLE READ` 自动拦住总敞口超限」**：PG 的 `REPEATABLE READ` 实现的是快照隔离（SI），既不知道应用层 100 万的业务公式，也只检测行级写-写冲突，两条不同行的 `INSERT` 会双双放行。
+    - **关于「降到 `READ COMMITTED` 消除写偏斜」**：隔离级别越低允许的异常越多，`READ COMMITTED` 同样且更容易发生写偏斜与不可重复读。
+    - **关于「改成不同 `symbol` 的 `UPDATE` 就无写偏斜」**：经典值班医生排班例子（DDIA）就是两个事务分别 `UPDATE` 不同医生的行把在岗人数从 2 改成 0——只要改的不是同一行，写偏斜照样发生！
+- id: databases_031
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - innodb
+  - gap_lock
+  - next_key_lock
+  - insert_intention_lock
+  - deadlock
+  difficulty: 3
+  title: InnoDB RR 间隙锁（Gap Lock）互相兼容引发的插入意向锁死锁
+  prompt: |-
+    MySQL InnoDB 默认隔离级别 **`REPEATABLE READ`** 下，表 `orders(id INT PRIMARY KEY, amt INT)` 当前仅有三行主键记录：`id = 10`、`20`、`30`（不存在 `id = 15`）。两个事务按如下时序并发执行：
+
+    1. `T1`：`BEGIN; SELECT * FROM orders WHERE id = 15 FOR UPDATE;`（返回空集）
+    2. `T2`：`BEGIN; SELECT * FROM orders WHERE id = 15 FOR UPDATE;`（返回空集）
+    3. `T1`：`INSERT INTO orders VALUES (15, 100);`
+    4. `T2`：`INSERT INTO orders VALUES (15, 200);`
+
+    以下对这 4 步加锁与并发结果的精确还原，正确的是？
+  options:
+  - key: A
+    text: 第 2 步 `T2` 会立刻被 `T1` 持有的排他间隙锁阻塞并进入锁等待；待 `T1` 插入 `id = 15` 提交释放锁后，`T2` 再执行插入并报主键冲突，全过程不会出现死锁
+  - key: B
+    text: 由于主键 `id = 15` 在表中尚不存在，第 1 步与第 2 步的 `FOR UPDATE` 查无记录故不加任何索引锁；随后第 3、4 步直接通过主键唯一约束裁决先到先得而不触发死锁
+  - key: C
+    text: 第 1 步 `T1` 在主键索引上执行未命中行的 `FOR UPDATE` 时，因无法定位目标记录页而升级为整张 `orders` 表的表级排他锁，导致第 2 步 `T2` 立即等待直至锁超时
+  - key: D
+    text: 第 1、2 步分别在开区间 `(10, 20)` 加间隙锁且彼此兼容故均不阻塞；随后第 3、4 步双方各申请插入意向锁并互相被对方间隙锁阻挡，瞬间形成死锁并由引擎回滚其中一方
+  answer:
+  - D
+  explanation: |-
+    **核心结论**：InnoDB 间隙锁的唯一目的是**阻止别的事务往间隙里插入新行**，因此**间隙锁与间隙锁之间互相兼容**，但**插入意向锁会被其他事务持有的间隙锁阻塞**——这正是 MySQL 线上最高频的“先查后插”死锁根因！
+
+    把 InnoDB RR 下唯一索引的加锁退化规则一次背透：
+    1. **唯一索引等值命中已有行**（如 `WHERE id = 20 FOR UPDATE`）：Next-Key Lock 退化为纯 **Record Lock**（只锁 `id = 20` 这一行，不锁间隙）。
+    2. **唯一索引等值未命中**（本题 `WHERE id = 15 FOR UPDATE`）：Next-Key Lock 退化为 **Gap Lock**，锁住间隙 `(10, 20)`！
+    3. **为什么发生死锁？**
+       - Step 1：`T1` 拿 `(10, 20)` Gap Lock；
+       - Step 2：`T2` 也拿 `(10, 20)` Gap Lock（**Gap Lock 之间兼容，互不阻挡**！）；
+       - Step 3：`T1` 想 `INSERT 15` → 申请 Insert Intention Lock → 被 `T2` 的 Gap Lock 挡住，进入等待；
+       - Step 4：`T2` 想 `INSERT 15` → 申请 Insert Intention Lock → 被 `T1` 的 Gap Lock 挡住 → **循环等待，死锁检测器瞬间报警回滚一方！**
+    - **工程避坑**：不要用 `SELECT ... FOR UPDATE` 查不存在的行再 `INSERT`！直接利用唯一键 `INSERT ... ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`，或在合适场景评估 `READ COMMITTED` 隔离级别。
+
+    **逐项辨析干扰项：**
+    - **关于「第 2 步 `T2` 被 `T1` 的排他间隙锁阻塞」**：最常见的直觉误区！虽然语句写了 `FOR UPDATE`，但对间隙锁而言 S-Gap 与 X-Gap 的唯一作用都是禁插，彼此之间**互不冲突**！
+    - **关于「记录不存在就不加锁」**：RR 级别必须防幻读，未命中行恰恰要靠加 Gap Lock 拦住幻行插入。
+    - **关于「退化为表级 X 锁」**：`id` 是主键，精确定位在 `(10, 20)` 间隙内，绝不会锁全表。
+- id: databases_032
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - cmu_15445
+  - aries
+  - wal
+  - crash_recovery
+  - checkpoint
+  difficulty: 3
+  title: ARIES WAL 崩溃恢复的 STEAL / NO-FORCE 策略与三阶段流程（CMU 15-445）
+  prompt: 在 CMU 15-445 的数据库崩溃恢复体系（**ARIES 算法**）中，高性能缓冲池管理器普遍采用 **STEAL + NO-FORCE** 刷盘策略，并配合 **WAL（Write-Ahead
+    Logging）** 与模糊检查点（Fuzzy Checkpoint）。关于这套恢复架构的精准原理，以下说法正确的是？
+  options:
+  - key: A
+    text: NO-FORCE 策略要求事务在 `COMMIT` 返回前把修改过的所有随机数据页同步刷盘（`fsync`），因此崩溃恢复时已提交事务均已落盘，无需再执行 Redo 重做阶段
+  - key: B
+    text: STEAL 策略禁止缓冲池在事务提交前将未提交事务修改过的脏页写回磁盘，从而保证磁盘页不含脏数据，崩溃恢复时只需重放日志而无需执行 Undo 回滚阶段
+  - key: C
+    text: ARIES 遵循 WAL 预写原则：STEAL 允许淘汰未提交脏页（需 Undo），NO-FORCE 允许提交时不立即刷数据页（需 Redo）；崩溃恢复按 Analysis → Redo（重放历史）→
+      Undo（写 CLR）三阶段执行
+  - key: D
+    text: 在 ARIES 崩溃恢复流程中，引擎先执行 Undo 阶段撤销未提交事务，再执行 Redo 阶段重放已提交事务；为防止日志膨胀，Undo 产生的回滚操作不再写入 WAL
+  answer:
+  - C
+  explanation: |-
+    **核心结论**：ARIES 用 **WAL 顺序写**换掉昂贵的随机脏页刷盘——**STEAL**（未提交脏页可刷盘 → 需要 **Undo**）、**NO-FORCE**（已提交脏页可延迟刷盘 → 需要 **Redo**），崩溃重启严格走 **Analysis → Redo（Repeating History）→ Undo（写 CLR）** 三步！
+
+    把 CMU 15-445 恢复章的核心精髓串成一条线：
+    1. **WAL 铁律**：任何脏页刷入磁盘数据文件之前，描述该修改的 WAL 日志记录必须先落盘（保证 STEAL 后能 Undo）；事务向客户端返回 `COMMIT` 成功之前，该事务所有日志及 `COMMIT` 日志记录必须先顺序刷盘（保证 NO-FORCE 后能 Redo 维持持久性 D）。
+    2. **为什么 Redo 要“重放历史（Repeating History）”连未提交事务的修改也重放一遍？** 因为 ARIES 使用生理日志（Physiological Logging），把数据库精确还原回崩溃那一刻的物理页状态后，Undo 阶段才能准确安全地反向撤销所有未提交事务！
+    3. **为什么 Undo 还要写 CLR（Compensation Log Record）？** 万一在崩溃恢复做到一半时**再次断电**，重启后看到 CLR 里的 `UndoNextLSN` 就知道哪些回滚动作已经做完、绝不会把同一条 Undo 重复执行两遍，也不会陷入死循环！
+
+    **逐项辨析干扰项：**
+    - **关于「NO-FORCE 要求提交前把随机数据页全刷盘」**：正好说反了！那是 **FORCE** 策略的定义；NO-FORCE 正是为了避免提交时的高代价随机页 `fsync`，才只刷顺序 WAL 而让脏页异步落盘。
+    - **关于「STEAL 禁止淘汰未提交脏页」**：同样说反了！禁止淘汰未提交脏页叫 **NO-STEAL**（大事务一跑就会把缓冲池锁死）；**STEAL** 允许缓冲池随时把未提交脏页刷盘腾挪内存，因此必须靠 Undo 日志在崩溃时擦除痕迹。
+    - **关于「Undo 早于 Redo 且绝不写 WAL」**：顺序颠倒且违背 CLR 幂等恢复机制——ARIES 严格先 Redo 重现历史再 Undo，且每步 Undo 必须记录 CLR 以防二次崩溃。
+- id: databases_033
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - postgresql
+  - txid_wraparound
+  - vacuum_freeze
+  - mvcc
+  difficulty: 3
+  title: PostgreSQL 32 位事务号回卷（XID Wraparound）与 VACUUM FREEZE 原理
+  prompt: '某长期高频写入的 PostgreSQL 行情元数据库突然拒绝一切新写事务，日志报错：`ERROR: database is not accepting commands to avoid wraparound
+    data loss in database "quant"`。排查发现一张历史维表长期被关闭了 `autovacuum`，其 `age(relfrozenxid)` 已逼近 **21 亿**。以下对 PostgreSQL
+    **事务号回卷（XID Wraparound）** 机理与 `VACUUM FREEZE` 作用的解释最准确的是？'
+  options:
+  - key: A
+    text: PostgreSQL 堆表元组头部已升级为 64 位无符号事务号，不存在计数溢出回卷问题；日志中的该提示实质上是表空间磁盘剩余容量低于 10% 时触发的保护性只读告警
+  - key: B
+    text: PostgreSQL 元组头采用 32 位循环 XID，仅允许约 21 亿事务处于“过去”；若老元组长期未由 `VACUUM FREEZE` 冻结，XID 绕回半圈后会将其误判为“未来事务”致数据不可见，因此临近阈值时主动停写熔断
+  - key: C
+    text: XID 消费主要来自二级索引叶子节点的版本维护，将该维表上的全部二级索引执行 `DROP INDEX` 删除后即可停止为历史行分配事务号，从而解除 XID 回卷告警
+  - key: D
+    text: 触发该停写保护后，重启 PostgreSQL 实例并执行检查点可将全局事务号计数器安全复位归 1，使所有已提交旧元组重新处于有效过去窗口内并立刻恢复正常读写
+  answer:
+  - B
+  explanation: |-
+    **核心结论**：PostgreSQL 堆表元组头里的 `xmin`/`xmax` 是 **32 位无符号整型**（总空间 $2^{32} \approx 42.9$ 亿，环状比较，过去与未来各占一半约 **21.4 亿**），必须依靠 `autovacuum` 定期执行 **`VACUUM FREEZE`** 把老元组的可见状态永久冻结，否则就会撞上致命的 **XID Wraparound 停写熔断**！
+
+    记住三个实操要点：
+    1. **为什么不用 64 位 XID 存在每个元组头里？** 24 字节的元组头极其寸土寸金，直接把 `xmin`/`xmax` 都改成 64 位会让每行平白多出 8 字节（亿级表白涨数 GB 存储与内存）。PG 内部已用 64 位 `FullTransactionId` 做管理，但堆表行头仍存 32 位 XID + 冻结标志位（`HEAP_XMIN_FROZEN`）。
+    2. **`VACUUM FREEZE` 做了什么？** 当一个老元组的 `xmin` 年龄超过 `vacuum_freeze_min_age`（默认 5000 万事务）且早于全局最老活跃快照时，`VACUUM` 给它打上 **冻结标记**——从此无论未来 XID 怎么绕圈，该元组都被无条件视为“远古已提交、永远可见”，并顺势推进表的 `relfrozenxid` 与库的 `datfrozenxid`！
+    3. **线上预防监控**：严禁全局关停 `autovacuum`；务必在 Prometheus/Grafana 监控 `SELECT datname, age(datfrozenxid) FROM pg_database;`（一旦超过 5~10 亿就提前预警调优 `autovacuum_freeze_max_age` 与 I/O 限速，同时盯紧阻塞冻结的长事务和失效复制槽 `pg_replication_slots`！）。
+
+    **逐项辨析干扰项：**
+    - **关于「使用 64 位元组头事务号绝不会回卷」**：混淆了内核逻辑 epoch 与堆表物理元组头，元组头 `xmin`/`xmax` 确为 32 位，XID Wraparound 是 PG 运维头号必考事故。
+    - **关于「删掉索引就不分配事务号」**：事务号是堆表 MVCC 机制的核心，与是否有二级索引无关。
+    - **关于「重启把事务计数器清零归 1」**：灾难级误操作！如果强行把计数器归 1 而旧数据 `xmin` 仍是几亿，全库数据会立刻被判定为“未来事务”全部消失！正常救急是在单用户模式运行 `VACUUM FREEZE` 推进冻结水位。
+- id: databases_034
+  type: single_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - foreign_key
+  - locking
+  - high_write
+  - oltp
+  - deadlock
+  difficulty: 2
+  title: 高频成交明细表建外键（Foreign Key）引发的父表锁竞争与死锁隐患
+  prompt: 交易系统的成交明细表 `fills(fill_id BIGINT PRIMARY KEY, account_id INT, symbol VARCHAR(16), qty INT, price
+    DOUBLE)` 在开盘高峰每秒写入 30,000 笔，同时账务服务会高频 `UPDATE accounts SET cash = ... WHERE account_id = ?`。架构评审中，资深工程师建议**不要在
+    `fills.account_id` 上建立指向 `accounts(account_id)` 的数据库物理外键约束（`FOREIGN KEY`）**。其最核心的并发与性能根因是？
+  options:
+  - key: A
+    text: 每次向 `fills` 插入成交时，引擎须查父表并对对应 `accounts` 行加共享类行锁（InnoDB 为记录 `S` 锁，PG 为 `FOR KEY SHARE`），易与并发更新热点账户冲突、放大延迟并增加死锁概率
+  - key: B
+    text: 数据库为保证外键参照一致性，每次向子表 `fills` 执行 `INSERT` 都会对整张 `accounts` 父表加上表级排他锁（Table X Lock），在事务提交前阻塞对父表的并发读写
+  - key: C
+    text: 建立外键约束后，MySQL 与 PostgreSQL 会将 `accounts` 父表的关联行字段冗余复制到 `fills` 子表每一条成交记录的物理页中，导致磁盘存储体积放大数倍并拖慢写入
+  - key: D
+    text: 主流关系型数据库的外键检查仅支持对 `UUID` 或 `VARCHAR` 类型的业务键建约束，在自增 `INT` 列上建立外键会退化为应用层触发器全表扫描而拖垮写入吞吐
+  answer:
+  - A
+  explanation: |-
+    **核心结论**：高频写子表挂热点父表外键的隐蔽代价在于**「每次子表 `INSERT` 都会悄悄去锁父表热点行」**！
+
+    拆解 InnoDB 与 PostgreSQL 处理外键时的底层加锁细节：
+    - **MySQL InnoDB**：向子表 `fills` 插入一行 `(account_id = 101)` 时，InnoDB 必须以当前读方式定位 `accounts(101)` 并对其加上 **共享记录锁（`S` 锁）** 直到子表事务提交！如果此时另一事务正在更新 `accounts(101)` 持有排他锁（`X` 锁），所有该账户的成交插入立刻排队阻塞；更糟的是，如果多事务交叉操作不同账户与成交表，极易诱发 **S 锁升级/交叉等待死锁**！
+    - **PostgreSQL**：虽然 PG 精细化出了较轻量的 `FOR KEY SHARE` 锁（不阻塞只改非键列 `cash` 的 `NO KEY UPDATE`），但仍会与改键/`DELETE`/`SELECT ... FOR UPDATE` 冲突，且高频多事务争抢同一父行 `MultiXactId`（记录多个共享锁持有者）还会引发 **`MultiXact` 元数据膨胀与争用**！
+    - **量化高频账务实践**：低频配置/风控元数据表推荐用外键保数据干净；而每秒数万写的热点成交/委托流水表，通常将参照校验放在**受控服务入口 + 定期盘后一致性核对任务**，同时便于未来按账户/日期分表分库。
+
+    **逐项辨析干扰项：**
+    - **关于「锁整张 `accounts` 表级排他锁」**：现代数据库采用行级锁而非全表排他锁（注：若子表外键列没建索引，在父表删改时才会触发子表全表扫描加锁）。
+    - **关于「把父表全字段冗余复制到子表」**：外键只是参照完整性约束，绝不冗余复制父表列数据。
+    - **关于「不支持 `INT` 列建外键」**：无稽之谈，整型主键恰恰是最常见的外键目标类型。
+- id: databases_035
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - innodb
+  - read_committed
+  - repeatable_read
+  - gap_lock
+  - binlog
+  difficulty: 3
+  title: 高并发 MySQL 从 REPEATABLE READ 切换为 READ COMMITTED 的工程权衡
+  prompt: 许多互联网与量化交易系统的 MySQL InnoDB 集群在生产环境会将默认隔离级别从 `REPEATABLE READ`（RR）调整为 **`READ COMMITTED`（RC）**。关于这一切换带来的锁行为、一致性语义及主从复制要求，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 在 `READ COMMITTED` 下，InnoDB 对普通范围当前读与更新关闭了 Gap Lock（间隙锁）（仅保留外键检查与唯一键冲突检查所需的间隙检测），能显著降低范围更新和并发插入间的锁冲突与死锁频率
+  - key: B
+    text: 在 `READ COMMITTED` 下，当 `UPDATE`/`DELETE` 扫描多行并按 `WHERE` 条件过滤时，InnoDB 会在评估完不满足条件的行后尽早释放该行锁（而非像 RR
+      那样持有全部扫描行锁直至事务提交），大幅缩小锁冲突半径
+  - key: C
+    text: 切换为 `READ COMMITTED` 后，同一事务内两次普通快照 `SELECT` 会各自生成新的 `ReadView`，因此可能出现不可重复读与幻读；需要全库一致快照的盘后备份/对账会话（如
+      `mysqldump --single-transaction`）仍应显式在会话级使用 `REPEATABLE READ`
+  - key: D
+    text: 在 `READ COMMITTED` 下必须将主从复制日志格式强制改为 `binlog_format = STATEMENT` 才能保证主从一致，因为 `ROW` 格式不支持 `READ COMMITTED`
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **核心解析**：InnoDB 切到 `READ COMMITTED` 的核心工程红利就是**「关掉绝大多数 Gap Lock + 早释放不匹配行锁」**以大幅减少死锁与锁等待，代价是放弃单事务多次快照读的一致性，并且必须搭配 **`binlog_format = ROW`**！
+
+    - **「关闭普通 Gap Lock 降死锁」正确**：RR 下范围更新和空点查很容易把整片间隙锁死，拖垮并发插入并诱发 Insert Intention 死锁；切 RC 后记录锁只锁命中的真实记录，并发度明显上升。
+    - **「不满足 `WHERE` 的扫描行提前释放锁」正确**：在 RC 下，InnoDB 扫描行后把不匹配的记录立即解锁（半一致读 `semi-consistent read` 也仅在 RC 下生效），哪怕某条 SQL 索引区分度一般，也不会把扫过的所有无关行死锁到事务结束。
+    - **「同一事务丧失可重复读，一致性快照任务显式用 RR」正确**：比如盘后导出多张关联表做净值对账，如果用 RC，先读完持仓表再读现金表时中间插进一笔成交就会账目不平，此时对账会话显式 `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` 即可两全其美！
+
+    **排除干扰项：**
+    - **关于「必须强制用 `binlog_format = STATEMENT`、`ROW` 不支持 RC」**：彻底说反了！正因为 RC 关掉了间隙锁，并发提交的两条 SQL 语句按 `STATEMENT` 格式重放时可能因执行交错顺序不同导致主从数据严重分叉，所以 MySQL 明确要求 **`READ COMMITTED` 必须使用 `binlog_format = ROW`**（记录逐行最终变更值），甚至在 `STATEMENT` 模式下会直接报错拒绝执行！
+- id: databases_036
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - concurrency
+  - optimistic_lock
+  - pessimistic_lock
+  - cas
+  - aba
+  difficulty: 2
+  title: 乐观并发控制（OCC 版本号 CAS）与悲观锁（SELECT ... FOR UPDATE）选型权衡
+  prompt: 在更新风控配额与账户余额时，架构师常在 **乐观锁（OCC：`UPDATE ... SET val = ?, version = version + 1 WHERE id = ? AND version
+    = ?`）** 与 **悲观锁（`SELECT ... FOR UPDATE`）** 之间抉择。以下对比判断**正确**的有？（多选）
+  options:
+  - key: A
+    text: 即使 200 个并发线程在同一毫秒集中修改同一条热点总账户余额行，乐观锁（OCC）凭借无锁读取机制，其有效吞吐量仍高于悲观锁，且 CAS 失败后的应用层重试几乎不增加数据库 CPU 与网络开销
+  - key: B
+    text: 乐观锁在读取数据、执行应用层计算期间不持有数据库行锁，因此极适合低冲突率或跨多步交互的场景，可有效规避长锁阻塞与死锁风险
+  - key: C
+    text: 相比只用业务字段比对（`WHERE balance = :old_balance`），引入严格单调递增的 `version` 列（`WHERE version = :old_ver`）还能杜绝期间发生“扣款后又充回原金额”导致的
+      ABA 假匹配问题
+  - key: D
+    text: 在极高冲突的热点单行场景下，乐观锁容易陷入“大量线程并发 CAS 失败 → 反复重读重试”的活锁/重试风暴；此时改用短事务悲观锁（或多行按统一主键升序加锁防死锁），或直接使用单条原子 SQL（`UPDATE
+      ... SET balance = balance - ? WHERE id = ? AND balance >= ?`）通常吞吐更稳
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    **核心解析**：**低冲突选乐观锁（免持锁、高并发），高冲突选悲观锁或单句原子条件更新（免重试风暴）**，并用单调 `version` 堵死 ABA 漏洞！
+
+    - **「低冲突场景乐观锁不持锁、避长阻塞」正确**：只要冲突概率低（例如千只不同账户各自偶发调参），99.9% 的 CAS 一次成功，彻底省去加锁等待和死锁检测成本。
+    - **「单调 `version` 防止业务值 ABA 问题」正确**：假设原余额 100，期间另一事务扣 50 又充 50 变回 100，若只检查 `balance = 100` 会误以为期间无事发生；而单调递增 `version` 已从 `v=1` 涨到 `v=3`，精准拦截 ABA！
+    - **「高冲突热点行 OCC 重试风暴，改用短悲观锁或单句原子更新」正确**：尤其推荐 **`UPDATE accounts SET cash = cash - :amt WHERE id = :id AND cash >= :amt`**——连 `SELECT` 往返都省了，把读-判-写压成一条数据库内原子写命令，热点行吞吐直接拉满！若需更新多行，则务必统一按 `id ASC` 顺序加锁以破坏死锁的循环等待条件。
+
+    **排除干扰项：**
+    - **关于「200 线程抢同一热点行 OCC 吞吐永远更高、重试无开销」**：经典反例！200 个线程同时读到 `v=1` 并提交 `UPDATE ... WHERE version = 1`，只有 **1 个** 成功，其余 **199 个** 全部白做一遍网络往返、SQL 解析、索引查找与日志回滚，然后 199 个一起再冲下一轮——系统 99% 的 CPU 全烧在无效重试上！
+- id: databases_037
+  type: multi_choice
+  module: databases
+  tracks:
+  - data
+  chapter: rdbms_mvcc_wal
+  tags:
+  - sql
+  - savepoint
+  - transaction
+  - postgresql
+  - subtransaction
+  difficulty: 3
+  title: SAVEPOINT 部分回滚语义与 PostgreSQL 子事务（Subtransaction）性能陷阱
+  prompt: 某盘后批处理脚本在一个大事务里批量导入 5,000 条风控配置，为了做到“单条失败跳过而不回滚前面成功记录”，开发在循环内为每条记录加上了 `SAVEPOINT sp_i`（或在 PL/pgSQL
+    循环里套了 `BEGIN ... EXCEPTION WHEN ... END;`）。关于 SQL `SAVEPOINT` 语义以及 PostgreSQL 的底层实现陷阱，以下说法**正确**的有？（多选）
+  options:
+  - key: A
+    text: 执行 `ROLLBACK TO SAVEPOINT sp_i` 仅撤销自 `sp_i` 设立之后的修改，此前同一事务内的修改保持有效，且外层事务仍处于未提交状态，最终仍须执行 `COMMIT`
+      才对外可见
+  - key: B
+    text: 执行 `RELEASE SAVEPOINT sp_i` 仅销毁该保存点标记（使其不再可回滚），但不会提前提交 `sp_i` 之后的变更，也不会释放已持有的行锁
+  - key: C
+    text: 一旦执行 `ROLLBACK TO SAVEPOINT sp_i`，数据库会自动把 `sp_i` 之前的所有修改立刻持久化提交给其他会话，并释放该事务此前持有的全部锁
+  - key: D
+    text: 在 PostgreSQL 中，单事务内活跃子事务（由 `SAVEPOINT` 或 `EXCEPTION` 块产生）一旦超过 64 个，就会溢出单个后端进程在共享内存 `PGPROC` 中的子事务缓存，迫使其他并发查询频繁查找磁盘映射的
+      `pg_subtrans` SLRU 缓存，叠加长事务时极易触发全库级 `SubtransControlLock` 锁争用雪崩
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **核心解析**：`SAVEPOINT` 是**事务内局部回滚点，而非独立提前提交**；而在 PostgreSQL 中，循环里滥用 `SAVEPOINT`（或 ORM 嵌套 `atomic()` / PL/pgSQL `EXCEPTION`）是一颗极其隐蔽的 **64 子事务溢出炸弹**！
+
+    - **「`ROLLBACK TO SAVEPOINT` 仅局部撤销，外层事务仍未提交」正确**：如果后续外层事务最终执行了 `ROLLBACK` 或连接断开，连 `sp_i` 之前的所有修改也会一并全部回滚。
+    - **「`RELEASE SAVEPOINT` 只删标记、不提交不放锁」正确**：很多人误把 `RELEASE` 理解成“释放锁”或“提交子事务”，其实它仅仅释放保存点本身，事务的 ACID 边界依然由最外层 `BEGIN ... COMMIT` 决定。
+    - **「PG 超过 64 个子事务溢出 `PGPROC` 引发 `SubtransControlLock` 争用」正确**：PostgreSQL 每个后端的 `PGPROC` 结构体最多只缓存 **64 个未溢出子事务 ID**；一旦循环里跑了 5,000 次 `SAVEPOINT`（哪怕每次都在循环尾 `RELEASE`，只要该子事务真正修改了数据分配了 XID，外层事务没提交前子事务 XID 仍归属未决状态！），缓存立刻标记为 `overflowed`，所有并发会话做 MVCC 可见性判断时都必须去抢 `SubtransControlLock` 查 `pg_subtrans` 页，能直接把高并发数据库打瘫！正确做法是把 5,000 条拆成小批次独立事务，或用单条 `INSERT ... ON CONFLICT DO NOTHING` 批量幂等写入。
+
+    **排除干扰项：**
+    - **关于「`ROLLBACK TO SAVEPOINT` 会提前提交之前修改并释放全部锁」**：完全违背事务原子性（A）与隔离性（I），保存点回滚绝不会把未决外层事务的修改提前暴露给其他会话。

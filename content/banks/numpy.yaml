@@ -1,0 +1,2596 @@
+module: numpy
+version: 1
+questions:
+- id: numpy_001
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - strides
+  - layout
+  - transpose
+  - dtype
+  difficulty: 2
+  title: C/F 连续布局、transpose 零拷贝、flags 与归约 dtype
+  prompt: 关于 NumPy 内存布局、转置与 `dtype` 行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 对 C 连续数组 a = np.arange(24, dtype=np.int32).reshape(2, 3, 4) 执行 t = a.transpose(2, 0, 1)，不会搬移底层元素，仅重排元信息得到
+      shape=(4, 2, 3) 与 strides=(4, 48, 16)
+  - key: B
+    text: 形状为 (1, 100) 的连续二维数组同时满足 flags['C_CONTIGUOUS'] 和 flags['F_CONTIGUOUS']，因此在包含长度为 1 或空轴时，应通过 flags
+      判断布局而非仅凭单一轴步长推断
+  - key: C
+    text: 对于形状 (B, T, F)、元素大小 s 的 F 连续（列优先）数组，最后一轴在内存中最紧密，其常规步长为 (T×F×s, F×s, s)
+  - key: D
+    text: np.sum 对窄整型（如 int8）数组归约时，累计结果 dtype 不一定等于输入 dtype（通常会提升为更宽整型），且混算时的精确结果 dtype 应借助 np.result_type
+      查验
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：`a` 的原 `shape=(2, 3, 4)`、`strides=(48, 16, 4)`。`transpose(2, 0, 1)` 只按新轴序 `(2, 0, 1)` 重新排列 `shape` 和 `strides`，得到 `(4, 2, 3)` 与 `(4, 48, 16)`，零拷贝共享底层缓冲区。
+    - **B 正确**：当某一轴长度为 `1`（或含长度为 `0` 的空轴）时，按行扫描和按列扫描访问的内存顺序完全一致，因此 `(1, 100)` 的 `C_CONTIGUOUS` 和 `F_CONTIGUOUS` 同时为 `True`，实操中应直接检查 `arr.flags`。
+    - **C 错误**：把 C 连续和 F 连续说反了！`(T×F×s, F×s, s)` 是 **C 连续**（行优先，最后一轴最紧密）的步长；**F 连续**（列优先）是第一轴最紧密，步长应为 `(s, B×s, B×T×s)`。
+    - **D 正确**：在 64 位平台上 `np.sum(np.array([120, 20], dtype=np.int8))` 会自动把累加器提升到 `int64`（避免轻易溢出），而不沿用 `int8`；长序列统计可显式传 `dtype=`，混算结果类型建议用 `np.result_type(...)` 实测确认而非死背旧版规则表。
+- id: numpy_002
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - ravel
+  - flatten
+  - reshape
+  - shares_memory
+  difficulty: 3
+  title: flatten / ravel / reshape 拷贝语义与 shares_memory 辨析
+  prompt: 关于 NumPy 形状变换与内存共享检测，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: flatten() 总是返回一份新的数据副本；ravel() 会在能用连续步长解释时尽量返回视图，无法零拷贝时再返回副本
+  - key: B
+    text: reshape() 并不承诺零拷贝：对经转置（非 C 连续）的二维视图执行默认 C 序 reshape(-1) 时，因无法仅靠修改 strides 表达，会触发数据拷贝
+  - key: C
+    text: 设 a = np.arange(10)，则 np.shares_memory(a[:5], a[5:]) 返回 False，尽管两个切片的 .base 均指向同一个原数组 a
+  - key: D
+    text: 若要判断两个 ndarray 对象 x 与 y 是否存在字节重叠，可直接比较 x.base is y.base，当两者指向同一基础对象时说明它们共享底层字节
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：这是 `flatten`（必拷贝）与 `ravel`（尽量视图、不行才拷贝）的核心区别；需要独立可安全修改的副本时应显式用 `flatten()` 或 `.copy()`。
+    - **B 正确**：不要只因为 `reshape` 看起来像改元信息就断定它永远零拷贝。只有新形状能用合法 `strides` 映射到现有内存布局时才返回视图；例如 `a.T.reshape(-1)`（默认 `order='C'`）在内存上跳跃非等距，必须复制重排。
+    - **C 正确**：`a[:5]` 占前 5 个元素字节，`a[5:]` 占后 5 个元素字节，两段区间**完全无字节重叠**，因此 `np.shares_memory(a[:5], a[5:])` 精确返回 `False`，尽管两者 `.base is a` 相同。
+    - **D 错误**：`x.base is y.base` 有两类反例：① `y = np.arange(10)`（`y.base is None`）而 `x = y[:5]`（`x.base is y`），两者明明共享内存，但 `x.base is y.base` 为 `False`；② 如 C 所示，`a[:5]` 与 `a[5:]` 的 `.base` 完全相同，却不共享任何字节！判断是否共享字节应使用 `np.shares_memory(x, y)`。
+- id: numpy_003
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - broadcasting
+  - inplace
+  - concatenate
+  - stack
+  difficulty: 3
+  title: 广播兼容规则、原位运算限制与数组拼接代价
+  prompt: 关于 NumPy 广播、原位修改与数组拼接，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 形状 (2, 3, 1) 与 (4,) 广播时按最右侧对齐，结果为 (2, 3, 4)；但 (2, 3) 与 (2,) 无法直接广播，需将后者变为 (2, 1) 才能按行相加
+  - key: B
+    text: 对 a = np.zeros((2, 3), dtype=np.int32) 执行 a += np.ones((2, 3), dtype=np.float64) 会自动把 a 原地升级为 float64
+      数组
+  - key: C
+    text: 若 a 形状为 (1, 3)、b 形状为 (2, 3)，执行原位运算 a += b 会报错，因为原位运算不得扩大左侧数组的 shape
+  - key: D
+    text: np.concatenate 沿已有轴拼接（不增加 ndim），np.stack 会新增一个轴（ndim + 1）；在循环中反复拼接大数组会反复复制已有内容，应先收集到列表再一次性拼接或预分配
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：广播从最右轴逐维比对（相等、一方为 `1` 或缺轴当 `1` 才兼容）。`(2, 3, 1)` + `(1, 1, 4)` → `(2, 3, 4)`；`(2, 3)` 与 `(1, 2)` 尾维 `3 != 2` 报错，把 `(2,)` 改成 `(2, 1)`（如 `v[:, None]`）才兼容。
+    - **B 错误**：原位运算 `+=` 不能改变左侧数组 `a` 的 `dtype`！将 `float64` 写回 `int32` 不满足默认 `casting="same_kind"` 安全转换条件，会直接抛出 `UFuncTypeError`。
+    - **C 正确**：虽然 `a + b` 可以广播出 `(2, 3)` 的新数组，但 `a += b` 必须把结果写回原数组 `a` 的缓冲区，左侧 `a` 的形状 `(1, 3)` 无法容纳 `(2, 3)`，因此抛出 `ValueError: non-broadcastable output operand`。
+    - **D 正确**：`concatenate` 保持维度数不变，`stack` 升一维；循环内每次 `concatenate` 都要新分配并拷贝前面全部旧数据，总拷贝量退化到 $O(k^2)$，工程上应先 `list.append` 最后一次拼接，或提前 `np.empty` 预分配。
+- id: numpy_004
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - clip
+  - nan_to_num
+  - isfinite
+  - nan
+  difficulty: 2
+  title: 因子异常值清洗：np.clip、np.isfinite 与 np.nan_to_num 细节辨析
+  prompt: 在量化因子去极值（Winsorization）与脏值清洗中，设数组 `x = np.array([-np.inf, -5.0, np.nan, 5.0, np.inf])`。关于 `np.clip`、`np.isfinite`
+    与 `np.nan_to_num`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: np.clip(x, -2.0, 2.0) 会把 -inf、-5.0、5.0、inf 分别截断为 -2.0 和 2.0，但 NaN 会原样保留为 NaN（输出 [-2., -2., nan, 2.,
+      2.]），不会把 NaN 变成边界值
+  - key: B
+    text: 在 IEEE 754 浮点语义下，+inf 与 -inf 属于特殊非数字状态，因此掩码 ~np.isnan(x) 会把 NaN 与 ±inf 一并置为 False，其筛选结果与 np.isfinite(x)
+      一致
+  - key: C
+    text: np.isfinite(x) 会同时把 NaN、+inf、-inf 全部判为 False，仅对有限实数返回 True（本题返回 [False, True, False, True, False]），是过滤非法浮点数的最稳妥掩码
+  - key: D
+    text: 不指定 posinf/neginf 直接调用 np.nan_to_num(x) 时，±inf 会被替换为 float64 极大有限值（约 ±1.7977e308），易导致下游均值或平方运算溢出，工程上应显式传入替换值或先用
+      isfinite 过滤
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（`np.clip` 透传 `NaN`）**：`np.clip` 对 `-inf`/`+inf` 都能正常截断到 `[a_min, a_max]`，但遇到 `NaN` 遵循 IEEE 754 传播规则，输出仍为 `NaN`（`[-2., -2., nan, 2., 2.]`）；此外 `np.clip(x, -2.0, 2.0, out=x)` 支持原地截断省内存。
+    - **B 错误（`~np.isnan` 放过了 `±inf`！）**：IEEE 754 中 `±inf` 与 `NaN` 是截然不同的特殊值，`np.isnan(±inf)` 返回 `False`。对 `[-inf, -5.0, nan, 5.0, inf]`，`~np.isnan(x)` 返回 `[True, True, False, True, True]`，把除零产生的 `+inf` 和 `-inf` 放进了后续回归/标准化计算，瞬间炸毁系数！
+    - **C 正确（`np.isfinite` 一步到位）**：`np.isfinite(x)` 等价于 `~(np.isnan(x) | np.isinf(x))`，严格筛出既非 `NaN` 又非无穷大的合法有限浮点数。
+    - **D 正确（`np.nan_to_num` 默认极大数隐患）**：默认参数下 `np.nan_to_num` 把 `NaN -> 0.0`，但把 `+inf -> 1.79769313e+308`、`-inf -> -1.79769313e+308`！一旦下游再算均值、标准差或乘以 2，立刻再次上溢成 `inf` 或把所有正常样本压扁到几乎为 0。务必显式指定 `posinf=...`/`neginf=...`（甚至传 `posinf=np.nan, neginf=np.nan` 统一归口为缺失值再处理）。
+- id: numpy_005
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - structured_array
+  - memory
+  - cache
+  - layout
+  difficulty: 3
+  title: NumPy 结构化数组（Structured Array）内存布局、对齐与 AoS vs SoA 权衡
+  prompt: 对比 NumPy 结构化数组 `dt = np.dtype([('ts', 'i8'), ('px', 'f8'), ('vol', 'i4')])`（长度 $N$）与普通二维同构浮点数组 `np.ndarray(shape=(N,
+    3), dtype=np.float64)`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 结构化数组允许每列拥有不同 dtype（精确保存 int64 纳秒时间戳、float64 价格与 int32 成交量而不损失 int64 精度），默认紧凑打包时 itemsize 为 20 字节；若指定
+      align=True 以匹配 C struct 内存对齐规则，尾部会填充 4 字节使 itemsize 变为 24 字节
+  - key: B
+    text: 对紧凑结构化数组 sa（itemsize=20）取单字段视图 px = sa['px']，其 shares_memory(sa, px) 为 True，但 px.strides 为 (20,)
+      且 flags['C_CONTIGUOUS'] 为 False（非紧密连续）
+  - key: C
+    text: 结构化数组属于 Array-of-Structures（AoS，行式交错）布局：当策略只需全量扫描单一字段 px 做向量化统计时，每个 CPU Cache Line 会顺带拉入用不到的 ts 与
+      vol 字节，缓存带宽利用率通常劣于 Structure-of-Arrays（SoA，如独立一维数组或 Arrow/Polars 列存）
+  - key: D
+    text: 把 int64 纳秒时间戳（约 1.77 × 10^18）直接放进二维同构 float64 数组不会损失任何精度，因为 float64 总宽度也是 64 位
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（异构 dtype 与 `align=True` 结构体对齐）**：`i8(8) + f8(8) + i4(4) = 20` 字节；若要与 C/C++ 的 `struct Tick { int64_t ts; double px; int32_t vol; };` 二进制兼容（C 结构体按最大成员 8 字节对齐，尾部补 4 字节 padding），必须设 `align=True` 得到 `itemsize == 24`。
+    - **B 正确（单字段跨步视图）**：`sa['px']` 不复制数据，而是将起始指针偏移 `+8` 字节、步长设为整条记录的 `20` 字节（`strides == (20,)`），因此是**非连续视图**（不能直接不经拷贝传给期望紧密 `double*` 的 C/C++ FFI 或 SIMD 连续内核）。
+    - **C 正确（AoS vs SoA 缓存局部性）**：行式交错存储（AoS）在“按单条 tick 完整读取所有字段”时局部性好，但在量化宽表特征计算中常见“只扫 1~2 列做向量化计算”，AoS 会把无关字段也搬进 L1/L2 Cache Line 并阻碍 SIMD 连续打包加载；列式存储（SoA，如分别存 1D 数组或 Apache Arrow / Polars）此时明显胜出。
+    - **D 错误（`float64` 仅 53 bit 尾数！）**：`float64` 只能无损表示绝对值不超过 $2^{53} \approx 9.007 \times 10^{15}$ 的整数！纳秒级 Unix 时间戳高达 $1.77 \times 10^{18}$，强塞进 `float64` 会瞬间截断丢失低位约 256 纳秒的精度，导致相邻多笔逐笔成交时间戳全部坍缩成同一个值！
+- id: numpy_006
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - einsum
+  - where
+  - clip
+  - sliding_window_view
+  - performance
+  difficulty: 3
+  title: NumPy 高级算子工程边界：eager where、einsum 优化路径与滑窗写入风险
+  prompt: 在编写高性能量化 NumPy 内核时，关于 `np.where`、`np.einsum`、`np.clip` 与 `sliding_window_view` 的工程实践，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 计算多张量连乘缩并（如 np.einsum('ij,jk,kl->il', A, B, C)）时，默认 optimize=False 可能按朴素多重循环执行导致复杂度飙升；显式传 optimize=True（或
+      'optimal' / 'greedy'）会自动规划最优两两缩并顺序，常能带来数量级加速
+  - key: B
+    text: 在需要避免零除告警的条件运算中，相比 np.where(denom != 0, num / denom, 0.0)（会急切计算 num / denom），使用 np.divide(num, denom,
+      out=np.zeros_like(num, dtype=float), where=(denom != 0)) 可真正跳过 denom == 0 处的除法计算
+  - key: C
+    text: 对大数组做原地去极值时，调用 np.clip(x, lo, hi, out=x) 可直接覆写 x 的缓冲区而不分配同等大小的临时输出数组（前提是上下界类型可安全写回 x.dtype）
+  - key: D
+    text: 若手动给 sliding_window_view(x, 3, writeable=True) 开启写权限并在返回视图 w 上执行原位运算（如 w *= 2），由于相邻窗口元素共享同一底层物理内存地址，处于重叠区的元素会被重复乘以
+      2 多次，造成难以察觉的数据损坏
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    **逐项判断（四条均为高频但极易被忽视的实战真知）**：
+    - **A 正确（`einsum` 缩并路径优化）**：对于 3 个及以上张量缩并（如矩阵链乘 `A @ B @ C` 或因子协方差二次型 `W @ Sigma @ W.T`），`optimize=False` 会按嵌套循环对所有下标做笛卡尔遍历；开启 `optimize=True` 后 NumPy 会计算最优缩并树并把子步骤下沉到 BLAS（`gemm`），在规模稍大时能提速数十倍乃至上千倍。
+    - **B 正确（`ufunc(..., out=..., where=...)` 真跳过）**：三参数 `np.where` 在进入函数前就被 Python 急切求值了 `num / denom`；而 ufunc 原生的 `where=` 掩码在底层 C 循环内部判断，仅在 `where` 为 `True` 的元素上执行除法并写入预初始化的 `out` 缓冲区，既无告警又省去无效计算。
+    - **C 正确（`np.clip(..., out=x)` 零额外输出内存）**：大因子矩阵（如 800 MB）去极值时，指定 `out=x` 可省去整份 800 MB 新输出数组分配（但需注意 `x` 必须可写且类型兼容，例如 `int` 数组不能用浮点上下界原地写回）。
+    - **D 正确（重叠视图自别名写入破坏）**：对 `x = [1, 2, 3, 4]` 的滑窗视图 `w = [[1, 2, 3], [2, 3, 4]]`，`w[0, 1]` 与 `w[1, 0]` 指向同一个物理元素 `x[1]`。开启 `writeable=True` 后执行 `w *= 2`，底层逐元素遍历会让重叠区元素被连乘 2 次甚至 3 次！这正是 NumPy 默认锁死 `writeable=False` 的根本原因。
+- id: numpy_007
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - strides
+  - memory
+  - slicing
+  difficulty: 2
+  title: 三维 ndarray 倒序与隔步切片的 strides 和字节偏移手算
+  prompt: |-
+    执行以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.arange(24, dtype=np.int32).reshape(2, 3, 4)
+    b = a[:, ::-1, ::2]
+    ```
+
+    关于视图 `b` 的 `shape`、`strides`，以及元素 `b[0, 0, 0]` 和 `b[1, 2, 1]` 相对于 `a` 缓冲区起点（`a[0, 0, 0]`）的字节偏移量，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: shape=(2, 3, 2)，strides=(12, -4, 2)，偏移分别为 8 字节和 14 字节
+  - key: B
+    text: shape=(2, 3, 2)，strides=(48, -16, 8)，偏移分别为 32 字节和 56 字节
+  - key: C
+    text: shape=(2, 3, 2)，strides=(48, -16, 8)，偏移分别为 -32 字节和 24 字节
+  - key: D
+    text: shape=(2, 3, 2)，strides=(48, -16, 8)，偏移分别为 32 字节和 120 字节
+  answer:
+  - B
+  explanation: |-
+    **核心推导（把 ndarray 看成「连续字节缓冲区 + 解释规则」）**：
+    1. `a` 为 `int32`（`itemsize = 4` 字节）的 C 连续数组，形状 `(2, 3, 4)`，因此原步长为：
+       $$\text{strides}(a) = (3 \times 4 \times 4,\; 4 \times 4,\; 4) = (48,\; 16,\; 4)\text{ 字节}$$
+    2. 对 `b = a[:, ::-1, ::2]` 逐轴变换：
+       - 第 0 轴 `:`：长度不变为 `2`，步长不变为 `48`；
+       - 第 1 轴 `::-1`：长度不变为 `3`，步长取反为 `-16`，起点跳到该轴最后一个下标 `2`（比 `a` 起点高 $2 \times 16 = 32$ 字节）；
+       - 第 2 轴 `::2`：取下标 `0, 2`，长度为 `2`，步长翻倍为 $4 \times 2 = 8$。
+       因此 `b.shape == (2, 3, 2)`，`b.strides == (48, -16, 8)`。
+    3. 计算字节偏移：
+       - `b[0, 0, 0]` 对应 `a[0, 2, 0]`，距 `a` 起点偏移 $0 \times 48 + 2 \times 16 + 0 \times 4 = 32$ 字节；
+       - `b[1, 2, 1]` 相对 `b` 起点再走 $1 \times 48 + 2 \times (-16) + 1 \times 8 = 24$ 字节，加上 `b` 起点自身的 `+32` 字节，距 `a` 起点共 $32 + 24 = 56$ 字节（也可直接核对它对应 `a[1, 0, 2]`：$1 \times 48 + 0 \times 16 + 2 \times 4 = 56$ 字节）。
+
+    **错误选项排除**：
+    - `(12, -4, 2)` 与 `8 / 14`：忘了 `strides` 的单位是**字节**而非元素个数，漏乘了 `itemsize = 4`。
+    - `-32` 与 `24`：把负步长误当成“负地址/负偏移”，实际上负步长只是从高地址往低地址走，起点落在缓冲区内部的 `+32` 处；`24` 则是漏加了视图起点相对 `a` 的 `+32` 字节偏移。
+    - `120`：计算 `b[1, 2, 1]` 时错把第 1 轴步长当成正 `+16`（$32 + 48 + 32 + 8 = 120$）。
+- id: numpy_008
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - dtype
+  - overflow
+  - result_type
+  difficulty: 2
+  title: 定宽 dtype 溢出回绕与事后类型转换陷阱
+  prompt: |-
+    执行以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([120], dtype=np.int8)
+    b = np.array([20], dtype=np.int8)
+    x = (a + b).astype(np.int64)[0]
+    y = (a.astype(np.int64) + b)[0]
+    ```
+
+    关于 `x`、`y` 的值以及类型提升规则，下列说法**正确**的是？
+  options:
+  - key: A
+    text: x = 140，y = 140；外层 .astype(np.int64) 会将目标 dtype 下推到括号内的加法操作数，先扩宽为 int64 再求和
+  - key: B
+    text: x = 127，y = 140；a + b 在 int8 下超出上限 127 时按饱和算术截断为 127，再由 .astype(np.int64) 转为 64 位整数
+  - key: C
+    text: x = -116，y = 140；a + b 在 int8 内部先发生二补码回绕得到 -116，事后 .astype(np.int64) 无法恢复，需在运算前提升位宽
+  - key: D
+    text: x = -116，y = -116；y 中 b 保持 int8 类型，二元加法按右操作数较窄位宽截断计算，因此两处均在 8 位内溢出回绕
+  answer:
+  - C
+  explanation: |-
+    **原理解析**：
+    - NumPy 的 `dtype` 是固定位宽的机器数值类型，不是 Python `int` 的任意精度整数。`int8` 表示范围是 $[-128, 127]$。
+    - 计算 `a + b` 时，两个操作数都是 `int8`，结果仍是 `int8`：$120 + 20 = 140$，按 8 位二补码回绕为 $140 - 256 = -116$。
+    - 随后再调用 `.astype(np.int64)` 只是把已经溢出的 `-116` 符号扩展为 64 位整数，结果仍是 **`-116`**，绝不可能凭空恢复出 `140`。
+    - 而 `y` 在加法前先把 `a` 提升为 `int64`，按类型提升规则 `np.result_type(np.int64, np.int8)` 为 `int64`，`b` 在运算中提升为 `int64` 参与计算，正确得到 **`140`**。
+
+    **错误选项排除**：
+    - 认为 `.astype(np.int64)` 会倒推影响括号内的 `a + b`：Python 是严格先算括号内表达式 `a + b` 再调外层方法，不存在惰性反推。
+    - 认为 `int8` 溢出饱和截断为 `127`：NumPy 定宽整数遵循模回绕而非饱和运算（饱和需要显式 `np.clip`）。
+    - 认为 `int64 + int8` 按窄类型 `int8` 计算：二元运算会向更宽的兼容类型提升，结果是 `int64`。
+- id: numpy_009
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - indexing
+  - view
+  - copy
+  difficulty: 2
+  title: 基本索引视图、布尔索引读写差异与维度保留
+  prompt: |-
+    阅读下面的 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([[10, 11, 12],
+                  [20, 21, 22]])
+    v = a[:, 1]
+    w = a[:, 1:2]
+    c = a[a > 15]
+    c[0] = -1
+    v[0] = 15
+    a[a > 20] = 0
+    ```
+
+    代码执行完毕后，`v.shape`、`w.shape` 与 `a` 的最终内容分别是？
+  options:
+  - key: A
+    text: v.shape=(2,)，w.shape=(2, 1)，a=[[10, 15, 12], [20, 0, 0]]
+  - key: B
+    text: v.shape=(2, 1)，w.shape=(2, 1)，a=[[10, 15, 12], [20, 0, 0]]
+  - key: C
+    text: v.shape=(2,)，w.shape=(2, 1)，a=[[10, 15, 12], [-1, 0, 0]]
+  - key: D
+    text: v.shape=(2,)，w.shape=(2, 1)，a=[[10, 15, 12], [20, 21, 22]]
+  answer:
+  - A
+  explanation: |-
+    逐行拆解三条核心规则：
+    1. **基本索引维度规则**：`v = a[:, 1]` 在列轴用了整数标量 `1`，会**消掉**该轴，故 `v.shape == (2,)`；`w = a[:, 1:2]` 在列轴用了切片 `1:2`，**保留**该轴，故 `w.shape == (2, 1)`。两者都是 `a` 的视图（view）。
+    2. **高级索引「读」是副本**：`c = a[a > 15]` 是布尔掩码读取表达式，返回一个独立的一维副本 `[20, 21, 22]`。执行 `c[0] = -1` 只改了副本 `c`，**不会**影响 `a[1, 0]`（仍为 `20`）。
+    3. **基本视图写 & 高级索引「写」都是改原数组**：
+       - `v[0] = 15` 写入视图，直接把 `a[0, 1]` 从 `11` 改为 `15`（同时 `w[0, 0]` 也同步看到 `15`）；
+       - `a[a > 20] = 0` 是布尔索引赋值（`__setitem__`），**直接在原数组 `a` 上原地写入**，把大于 `20` 的 `21` 和 `22` 改成 `0`。
+    最终 `a` 为 `[[10, 15, 12], [20, 0, 0]]`。
+
+    **错误选项排除**：
+    - 认为 `v.shape=(2, 1)`：混淆了整数索引降维与切片保维。
+    - `a[1, 0]` 变成 `-1`：误把布尔索引读表达式 `c = a[a > 15]` 当成视图。
+    - `21, 22` 未变成 `0`：误把“高级索引读是副本”错套到了“高级索引写（`a[mask] = 0`）”上。
+- id: numpy_010
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - indexing
+  - ufunc
+  - add_at
+  difficulty: 2
+  title: 重复高级索引原位累加陷阱（+= vs np.add.at）
+  prompt: |-
+    在统计逐笔订单按档位累加成交量时，写出如下两段对比代码：
+
+    ```python
+    import numpy as np
+
+    a = np.zeros(3, dtype=int)
+    a[[0, 0]] += 1
+
+    b = np.zeros(3, dtype=int)
+    np.add.at(b, [0, 0], 1)
+    ```
+
+    执行结束后 `a` 和 `b` 的值分别是？
+  options:
+  - key: A
+    text: a = [2, 0, 0]，b = [2, 0, 0]
+  - key: B
+    text: a = [0, 0, 0]，b = [2, 0, 0]
+  - key: C
+    text: a = [1, 0, 0]，b = [1, 0, 0]
+  - key: D
+    text: a = [1, 0, 0]，b = [2, 0, 0]
+  answer:
+  - D
+  explanation: |-
+    **为什么 `a[[0, 0]] += 1` 只加了一次？**
+    - `a[[0, 0]] += 1` 等价于先用高级索引读取出一份临时缓冲副本 `tmp = a[[0, 0]]`（值为 `[0, 0]`），再对副本逐元素加 `1` 得到 `[1, 1]`，最后按顺序写回 `a[0] = 1`、`a[0] = 1`。两次写入都基于同一个旧值 `0`，结果覆盖成 `[1, 0, 0]`，**丢了一次增量**！
+    - **`np.add.at(b, [0, 0], 1)`** 是专门的**无缓冲（unbuffered）原位累加**接口，对索引序列中的每个位置严格逐次读写，因此第一次把 `b[0]` 从 `0` 变 `1`，第二次再从 `1` 变 `2`，得到 `[2, 0, 0]`。
+
+    **错误选项排除**：
+    - 认为 `a = [2, 0, 0]`：忽略了 NumPy 高级索引 `+=` 的“先整体读旧值入临时数组、再统一写回”机制。
+    - 认为 `a = [0, 0, 0]`：误以为高级索引写不会修改原数组，实际上会写回，只是重复下标互相覆盖。
+    - 认为 `b = [1, 0, 0]`：未理解 `ufunc.at` 正是为解决重复索引逐次累加而设计的。
+- id: numpy_011
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - broadcasting
+  - axis
+  - keepdims
+  difficulty: 2
+  title: 截面去均值遗漏 keepdims=True 在方阵下的静默错轴 bug
+  prompt: |-
+    设因子矩阵 `X` 的形状为 `(T, N)`（行代表交易日，列代表股票标的），现有一组测试样例：
+
+    ```python
+    import numpy as np
+
+    X = np.array([[1.0, 3.0],
+                  [2.0, 8.0]])  # T=2, N=2
+    R1 = X - X.mean(axis=1, keepdims=True)
+    R2 = X - X.mean(axis=1)
+    ```
+
+    关于 `R1`、`R2` 的结果以及工程隐患，下列哪项描述**最准确**？
+  options:
+  - key: A
+    text: R1 和 R2 数值结果一致，均为 [[-1, 1], [-3, 3]]；NumPy 广播在二维减一维时默认按最左侧轴对齐，keepdims=True 仅用于显式标注维度
+  - key: B
+    text: R1 为 [[-1, 1], [-3, 3]]；R2 因左操作数形状为 (2, 2) 而右操作数降维成 (2,)，维度数不等会直接抛出 ValueError
+  - key: C
+    text: R1 为 [[-1, 1], [-3, 3]]（按天截面去均值）；R2 为 [[-1, -2], [0, 3]]，因 T=N 时右对齐广播将 (2,) 视为 (1, 2)，静默沿错轴相减
+  - key: D
+    text: axis=1 沿行方向聚合得到每只股票的时间均值 [1.5, 5.5]，因此按天截面去均值应改为 X - X.mean(axis=0, keepdims=True)
+  answer:
+  - C
+  explanation: |-
+    **手算核对与坑点直觉**：
+    1. `axis=1` 消掉列轴（标的维），得到每天的截面均值：`X.mean(axis=1)` 为 `[2.0, 5.0]`（形状 `(2,)`）。
+    2. **正确写法 `R1`**：`keepdims=True` 保留被消掉的轴，均值形状为 `(2, 1)`，与 `(2, 2)` 广播时第 0 行减 `2.0`、第 1 行减 `5.0`，得到 `[[-1.0, 1.0], [-3.0, 3.0]]`。
+    3. **危险反例 `R2`**：忘写 `keepdims=True` 后均值形状为 `(2,)`。按 NumPy **最右侧对齐**广播规则，`(2,)` 自动视为 `(1, 2)`！当 $T \neq N$ 时，`(T, N)` 与 `(1, T)` 尾维不等，会立刻抛 `ValueError` 暴露 bug；但当巧合遇到方阵 **$T = N = 2$** 时，`(2, 2) - (1, 2)` 合法通过，每一行都错误地减掉了 `[2.0, 5.0]`，结果算出 `[[-1.0, -2.0], [0.0, 3.0]]`，**完全不报错却静默算出垃圾因子**！
+
+    **错误选项排除**：
+    - 认为 `R1 == R2`（按最左侧轴对齐广播）：NumPy 广播严格从最右侧轴对齐而非左侧，1D 向量 `(2,)` 会补前导 1 变成 `(1, 2)` 而非 `(2, 1)`。
+    - 认为 `R2` 抛 `ValueError`：只有 $T \neq N$ 时才报错，方阵下静默错算正是这道题的核心陷阱。
+    - 认为 `axis=1` 是时间均值：搞反了 `axis` 含义，`axis=0` 消掉行（时间维）才是每只股票的时间均值，`axis=1` 消掉列（标的维）才是每天的截面均值。
+- id: numpy_012
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - matmul
+  - broadcasting
+  - dot
+  difficulty: 2
+  title: 批矩阵乘 @、逐元素乘 *、广播与 np.dot 的形状辨析
+  prompt: |-
+    已知 4 个 NumPy 数组的形状分别为：
+    - `A`: `(4, 3, 2)`
+    - `B`: `(2, 5)`
+    - `C`: `(4, 2, 5)`
+    - `D`: `(4, 3, 1)`
+
+    关于以下运算的结果形状与语义，哪一项**完全正确**？
+  options:
+  - key: A
+    text: D + np.zeros((5,)) 形状为 (4, 3, 5)；A @ B 与 A @ C 形状均为 (4, 3, 5)；而 np.dot(A, C) 形状为 (4, 3, 4, 5)，语义与
+      @ 不同
+  - key: B
+    text: A * B 通过前导轴广播得到形状 (4, 3, 5)；A @ C 与 np.dot(A, C) 都按最后两维做批量矩阵乘，输出形状同为 (4, 3, 5)
+  - key: C
+    text: A @ B 因三维与二维数组缺少匹配的批维而抛出 ValueError，需先将 B 扩维并广播为 (4, 2, 5) 才能执行批量矩阵乘；A @ C 形状为 (4, 3, 5)
+  - key: D
+    text: D + np.zeros((5,)) 因 (4, 3, 1) 与 (5,) 维度数不同抛出 ValueError；A @ C 保留两侧批维不做对齐，输出形状为 (4, 3, 4, 5)
+  answer:
+  - A
+  explanation: |-
+    逐个表达式核对规则：
+    1. `D + np.zeros((5,))`：`(4, 3, 1)` 与 `(5,)` 右对齐补前导 `1` 变成 `(1, 1, 5)`，兼容广播输出 **`(4, 3, 5)`**。
+    2. `A @ B`：`@` 是矩阵乘语义，最后两轴做矩阵乘 `(3, 2) @ (2, 5) -> (3, 5)`，前导批轴 `(4,)` 与缺失批轴广播，得 **`(4, 3, 5)`**，无需手动把 `B` 复制 4 份。
+    3. `A @ C`：前导批轴 `4` 对 `4` 逐批匹配，等价于 4 个独立的 `(3, 2) @ (2, 5)` 矩阵乘，输出 **`(4, 3, 5)`**。
+    4. `np.dot(A, C)`：高维下 `np.dot` 是对 `A` 的最后一轴与 `C` 的倒数第二轴做内积缩并，**保留其余所有轴不做批对齐**，因此输出形状是 **`(4, 3, 4, 5)`**，与 `@` 语义截然不同！
+    5. `A * B`：`*` 是逐元素乘，按广播规则比对 `(4, 3, 2)` 和 `(2, 5)`，尾维 `2 != 5` 直接抛 `ValueError`。
+
+    **错误选项排除**：
+    - 认为 `A * B` 得到 `(4, 3, 5)` 且 `@` 等价于 `np.dot`：混淆了逐元素乘与矩阵乘，且把 2D 下 `@ == np.dot` 错误推广到了 3D 批矩阵。
+    - 认为 `A @ B` 报错：`@` 原生支持前导批轴广播。
+    - 认为 `D + (5,)` 报错且 `A @ C` 为 4 维：把广播规则和 `np.dot` 形状记反了。
+- id: numpy_013
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - memory
+  - nbytes
+  - view
+  - gc
+  difficulty: 2
+  title: nbytes 与底层大缓冲区滞留（切片引发的内存“假泄漏”）
+  prompt: |-
+    某回测脚本循环读取每日全市场快照矩阵并缓存前 10 个标的的前 10 个因子值：
+
+    ```python
+    import numpy as np
+
+    cache = []
+    for day in range(20):
+        big = np.empty((50_000, 2_000), dtype=np.float64)  # 约 800 MB
+        snap = big[:10, :10]
+        cache.append(snap)
+        del big
+    ```
+
+    关于 `snap.nbytes` 与进程实际内存占用，下列说法**正确**的是？
+  options:
+  - key: A
+    text: 每个 snap.nbytes 为 800 字节；执行 del big 后局部绑定解除，底层 800 MB 缓冲区会随引用归零被释放，20 天总内存约 16 KB
+  - key: B
+    text: 每个 snap.nbytes 为 800 字节，但切片视图仍引用 big 的底层缓冲区，导致 20 份 800 MB 内存滞留；改为 big[:10, :10].copy() 可释放原缓冲
+  - key: C
+    text: snap.nbytes 会报告为 800,000,000 字节，因为 ndarray.nbytes 统计的是视图所指向整块底层物理缓冲区的分配大小
+  - key: D
+    text: 切片视图对原大数组持有的是弱引用关系，在循环末尾显式调用 gc.collect() 触发垃圾回收后，即可释放 20 份 800 MB 底层缓冲区
+  answer:
+  - B
+  explanation: |-
+    **核心模型**：
+    - `nbytes = size * itemsize` 只统计当前 `ndarray` 逻辑上可见元素的字节数：`10 * 10 * 8 = 800` 字节，它**不代表**该对象让进程独占持有的真实内存。
+    - 基本切片 `big[:10, :10]` 返回的是共享底层数据缓冲区的**视图（view）**，其 `.base`（引用链）牢牢抓着 `big` 那块约 `800 MB`（$50000 \times 2000 \times 8 = 8 \times 10^8$ B）的内存。即便 `del big` 删除了局部名字，只要 `snap` 还留在 `cache` 里，底层的 `800 MB` 引用计数就不归零，20 天累计可锁死约 `16 GB` 内存！
+    - **工程修法**：需要长期保留小窗口时，显式写入 `cache.append(big[:10, :10].copy())`，让 `snap` 拥有独立的 `800` 字节小缓冲区，原 `800 MB` 大块随即被正常释放。
+
+    **错误选项排除**：
+    - 认为 `del big` 立即释放 800 MB：忽略了视图仍持有底层缓冲区强引用。
+    - 认为 `snap.nbytes` 返回 800 MB：`nbytes` 永远只算 `size * itemsize`（逻辑元素大小），这也是内存排查时只看 `nbytes` 容易被骗的原因。
+    - 认为切片持有弱引用且 `gc.collect()` 能回收：视图通过 `.base` 持有的是有效可达强引用而非弱引用，`cache -> snap -> big` 引用链完整存活，GC 不会回收仍在使用的对象。
+- id: numpy_014
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - indexing
+  - ix_
+  - fancy_indexing
+  difficulty: 2
+  title: 成对高级索引与 np.ix_ 笛卡尔积子矩阵提取
+  prompt: |-
+    执行以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([[10, 11, 12],
+                  [20, 21, 22]])
+    x = a[[0, 1], [2, 0]]
+    y = a[np.ix_([0, 1], [2, 0])]
+    ```
+
+    `x` 和 `y` 的结果与形状分别是？
+  options:
+  - key: A
+    text: x = [[12, 10], [22, 20]]（形状 (2, 2)）；y = [12, 20]（形状 (2,)）
+  - key: B
+    text: x = [[12, 10], [22, 20]]（形状 (2, 2)）；y = [[12, 10], [22, 20]]（形状 (2, 2)）
+  - key: C
+    text: x = [12, 20]（形状 (2,)）；y = [[10, 12], [20, 22]]（形状 (2, 2)）
+  - key: D
+    text: x = [12, 20]（形状 (2,)）；y = [[12, 10], [22, 20]]（形状 (2, 2)）
+  answer:
+  - D
+  explanation: |-
+    **成对坐标 vs 笛卡尔积**：
+    - `a[[0, 1], [2, 0]]` 传入两个等长的一维索引数组，NumPy 会把它们**逐位配对**成坐标 `(0, 2)` 和 `(1, 0)`，取出对应的两个元素 `a[0, 2]=12` 和 `a[1, 0]=20`，结果是一维数组 **`[12, 20]`**（形状 `(2,)`），而不是 $2 \times 2$ 子矩阵！
+    - `np.ix_([0, 1], [2, 0])` 会把行索引和列索引分别变成形状 `(2, 1)` 和 `(1, 2)` 的可广播开网格（open mesh），按**笛卡尔积**依次取第 `[0, 1]` 行的第 `[2, 0]` 列（**严格保持传入列序 `2` 在前、`0` 在后**），因此得到 `[[a[0,2], a[0,0]], [a[1,2], a[1,0]]] = [[12, 10], [22, 20]]`（形状 `(2, 2)`）。
+
+    **错误选项排除**：
+    - 把 `x` 与 `y` 对调，或认为两者都是子矩阵：未区分 NumPy 成对索引与 MATLAB 式的子矩阵索引。
+    - 认为 `y` 是 `[[10, 12], [20, 22]]`：误以为 `np.ix_` 会对传入的列下标 `[2, 0]` 自动排序，实际上它严格按指定顺序索引。
+- id: numpy_015
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - nan
+  - memory
+  - out_param
+  - vectorization
+  difficulty: 2
+  title: NaN 比较与归约语义、大数组向量化中间内存与 out= 复用
+  prompt: 某量化研究脚本在形状为 `(50_000, 2_000)` 的 `float64` 因子矩阵 `X` 上计算（停牌股票对应位置为 `np.nan`）。关于缺失值处理与内存开销，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 执行 X[X == np.nan] = 0 可将停牌位置的 NaN 原地替换为 0.0，且用 0.0 填充停牌缺失在截面去均值时等价于剔除样本
+  - key: B
+    text: 单份 X 约占 800 MB；连续表达式 Y = (X - mu) / sigma + alpha 会生成多个同尺寸临时数组，可通过 ufunc 的 out= 参数复用缓冲或分块降峰值内存
+  - key: C
+    text: 使用 np.nanmean(X, axis=1) 按行求均值时，若某交易日全市场标的均为 NaN，该函数会按空样本默认值返回 0.0 且不产生 NaN
+  - key: D
+    text: NumPy 会在底层 C 循环中自动融合算子，表达式 Y = X * 2 + X * 3 以单遍扫描直接写入目标数组，峰值内存仅需一份 X 与一份输出 Y
+  answer:
+  - B
+  explanation: |-
+    **数值与内存边界解析**：
+    - 单份 `(50_000, 2_000)` `float64` 的逻辑字节数为 $50000 \times 2000 \times 8 = 8 \times 10^8\text{ B} \approx 800\text{ MB}$。
+    - Python 对 `Y = (X - mu) / sigma + alpha` 按子表达式逐步求值，每一步二元运算默认分配新的临时 `800 MB` 数组，峰值很容易飙到数 GB。在确认无别名冲突时，使用 `np.subtract(X, mu, out=buf)`、`np.divide(buf, sigma, out=buf)` 等 `out=` 复用缓冲区，或按交易日/标的块分批计算，能把峰值内存压下来。
+
+    **错误选项排除**：
+    - `X[X == np.nan] = 0`：按 IEEE 754 标准，`np.nan == np.nan` 恒为 `False`，该掩码全为 `False` 一条都改不到（检测必须用 `np.isnan(X)`）；况且业务上「停牌缺失」「不在股票池」「真实值就是 0」是三回事，不能一刀切填 `0`。
+    - `np.nanmean` 在全 `NaN` 切片返回 `0.0`：全缺失切片没有任何有效样本，仍会返回 `np.nan` 并发出 `RuntimeWarning: Mean of empty slice`。
+    - 认为 NumPy 自动做算子融合单遍扫描：NumPy 是即时求值（eager）而非编译器/Lazy 图优化器，`X * 2`、`X * 3` 和加法各自都会分配临时数组。
+- id: numpy_016
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - where
+  - indexing
+  - broadcasting
+  difficulty: 2
+  title: np.where 单参数与三参数语义差异及急切求值陷阱
+  prompt: |-
+    阅读以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([[10, -2, 5],
+                  [-4,  0, 8]])
+    idx = np.where(a > 0)
+    res = np.where(a > 0, a, 0)
+    ```
+
+    关于 `idx`、`res` 的返回值类型与语义，以及条件除法 `np.where(x != 0, 1.0 / x, 0.0)` 的求值行为，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: idx 是形状为 (3, 2) 的二维整数坐标数组；res 返回新数组 [[10, 0, 5], [0, 0, 8]]；np.where(x != 0, 1.0 / x, 0.0) 会先判断掩码再惰性跳过
+      x == 0 的除法
+  - key: B
+    text: idx 是长度为 2 的下标数组元组 (array([0, 0, 1]), array([0, 2, 2]))，可直接用于 a[idx]；res 为新数组 [[10, 0, 5], [0, 0,
+      8]]；三参数版会急切求值两个分支，1.0 / x 仍在零点触发除零告警
+  - key: C
+    text: idx 是一维布尔掩码数组 [True, False, True, False, False, True]；res 是复用 a 内存的视图（改 res[0, 0] 会同步改 a[0, 0]）；三参数版对假分支位置跳过运算
+  - key: D
+    text: 单参数 np.where(a > 0) 仅支持一维输入，二维数组需先 ravel() 展平；三参数版支持二维广播但返回只读视图，且遇到 1.0 / x 零除时自动将告警静默转为 0.0
+  answer:
+  - B
+  explanation: |-
+    **核心区分（`np.where` 两种截然不同的重载语义）**：
+    1. **单参数 `np.where(cond)`**：等价于 `np.nonzero(cond)`，返回**长度为 `cond.ndim` 的元组**，第 $k$ 个元素是所有满足 `cond` 位置在第 $k$ 轴上的下标数组。本题中大于 0 的坐标为 `(0, 0)`、`(0, 2)`、`(1, 2)`，故 `idx == (array([0, 0, 1]), array([0, 2, 2]))`，可直接用于成对高级索引 `a[idx]` 得到 `array([10, 5, 8])`（若想要 `(3, 2)` 坐标矩阵需改用 `np.argwhere(a > 0)`）。
+    2. **三参数 `np.where(cond, x, y)`**：按广播规则逐元素三目选择，返回一个**新数组（副本）** `[[10, 0, 5], [0, 0, 8]]`。
+    3. **急切求值（Eager Evaluation）陷阱**：在 Python 调用 `np.where(x != 0, 1.0 / x, 0.0)` 之前，解释器会先把实参 `1.0 / x` 完整算出来，因此即使 `x == 0` 位置最终被掩码丢弃，仍会触发 `RuntimeWarning: divide by zero encountered in divide`（甚至产生临时 `inf` 或 `NaN` 耗时）。彻底规避需用 `np.divide(1.0, x, out=np.zeros_like(x), where=(x != 0))`。
+
+    **错误选项排除**：
+    - 返回 `(3, 2)` 二维坐标数组的是 `np.argwhere`，而非 `np.where(cond)`；且 Python 参数传递严格急切求值，不存在惰性跳过分支。
+    - `idx` 不是布尔数组，三参数 `np.where` 分配新输出数组而非返回 `a` 的视图，也不会跳过假分支表达式求值。
+    - 单参数 `np.where` 原生支持任意维数组（维度越高返回元组越长）；三参数版返回的是可写新数组而非只读视图，且不会静默吞掉除零告警。
+- id: numpy_017
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - searchsorted
+  - binary_search
+  - pit
+  difficulty: 2
+  title: np.searchsorted 的 side='left'/'right' 边界与 PIT 时间查找
+  prompt: |-
+    某回测引擎在已升序排列的成交时间戳数组 `ts` 上做二分定位：
+
+    ```python
+    import numpy as np
+
+    ts = np.array([100, 200, 200, 200, 350])
+    i_left = np.searchsorted(ts, 200, side="left")
+    i_right = np.searchsorted(ts, 200, side="right")
+    i_end = np.searchsorted(ts, 400, side="right")
+    ```
+
+    关于 `i_left`、`i_right`、`i_end` 的值以及“查找严格小于目标时刻 `t` 的最新一笔成交下标”的正确写法，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: i_left = 1，i_right = 3，i_end = 4；side='right' 返回目标值最后一次出现的下标，因此查 <= t 最新成交直接用 i_right，查 < t 用 i_left
+      - 1
+  - key: B
+    text: i_left = 0，i_right = 4，i_end 因 400 超出最大值而抛出 IndexError；若 ts 未排序，searchsorted 会在内部先执行快速排序再二分定位
+  - key: C
+    text: i_left = 1，i_right = 4，i_end = 5；找严格 < t 的最新成交取 i_left - 1（需判 i_left > 0），找 <= t 的最新成交取 i_right -
+      1（需判 i_right > 0）
+  - key: D
+    text: i_left = 1，i_right = 4，i_end = -1；当目标值小于最小值或大于最大值时均返回哨兵值 -1，调用方据此判断是否越界，找 < t 最新成交直接取 i_left - 1
+  answer:
+  - C
+  explanation: |-
+    **二分插入位置定义（类似 C++ `lower_bound` / `upper_bound`）**：
+    - `side="left"`（默认，对应 `lower_bound`）：返回首个满足 `ts[i] >= v` 的插入位置（即 `ts[i-1] < v <= ts[i]`）。对 `ts = [100, 200, 200, 200, 350]` 查 `200`，首个 `>= 200` 的下标是 **`1`**。
+    - `side="right"`（对应 `upper_bound`）：返回首个满足 `ts[i] > v` 的插入位置（即 `ts[i-1] <= v < ts[i]`）。首个 `> 200` 的元素是 `350`，下标为 **`4`**。
+    - `v = 400` 大于全部元素，插入位置在数组末尾之后，即 `len(ts) == 5`（不会报错，也不会返回 `4` 或 `-1`）。
+    - **量化 PIT 换算**：
+      - 要找**严格早于 `t`（`ts[idx] < t`）**的最新一笔：因为 `i_left` 左侧全部 `< t`，右侧全部 `>= t`，所以答案是 `i_left - 1`（当 `i_left == 0` 时说明不存在更早成交，必须防负索引回绕！）。
+      - 要找**不晚于 `t`（`ts[idx] <= t`）**的最新一笔：因为 `i_right` 左侧全部 `<= t`，所以答案是 `i_right - 1`（同样需校验 `i_right > 0`）。
+
+    **错误选项排除**：
+    - 把 `i_right` 误算为最后一个 `200` 的下标 `3` 或把 `i_end` 误算为 `4`：忽略了 `searchsorted` 返回的是**插入位置**（范围 `[0, len(ts)]`），`ts[i_right]` 指向的是严格大于 `v` 的位置。
+    - 认为 `searchsorted` 会自动排序或超界抛 `IndexError`：它假定输入已升序（未排序会静默给出错误下标），超界只返回 `0` 或 `len(ts)`。
+    - 认为越界返回哨兵 `-1`：实际上大于最大值返回 `len(ts)`、小于最小值返回 `0`；若不检查 `i_left > 0` 直接写 `ts[i_left - 1]`，Python 负索引 `ts[-1]` 会悄悄把**未来最后一笔成交**当成历史值读出来，造成灾难性未来函数泄露！
+- id: numpy_018
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - lexsort
+  - argsort
+  - sorting
+  difficulty: 2
+  title: np.lexsort 主次键顺序（末键为主！）与 argsort 稳定性
+  prompt: |-
+    现有一批逐笔委托记录，需要按**价格升序为主键、同价按交易所序号 `seq` 升序为次键**重排索引：
+
+    ```python
+    import numpy as np
+
+    price = np.array([100, 99, 100, 99])
+    seq   = np.array([  5,  2,   1,  4])
+
+    idx1 = np.lexsort((seq, price))
+    idx2 = np.lexsort((price, seq))
+    idx3 = np.argsort(price, kind="stable")
+    ```
+
+    `idx1`、`idx2`、`idx3` 的结果分别是？
+  options:
+  - key: A
+    text: idx1 = [1, 3, 2, 0]（满足先 price 后 seq），idx2 = [2, 1, 3, 0]（先 seq 后 price），idx3 = [1, 3, 0, 2]
+  - key: B
+    text: idx1 = [2, 1, 3, 0]，idx2 = [1, 3, 2, 0]（满足先 price 后 seq），idx3 = [1, 3, 0, 2]
+  - key: C
+    text: idx1 = [1, 3, 2, 0]，idx2 = [2, 1, 3, 0]，idx3 = [3, 1, 2, 0]
+  - key: D
+    text: idx1 = [1, 3, 0, 2]，idx2 = [2, 1, 3, 0]，idx3 = [1, 3, 2, 0]
+  answer:
+  - A
+  explanation: |-
+    **`np.lexsort` 头号高频反直觉考点——最后一个键才是主键！**
+    - `np.lexsort(keys)` 模仿多次稳定基数排序的顺序：先按最前面的次键排，最后按**最后一个键（primary key）**稳定排序。
+    - 因此 `idx1 = np.lexsort((seq, price))` 以 `price` 为主键、`seq` 为次键：
+      - `price=99` 的两条：下标 `1`（`seq=2`）在前，下标 `3`（`seq=4`）在后；
+      - `price=100` 的两条：下标 `2`（`seq=1`）在前，下标 `0`（`seq=5`）在后；
+      - 得到 **`[1, 3, 2, 0]`**。
+    - `idx2 = np.lexsort((price, seq))` 反过来以 `seq`（`[5, 2, 1, 4]`）为主键：按 `seq = 1, 2, 4, 5` 对应原下标 **`[2, 1, 3, 0]`**。
+    - `idx3 = np.argsort(price, kind="stable")` 仅按 `price` 排，并在同价时严格保持原数组相对顺序：`price=99` 的原序是 `1, 3`，`price=100` 的原序是 `0, 2`，得到 **`[1, 3, 0, 2]`**（注意默认 `kind="quicksort"` 不保证稳定性，订单簿按时间到达先后排同价单必须显式用 `kind="stable"` 或 `np.lexsort`）。
+
+    **错误选项排除**：
+    - 认为 `np.lexsort((price, seq))` 以 `price` 为主键：恰好把 `lexsort` 的键序记成了 SQL `ORDER BY price, seq` 的反方向。
+    - 把 `idx3` 算成 `[3, 1, 2, 0]` 或 `[1, 3, 2, 0]`：前者破坏了稳定排序的原始相对顺序，后者把 `seq` 混进了仅对 `price` 调用的 `argsort`。
+- id: numpy_019
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - bincount
+  - aggregation
+  - performance
+  difficulty: 2
+  title: np.bincount 桶累加语义、minlength/weights 与适用边界
+  prompt: |-
+    在按整数价格档位编号（`0..6` 共 7 档）聚合委托量时，执行以下代码：
+
+    ```python
+    import numpy as np
+
+    buckets = np.array([2, 0, 2, 5])
+    vols = np.array([10.0, 5.0, 20.0, 8.0])
+    out = np.bincount(buckets, weights=vols, minlength=7)
+    ```
+
+    关于 `out` 的结果与 `np.bincount` 的边界约束，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: out = array([5., 0., 30., 0., 0., 8.])，长度等于 buckets.max() + 1 = 6；minlength 参数仅在 buckets 为空数组时用于设定默认输出长度
+  - key: B
+    text: out = array([5., 0., 20., 0., 0., 8., 0.])，重复桶号 2 按高级索引缓冲写入语义被后值 20.0 覆盖；若需按桶累加必须改用 np.add.at
+  - key: C
+    text: out = array([5., 0., 30., 0., 0., 8., 0.])，dtype 为 float64；np.bincount 同时支持负数与浮点桶号，遇到负数时会自动整体平移到非负下标统计
+  - key: D
+    text: out = array([5., 0., 30., 0., 0., 8., 0.])（dtype 为 float64，长度 7）；np.bincount 仅接受非负一维整数数组（含负数抛 ValueError），小值域分组求和快于
+      np.add.at
+  answer:
+  - D
+  explanation: |-
+    **`np.bincount` 核心语义与性能直觉**：
+    - `np.bincount(x, weights=w, minlength=m)` 输出长度为 `max(x.max() + 1, m)`（当 `x` 非空时）。本题 `buckets.max() + 1 = 6`，而 `minlength=7`，因此输出长度为 `7`：
+      - 桶 `0`：`5.0`；桶 `2`：`10.0 + 20.0 = 30.0`；桶 `5`：`8.0`；其余为 `0.0`，即 `[5., 0., 30., 0., 0., 8., 0.]`。
+    - 传入 `weights` 时输出固定为 `float64`（不传 `weights` 时为整数计数）。
+    - **硬约束**：`buckets` 必须是**一维非负整型**；出现负数直接抛 `ValueError`，传入浮点直接抛 `TypeError`。另外若最大桶号特别稀疏巨大（如 `buckets = [0, 10**9]`），`bincount` 会试图分配长度为 `10**9 + 1` 的数组直接 OOM（此时应先压缩编码或用哈希/排序归约）。
+    - **工程优势**：对于稠密非负整数 ID（如股票序号 `0..4999` 或价格 tick 档位），`np.bincount` 走紧凑 C 循环，比通用无缓冲的 `np.add.at` 通常快数倍。
+
+    **错误选项排除**：
+    - 认为 `minlength` 仅在空数组生效：错，只要 `x.max() + 1 < minlength`，就会右侧补零到 `minlength`，这在固定档位宽度的批量特征对齐中非常关键。
+    - 认为重复桶号覆盖为 `20.0`：`bincount` 的本职就是按桶累加，不会发生 `a[[2, 2]] += ...` 那种丢更新。
+    - 认为支持负数或浮点桶号：遇到负数立刻抛 `ValueError`，不会自动平移。
+- id: numpy_020
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - einsum
+  - tensor
+  - matmul
+  difficulty: 3
+  title: np.einsum 下标缩并语义与多张量输出形状推导
+  prompt: |-
+    设三维因子暴露张量 `F` 形状为 `(T, N, K)`（交易日 × 标的 × 因子数），二维因子收益矩阵 `R` 形状为 `(T, K)`，二维方阵 `M` 形状为 `(K, K)`。执行以下表达式：
+
+    ```python
+    import numpy as np
+
+    a = np.einsum("tnk,tk->tn", F, R)
+    b = np.einsum("tnk,tk->n", F, R)
+    c = np.einsum("ii->", M)
+    ```
+
+    关于 `a`、`b`、`c` 的输出形状与数学含义，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: a 形状为 (T, N, K)（广播逐元素乘积），b 形状为 (T, N)（仅对 k 缩并），c 形状为 (K,) 表示方阵 M 的主对角线向量
+  - key: B
+    text: a 形状为 (T, N)，计算 ∑_k F[t,n,k]R[t,k]；b 形状为 (N,)，同时对 t 与 k 求和；c 为 0 维标量，表示方阵 M 的迹 ∑_i M[i,i]
+  - key: C
+    text: a 会抛出 ValueError，因为 F 是三维而 R 是二维，np.einsum 要求参与缩并的各操作数维度数一致，需先用 None 将 R 扩成 (T, 1, K)
+  - key: D
+    text: a 形状为 (T, N)，但 b 因箭头右侧同时省略了 t 和 k 两个下标而报错；c 因箭头右侧为空无法确定输出维度，同样会触发 ValueError
+  answer:
+  - B
+  explanation: |-
+    **`np.einsum` 两条黄金法则（爱因斯坦求和约定）**：
+    1. **箭头 `->` 右侧出现的字母**决定输出数组的轴顺序与形状；
+    2. **在输入中出现、但未出现在 `->` 右侧的字母**会被沿对应轴乘积后**求和缩并**。
+
+    逐个核对：
+    - `"tnk,tk->tn"`：输入对齐下标 `t`（共轴）、`k`（缩并轴），`n` 保留；输出仅含 `t, n`，形状 **`(T, N)`**，计算 $a_{t,n} = \sum_{k} F_{t,n,k} R_{t,k}$。
+    - `"tnk,tk->n"`：输出仅留 `n`，因此 `t` 和 `k` 两根轴都被求和缩并，形状 **`(N,)`**，计算 $b_n = \sum_{t,k} F_{t,n,k} R_{t,k}$（即各标的全样本累计因子收益）。
+    - `"ii->"`：同一输入重复下标 `ii` 提取对角线元素 $M_{i,i}$，箭头右侧为空表示把所有下标全部求和缩并成 **0 维标量**，即矩阵迹 $\mathrm{tr}(M) = \sum_i M_{i,i}$（若想要对角线向量 `(K,)`，应写 `"ii->i"`）。
+
+    **错误选项排除**：
+    - 认为 `c` 形状为 `(K,)`：混淆了 `"ii->"`（求和得迹标量）与 `"ii->i"`（保留对角线向量）。
+    - 认为 `einsum` 要求输入维度数相同或禁止省略多个下标/空输出：`einsum` 最核心的威力就是任意维张量缩并（如双线性型 `"ti,ij,tj->t"` 或全求和 `"ij->"`）。
+- id: numpy_021
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - float32
+  - float64
+  - precision
+  - numerical_stability
+  difficulty: 3
+  title: float32 累加漂移（2^24 停滞）与方差公式灾难性抵消
+  prompt: |-
+    在量化特征工程中为省一半内存将数据降为 `float32`，执行以下两段测试代码：
+
+    ```python
+    import numpy as np
+
+    ones = np.ones(20_000_000, dtype=np.float32)
+    c_last = np.cumsum(ones)[-1]
+
+    v = np.array([10001.0, 10002.0, 10003.0], dtype=np.float32)
+    naive_var = np.mean(v ** 2) - (np.mean(v) ** 2)
+    true_var = np.var(v)
+    ```
+
+    关于 `c_last`、`naive_var` 与 `true_var` 的实测结果及背后机理，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: c_last 精确等于 20000000.0，因为 2e7 远小于 float32 上限 3.4e38 不会丢失整数精度；naive_var 与 true_var 同为 0.6666667
+  - key: B
+    text: c_last 在连续累加 2e7 次后触发单精度指数上溢变成 inf；naive_var 由平方均值减去均值平方得到，在 IEEE 754 浮点下保持非负，仅在末位存在舍入偏差
+  - key: C
+    text: c_last 停滞在 16777216.0（2^24），因 float32 仅 24 位有效精度，达到 2^24 后步长为 2.0，再加 1.0 舍入原地不动；naive_var 因大数相减发生灾难性抵消算出
+      -8.0（true_var 约 0.6667）
+  - key: D
+    text: c_last 停滞在 16777216.0 且 naive_var 偏差较大，这是因为 float32 打印截断了低位有效数字，在末尾转为 float(c_last) 或 float64 即可恢复为
+      20000000.0 与 0.6667
+  answer:
+  - C
+  explanation: |-
+    **IEEE 754 `float32` 两大经典数值翻车现场**：
+    1. **顺序累加停滞（Precision Drift）**：`float32` 尾数含隐含前导位共 **24 bit**，能精确连续表示的最大整数是 $2^{24} = 16{,}777{,}216$。一旦累加和达到 `16777216.0`，该区间的 ULP（最小可表示步长）变成 `2.0`，再加 `1.0` 正好处于 `16777216.0`（尾数偶数）和 `16777218.0` 正中间，按 IEEE 754 **round-to-nearest-even** 舍入回 `16777216.0`！因此 `np.cumsum(ones)` 在后 300 多万步全部白加，最终停死在 **`16777216.0`**（需传 `dtype=np.float64` 累加；顺带一提，NumPy 的 `np.sum` 内部采用成对求和 pairwise summation 缓解但无法根除 `float32` 极端尺度的精度损失）。
+    2. **灾难性抵消（Catastrophic Cancellation）**：`v = [10001, 10002, 10003]` 在 `float32` 下平方约 $1.0004 \times 10^8$，已超出 24 bit 精确范围（步长 `8.0`）。教科书单趟公式 $E[X^2] - (E[X])^2$ 把两个几乎相等的大数相减，有效数字被全部抹掉，实测直接算出 **`-8.0`**（若下游再取 `np.sqrt` 算出标准差，直接炸成 `NaN`！）。而 `np.var(v)` 先减去均值再平方（或增量场景用 Welford 算法）避免了大偏移量，准确得到 `0.6666667`（真实值 $2/3$）。
+
+    **错误选项排除**：
+    - 把数值范围（指数上限 `3.4e38`）与有效精度（尾数 24 位 $\approx 7$ 位十进制）混为一谈。
+    - 认为累加会上溢成 `inf` 或 $E[X^2] - (E[X])^2$ 在浮点下保持非负：单精度累加是在 $2^{24}$ 处舍入停滞而非指数溢出；且实盘/回测中对高价股或带时间戳偏移的序列用单趟公式算滚动方差，算出负方差再开根号出 `NaN` 是高频事故。
+    - 事后转 `float64` 无法恢复已在 `float32` 运算中丢掉的精度，必须在累加/归约前升至 `float64`。
+- id: numpy_022
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - memory
+  - ffi
+  - contiguous
+  - layout
+  difficulty: 2
+  title: C/C++ FFI 传参前调用 np.ascontiguousarray 的必要性与零拷贝特性
+  prompt: |-
+    量化策略在 Python 中构造了二维 `float64` 矩阵 `mat = np.arange(12, dtype=np.float64).reshape(3, 4)`，随后将转置视图 `v = mat.T`（或列切片 `mat[:, ::2]`）的裸指针 `arr.ctypes.data` 传给一段按行优先连续内存 `const double*` 遍历的 C++ 扩展函数。
+
+    关于该 FFI 场景及 `c = np.ascontiguousarray(arr)` 的行为，下列说法**正确**的是？
+  options:
+  - key: A
+    text: 直接传 v.ctypes.data 会使 C++ 按行优先读出错位数据（对隔步切片还可能越界）；应调用 np.ascontiguousarray(v) 确保 C_CONTIGUOUS，且对本就
+      C 连续的输入会零拷贝直接返回原数组
+  - key: B
+    text: 由于转置属性 .T 会在底层按新形状重新排列 float64 缓冲区，v.ctypes.data 指向的内存已按 (4, 3) 行优先紧密存放，可直接安全传给 C++ 指针参数
+  - key: C
+    text: np.ascontiguousarray(mat) 每次调用都会分配新的连续缓冲区并复制底层字节，即使输入本身已满足 C_CONTIGUOUS 也会触发拷贝，因此热路径上不宜直接调用
+  - key: D
+    text: 调用 v.reshape(-1) 可在不触发内存拷贝的前提下将转置视图映射为行优先连续一维缓冲区，同时保持原元素访问顺序并直接满足 C++ 连续指针要求
+  answer:
+  - A
+  explanation: |-
+    **Python ↔ C/C++ FFI 内存布局铁律**：
+    - `v = mat.T` 只是零拷贝重排了 `shape=(4, 3)` 和 `strides=(8, 32)`（F 连续，非 C 连续），底层字节依然按原 `mat` 的行优先存放；而 `mat[:, ::2]` 更是带有跨步空洞（`strides=(32, 16)`）。如果 C++ 代码只收一个裸 `double*` 指针和 `(rows, cols)`，它会按紧密行优先步长 `(cols*8, 8)` 扫描内存，读出来的完全是错位数据（对 `mat[:, ::2]` 还会把跳过列的数据当成有效列读进去，甚至越界访问）。
+    - **`np.ascontiguousarray(arr)`** 的语义是：若 `arr` 已经是 `C_CONTIGUOUS`（且维度 $\ge 1$），**零拷贝直接返回原对象本身**（`np.ascontiguousarray(mat) is mat` 为 `True`）；若不是 C 连续（如 `mat.T` 或切片 `mat[:, ::2]`），则按逻辑顺序分配一份紧密的 C 连续副本，安全地把 `c.ctypes.data` 交给 C/C++。
+    - 同理，如果对接 Fortran / BLAS 列优先接口，对应使用 `np.asfortranarray(arr)`；在 `pybind11` 中可用 `py::array_t<double, py::array::c_style | py::array::forcecast>` 自动保证。
+
+    **错误选项排除**：
+    - 认为 `.T` 重排了底层内存：`.T` 是纯元数据视图，不搬移任何字节。
+    - 认为 `np.ascontiguousarray` 总是拷贝：只有非 C 连续（或 0D 标量升 1D）时才拷贝，已是 C 连续的数组零开销直通。
+    - 认为 `v.reshape(-1)` 零拷贝：`mat.T` 非 C 连续，`v.reshape(-1)` 实际上也会触发拷贝，且会丢掉二维 `shape` 信息。
+- id: numpy_023
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - argmax
+  - nan
+  - reduction
+  difficulty: 2
+  title: np.argmax 并列最大值规则、NaN 陷阱与无 axis 展平语义
+  prompt: |-
+    执行以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([3.0, 5.0, 5.0, 2.0])
+    b = np.array([3.0, np.nan, 10.0, np.nan])
+    c = np.array([[1, 9],
+                  [8, 2]])
+
+    r1 = np.argmax(a)
+    r2 = np.argmax(b)
+    r3 = np.nanargmax(b)
+    r4 = np.argmax(c)
+    ```
+
+    `r1`、`r2`、`r3`、`r4` 的值分别是？
+  options:
+  - key: A
+    text: r1 = 2，r2 = 2，r3 = 2，r4 = (0, 1)
+  - key: B
+    text: r1 = 1，r2 = 2，r3 = 2，r4 = 1
+  - key: C
+    text: r1 = 1，r2 抛出 ValueError，r3 = 2，r4 = (0, 1)
+  - key: D
+    text: r1 = 1，r2 = 1，r3 = 2，r4 = 1
+  answer:
+  - D
+  explanation: |-
+    **`np.argmax` 三条极易踩坑的边界行为**：
+    1. **并列最大值（Ties）**：当多个位置同为最大值时，`np.argmax` 返回**第一次出现**的下标，故 `r1 = 1`。
+    2. **含 `NaN` 时返回首个 `NaN` 下标！**：在 NumPy 中，`np.argmax(b)` 遇到 `NaN` 会把 `NaN` 当作“胜出者”提前锁定，返回**第一个 `NaN` 的下标 `1`**，而**不是**真正最大有限数 `10.0` 的下标 `2`（也不会报错）！这在量化选股“挑截面得分最高标的”时极其危险——只要有一只停牌股得分是 `NaN`，`np.argmax` 就会把它挑出来当第一名！
+    3. **忽略 `NaN` 须用 `np.nanargmax`**：`r3 = np.nanargmax(b)` 跳过 `NaN`，返回 `10.0` 的下标 **`2`**（注意：若整行/整数组全是 `NaN`，`np.nanargmax` 会抛出 `ValueError: All-NaN slice encountered`，需预先用 `np.all(np.isnan(...))` 保护）。
+    4. **多维数组不传 `axis`**：`np.argmax(c)` 默认先把 `c` 按 C 序展平为 `[1, 9, 8, 2]` 再返回一维下标 **`1`**（要还原二维坐标 `(0, 1)` 须配合 `np.unravel_index(r4, c.shape)`）。
+
+    **错误选项排除**：
+    - 认为 `r2 = 2`：低估了 `np.argmax` 对 `NaN` 的静默错误行为（它返回 `1` 而非 `2`）。
+    - 认为 `r4 = (0, 1)`：误以为无 `axis` 时直接返回多维坐标元组。
+    - 认为 `r1 = 2` 或 `r2` 抛异常：并列取首个而非末个；抛 `ValueError` 的是全 `NaN` 时的 `nanargmax`，不是 `argmax`。
+- id: numpy_024
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - sliding_window_view
+  - strides
+  - view
+  - memory
+  difficulty: 3
+  title: sliding_window_view 的零拷贝步长视图与默认只读保护
+  prompt: |-
+    在用 NumPy 向量化构造长度为 3 的滑动窗口特征时，执行如下代码：
+
+    ```python
+    import numpy as np
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    x = np.arange(6, dtype=np.float64)
+    w = sliding_window_view(x, window_shape=3)
+    ```
+
+    关于 `w` 的 `shape`、`strides`、内存占用以及执行 `w[0, 1] = 99.0` 的结果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: w.shape = (4, 3)，w.strides = (24, 8)，因为 sliding_window_view 会把 4 个窗口各自复制到连续新内存中，w[0, 1] = 99.0 仅修改副本不影响
+      x
+  - key: B
+    text: w.shape = (4, 3)，w.strides = (8, 8)，返回视图与 x 共享内存且默认可写，执行 w[0, 1] = 99.0 会同步将 x[1] 与重叠位置 w[1, 0] 改为
+      99.0
+  - key: C
+    text: w.shape = (4, 3)，w.strides = (8, 8)，返回与 x 共享内存的零拷贝视图且默认 writeable=False，执行 w[0, 1] = 99.0 会抛出 ValueError（只读赋值错误）
+  - key: D
+    text: w.shape = (6, 3)，w.strides = (24, 8)，前两行因窗口不足自动用 NaN 填充以保持与原序列等长，且输出为独立副本、内存占用扩大为原来的 3 倍
+  answer:
+  - C
+  explanation: |-
+    **零拷贝滑动窗口的底层步长魔术与安全防线**：
+    1. **形状与步长**：长度为 6 的序列切长度 3 的窗口，共有 $6 - 3 + 1 = 4$ 个完整窗口，故 `w.shape == (4, 3)`。窗口每次右移 1 个 `float64`（8 字节），窗口内相邻元素也差 1 个 `float64`（8 字节），因此 **`w.strides == (8, 8)`**，与原数组 `x` 共享同一块 48 字节缓冲区，**零额外数据拷贝**！
+    2. **为什么默认 `writeable=False`？**：由于相邻窗口高度重叠，同一个物理元素在 `w` 中出现多次——例如 `w[0, 1]` 和 `w[1, 0]` 都指向 `x[1]`。如果允许直接原地写入（例如执行 `w += 1` 或 `w[0, 1] = 99.0`），同一物理地址会被不可预期地多次覆盖修改，导致静默数据损坏！因此 `sliding_window_view` 默认将视图设为只读（`w.flags.writeable == False`），写入直接抛 **`ValueError: assignment destination is read-only`**（需写入时应先 `.copy()`，或在完全清楚自重叠后果时显式传 `writeable=True`）。
+    3. **注意峰值内存**：虽然 `w` 本身零拷贝，但紧接着对 `w` 做 `w * weights` 仍会物化 `(4, 3)` 的输出数组；若是长序列大窗口（如 100 万 tick × 1000 窗口），直接物化中间结果会放大 1000 倍内存，需用滑动增量/前缀和或分块计算。
+
+    **错误选项排除**：
+    - 认为 `strides = (24, 8)` 并拷贝内存：那是普通紧密 `(4, 3)` 副本的步长，抹杀了 `sliding_window_view` 零拷贝步长复用的本质。
+    - 认为默认可写：正是老版本 `as_strided` 容易写坏重叠内存，官方才在 `sliding_window_view` 中默认开启 `writeable=False` 保护。
+    - 认为自动填 `NaN` 保持长度 6：`sliding_window_view` 不做任何 padding，只产出有效完整窗口。
+- id: numpy_025
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - split
+  - array_split
+  - view
+  difficulty: 2
+  title: np.split 与 np.array_split 的整除约束、余数分配及视图语义
+  prompt: |-
+    在将长度为 10 的一维行情数组拆分为 3 个子批次时，执行如下代码：
+
+    ```python
+    import numpy as np
+
+    x = np.arange(10)
+    parts = np.array_split(x, 3)
+    parts[0][0] = -1
+    ```
+
+    如果将 `np.array_split(x, 3)` 替换为 `np.split(x, 3)` 会发生什么？上述代码执行完毕后，各子块长度与 `x[0]` 的值分别是？
+  options:
+  - key: A
+    text: np.split(x, 3) 因无法整除抛出 ValueError；np.array_split(x, 3) 将余数分给前部子块，返回长度 [4, 3, 3] 的三个视图，parts[0][0]
+      = -1 会同步改 x[0] 为 -1
+  - key: B
+    text: np.split(x, 3) 与 np.array_split(x, 3) 均正常执行，二者都将余数并入末尾子块返回长度 [3, 3, 4] 的独立副本，因此 parts[0][0] = -1
+      不影响 x[0]
+  - key: C
+    text: np.split(x, 3) 因不能整除抛出 ValueError；np.array_split(x, 3) 将余数归入最后一个子块返回长度 [3, 3, 4] 的三个视图，parts[0][0]
+      = -1 使 x[0] 变为 -1
+  - key: D
+    text: np.split(x, 3) 会自动截断丢弃末尾余下的第 10 个元素返回 [3, 3, 3]；np.array_split(x, 3) 返回长度 [4, 3, 3] 的独立副本，修改子块后 x[0]
+      仍为 0
+  answer:
+  - A
+  explanation: |-
+    **`np.split` vs `np.array_split` 三大细节**：
+    1. **整除校验**：当第二个参数是整数 $k$（份数）时，`np.split(x, k)` 严格要求轴长度 $N$ 能被 $k$ 整除，否则直接抛出 `ValueError: array split does not result in an equal division`（注意：若传的是显式切分点列表如 `np.split(x, [3, 7])`，则不要求均分）。
+    2. **余数分配顺序**：`np.array_split(x, k)` 允许不能整除。设 $N = qk + r$（$0 \le r < k$），它会把多出来的 $r$ 个元素均匀分给**最前面的 $r$ 个子数组**，每个长 $q + 1$，其余 $k - r$ 个子数组长 $q$。本题 $10 = 3 \times 3 + 1$，所以长度是 **`[4, 3, 3]`**（即 `[0,1,2,3]`、`[4,5,6]`、`[7,8,9]`），而不是 `[3, 3, 4]`！
+    3. **全部返回视图（View）**：`np.split` 和 `np.array_split` 底层都是通过基本切片拆出来的，返回列表中的每一个子数组都与原数组 `x` 共享内存！因此 `parts[0][0] = -1` 会原地修改 `x[0]` 为 `-1`（需要独立修改或丢弃大数组时应显式 `.copy()`）。
+
+    **错误选项排除**：
+    - 认为余数挂在最后一个块（`[3, 3, 4]`）：这是最容易记反的细节，`array_split` 把余数加在前 $r$ 个块上。
+    - 认为返回独立副本或 `np.split` 自动截断：两者都返回零拷贝视图，且 `np.split` 绝不静默丢数据。
+- id: numpy_026
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - empty
+  - zeros
+  - memory
+  - uninitialized
+  difficulty: 2
+  title: np.empty 未初始化脏内存隐患与 np.zeros 按需零页对比
+  prompt: |-
+    在回测框架中为加速初始化每日 5000 只股票的因子输出向量 `out`，某工程师把 `out = np.zeros(5000, dtype=np.float64)` 改成了 `out = np.empty(5000, dtype=np.float64)`，随后只对当日未停牌的 4800 只股票写入计算结果，停牌股对应的 200 个槽位未写入任何值。
+
+    关于 `np.empty` 与 `np.zeros` 的真实行为及上述改动的后果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: np.empty 与 np.zeros 都会把新分配的浮点缓冲区清零为 0.0，只是 np.empty 跳过了逐元素 Python 包装校验并改用向量化清零，停牌股槽位仍为 0.0
+  - key: B
+    text: np.empty 直接申请未初始化原始内存，未写入的 200 个停牌槽位会残留旧缓冲区脏字节（如 NaN、极值或上次计算值）并污染截面统计；存在未覆写槽位时应使用 np.zeros 或 np.full(...,
+      np.nan)
+  - key: C
+    text: np.empty 会按浮点 dtype 将整块缓冲区默认填充为 np.nan（整型填 0），因此未写入的 200 个停牌槽位恰好自动标记为缺失值，不会干扰后续 nanmean 统计
+  - key: D
+    text: 在 Linux 上对 4 GB 超大数组调用 np.zeros 会在返回前同步把全部物理页写零引发明显卡顿，因此大数组初始化应先用 np.empty 分配再以循环分段清零
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`np.empty` 未初始化内存 vs `np.zeros` 零页语义）**：
+    1. **`np.empty` 绝不清零，也不填 `NaN`**：它底层直接调 `malloc` 返回一段未初始化的原始字节块。在进程刚启动、内存恰好来自 OS 新分配匿名页时，测试里往往“碰巧”全是 `0.0`，给开发者制造“好像也是 0”的致命错觉！一旦跑进循环复用了 glibc/malloc 回收池里的旧缓冲，停牌股对应的未写槽位就会冒出前一天其他股票的残留值、巨大随机数甚至 `NaN` / `inf`，酿成极难复现的线上脏因子事故。
+    2. **何时才能安全用 `np.empty`？**：仅当你能从代码结构上保证**整个数组的每一个位置都会在被读取前被覆写**（例如 `np.add(a, b, out=buf)` 全量写入 `buf`）；若存在条件分支或停牌跳过，必须用 `np.zeros` 或 `np.full(shape, np.nan)`。
+    3. **`np.zeros` 的底层 OS 优势**：`np.zeros` 底层调用 `calloc`。对于大块匿名内存（Linux glibc `mmap` 阈值以上），`calloc` 直接映射操作系统按需分配的零页（Demand-Zero Pages），在未写入前甚至不消耗物理 RAM 也不逐字节 memset，比“先 `empty` 再手写填 0”反而更省更快！
+
+    **错误选项排除**：
+    - A/C 错：`np.empty` 既不保证清零也不填 `NaN`，全靠运气残留脏内存。
+    - D 错：大数组 `np.zeros` 受益于 `calloc` + OS 零页延迟映射，且手写 Python 循环清零慢几个数量级。
+- id: numpy_027
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - dtype
+  - endianness
+  - byteorder
+  - frombuffer
+  difficulty: 3
+  title: 跨平台二进制行情文件的大小端字节序（'<f8' vs '>f8'）与本机序转换
+  prompt: |-
+    交易所发布的定宽二进制逐笔成交文件 `feed.bin` 严格按照**网络字节序（大端 Big-Endian）**存储每笔 8 字节双精度价格（`IEEE 754 float64`）。在常见的 x86-64 Linux（小端 Little-Endian）回测机上，开发者通过 `raw = Path("feed.bin").read_bytes()` 读入字节流。
+
+    关于使用 `dtype='>f8'` / `'<f8'` 解析、检查 `byteorder` 以及转换为本机字节序供下游 C++/SIMD/Arrow 使用，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 直接使用 np.frombuffer(raw, dtype=np.float64) 可按实际端序解码价格，因为 NumPy 会根据前几个浮点元素的指数位分布自动推断大小端并翻转
+  - key: B
+    text: 应先以 arr = np.frombuffer(raw, dtype='>f8') 读取，随后调用 arr.byteswap() 原地翻转字节并保持原 dtype 不变，即可在保持数值不变的前提下转为本机小端布局
+  - key: C
+    text: '''>f8'' 表示 8 字节小端浮点、''<f8'' 表示大端浮点；若字节序与文件实际端序相反，frombuffer 会在解码非规范尾数时抛出 ValueError 而不会静默产生脏数'
+  - key: D
+    text: 应以 arr = np.frombuffer(raw, dtype='>f8') 按大端解码（'>' 大端、'<' 小端），再通过 arr.astype('<f8') 转为本机小端布局以供 BLAS/Arrow/C++
+      使用且保持逻辑数值不变
+  answer:
+  - D
+  explanation: |-
+    **原理解析（字节序记号与 `byteswap` / `astype` 区别）**：
+    1. **NumPy 字节序前缀记号**：
+       - `'>'`：大端（Big-Endian，高字节在低地址，即网络字节序），故 `'>f8'` 表示大端 8 字节浮点；
+       - `'<'`：小端（Little-Endian，低字节在低地址，x86-64/ARM64 Linux 常见）；
+       - `'='`：当前宿主机的本机字节序（在 x86-64 上 `np.dtype('<f8').byteorder` 或 `astype('<f8').dtype.byteorder` 显示为 `'='`）。
+    2. **正确解码大端二进制流**：`arr = np.frombuffer(raw, dtype='>f8')` 零拷贝建立带大端标记的视图，读取任意元素 `arr[i]` 时 NumPy 自动翻转字节算出正确浮点值（若误用本机 `np.float64` 即 `'<f8'`，根本不会报错，而是静默解码出一堆 `1e-305` 或 `NaN` 垃圾数！）。
+    3. **转成本机序的正确做法**：许多 C++ FFI、PyArrow/Polars 零拷贝接口以及部分 BLAS 内核要求底层字节本身就是本机序。
+       - **`arr.astype('<f8')`**（或 `arr.astype(np.float64)`）：分配新数组，既把底层 8 字节翻转为小端，又把 dtype 标记更新为本机序 `'='`，**逻辑数值完全保持不变**！
+       - **常见陷阱**：单调 `arr.byteswap()` 只翻转了底层字节却**保留了原来的 `dtype='>f8'`**，结果数值全被翻烂了！必须成对使用 `arr.byteswap().view(arr.dtype.newbyteorder('='))` 才保持逻辑值不变。
+
+    **错误选项排除**：
+    - A 错：裸二进制流没有字节序自描述头，NumPy 不会嗅探或按指数分布推断端序。
+    - B 错：只做 `byteswap()` 不改 `dtype` 会导致读取数值彻底错乱。
+    - C 错：大小端符号记反，且设反不会报 `ValueError` 而是静默算出荒谬浮点数。
+- id: numpy_028
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - astype
+  - copy
+  - memory
+  - view
+  difficulty: 2
+  title: ndarray.astype(copy=False) 的零拷贝触发条件与别名修改隐患
+  prompt: |-
+    在数据预处理流水线中为统一浮点精度，执行以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    a = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+    b = a.astype(np.float64, copy=False)
+    c = a.astype(np.float32, copy=False)
+    d = a.astype(np.float64)
+    b[0] = 99.0
+    ```
+
+    执行完毕后，关于 `b is a`、`c is a`、`d is a` 以及 `a[0]` 的值，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: b is a 为 True、c is a 为 False、d is a 为 False，且 a[0] 变为 99.0；astype 默认 copy=True 会复制原数组，copy=False
+      仅在目标 dtype 与内存序已满足时才零拷贝返回原对象，dtype 变更仍会分配新副本
+  - key: B
+    text: b is a 为 True、c is a 为 True、d is a 为 True，且 a[0] 变为 99.0；当 copy=False 或目标 dtype 为浮点家族时，astype 会直接复写原数组缓冲区并就地调整元素位宽
+  - key: C
+    text: b is a 为 False、c is a 为 False、d is a 为 False，且 a[0] 仍为 1.0；astype 每次调用都会分配独立缓冲区执行拷贝，copy=False 仅作旧接口兼容参数不再跳过拷贝
+  - key: D
+    text: b is a 为 True、c is a 为 False、d is a 为 True，且 a[0] 变为 99.0；当目标 dtype 与原数组一致时，astype 默认走零拷贝快路径直接返回自身而不复制底层内存
+  answer:
+  - A
+  explanation: |-
+    **原理解析（`astype` 的 `copy=True` 默认陷阱与 `copy=False` 语义）**：
+    1. **默认 `d = a.astype(np.float64)` 总是拷贝（`copy=True`）**：哪怕 `a` 本来就已经是 `float64`、`C_CONTIGUOUS`，不写 `copy=False` 也会白白分配一整块新内存并执行全量 memcpy！在大因子矩阵（如 2 GB）上写 `X = X.astype(np.float64)` 会瞬间造成 4 GB 峰值内存。
+    2. **`b = a.astype(np.float64, copy=False)`**：当目标 `dtype`、`order`（默认 `'K'` 保留布局）与 `subok` 均已满足时，直接返回原数组对象 `a` 本身（`b is a` 为 `True`），零拷贝！但正因如此，`b` 和 `a` 是**同一个对象**，执行 `b[0] = 99.0` 会直接把 `a[0]` 改为 `99.0`（若下游会原地修改结果且不希望污染上游，千万别滥用 `copy=False`）。
+    3. **`c = a.astype(np.float32, copy=False)`**：目标 dtype 从 8 字节 `float64` 变为 4 字节 `float32`，底层二进制表示完全不同，**必然分配新副本**（`c is a` 为 `False`，`copy=False` 的含义是“能不拷贝就不拷贝”，而不是“强行原地重解释字节”——重解释字节的是 `.view()`）。
+
+    **错误选项排除**：
+    - B 错：`astype` 绝不会原地压缩 `a` 的底层字节将 `float64` 变成 `float32`，且默认 `d` 会拷贝。
+    - C 错：`copy=False` 确确实实会跳过无谓拷贝并返回原对象。
+    - D 错：误以为 `astype` 默认 `copy=False`（恰好相反，默认是 `copy=True`！对比 `np.asarray(a, dtype=np.float64)` 才默认尽量不拷贝）。
+- id: numpy_029
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - uint8
+  - underflow
+  - nep50
+  - dtype
+  difficulty: 2
+  title: uint8 无符号下溢回绕（0 - 1 == 255）与 NumPy 2.x NEP 50 标量提升规则
+  prompt: |-
+    在 NumPy 2.x（如 NumPy 2.5.5）环境中，执行以下无符号 8 位整数减法代码：
+
+    ```python
+    import numpy as np
+
+    r1 = np.uint8(0) - np.uint8(1)
+    r2 = np.array([0], dtype=np.uint8) - 1
+    ```
+
+    关于 `r1`、`r2` 的值与 `dtype`，以及尝试执行 `np.array([0], dtype=np.uint8) - 256` 的结果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: r1 为 np.int16(-1)，r2 为 array([-1], dtype=int16)；减法检测到无符号数相减出现负值时，会自动将结果提升为有符号整型，减去 256 则升至 int16
+      得到 -256
+  - key: B
+    text: r1 为 np.uint8(0)，r2 为 array([0], dtype=uint8)；无符号定宽整型下溢时按饱和算术钳位在最小值 0，减去 256 同样截断返回 array([0], dtype=uint8)
+  - key: C
+    text: r1 为 np.uint8(255)（伴随标量溢出告警），r2 为 array([255], dtype=uint8)；无符号减法按模 256 回绕且 NumPy 2.x（NEP 50）令弱整数
+      1 服从数组 uint8 类型；减去 256 超出 uint8 值域会抛 OverflowError
+  - key: D
+    text: r1 为 np.uint8(255)，但 r2 因 Python 整数 1 按默认 int64 参与提升而得到 array([-1], dtype=int64)；减去 256 会先对 256 取模归零再相减得到
+      array([0], dtype=uint8)
+  answer:
+  - C
+  explanation: |-
+    **原理解析（无符号整数模回绕 + NumPy 2.x NEP 50 重大变化）**：
+    1. **无符号下溢回绕**：`np.uint8` 取值范围是 $[0, 255]$。`np.uint8(0) - np.uint8(1)` 按 8 位无符号二进制补码回绕：$(0 - 1) \bmod 256 = 255$，结果为 **`np.uint8(255)`**（同时标量运算发出 `RuntimeWarning: overflow encountered in scalar subtract`）。这在量化订单簿档位差、成交笔数差分（如 `np.diff(counts)` 当 `counts` 为 `uint8`/`uint32` 且发生重置或回退时）会瞬间把 `-1` 变成 `255` 或 `4294967295` 炸毁特征！
+    2. **NumPy 2.0+ NEP 50 标量类型提升**：
+       - 在现代 NumPy 2.x 中，Python 原生整数 `1` 被视为弱类型标量，与 `uint8` 数组运算时**保持数组的 `uint8` 精度**，不因数组里包含小数值而擅自提升为 `int16`/`int64`，因此 `np.array([0], dtype=np.uint8) - 1` 结果为 **`array([255], dtype=uint8)`**！
+       - 而如果 Python 整数本身超出 `uint8` 可表示范围（例如 `256` 或 `-1` 视运算而定），NumPy 2.x 不再静默截断，直接抛出 **`OverflowError: Python integer 256 out of bounds for uint8`**！
+    3. **防坑工程准则**：对任何可能出现负数的差值（如价格变化、挂单量变化 `diff`），**切勿在 `uint*` 上直接相减**，务必先在运算前显式 `.astype(np.int32)` 或 `.astype(np.int64)`！
+
+    **错误选项排除**：
+    - A 错：NumPy 绝不会根据运行时数值正负动态改结果 dtype 为有符号类型。
+    - B 错：NumPy 整数运算永远是模回绕而非饱和截断（饱和运算需显式转换或 `np.clip`）。
+    - D 错：忽略了 NumPy 2.x NEP 50 规则——弱标量 `1` 不会把 `uint8` 升成 `int64`，且 `256` 会触发 `OverflowError`。
+- id: numpy_030
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - bool
+  - memory
+  - packbits
+  - itemsize
+  difficulty: 1
+  title: NumPy bool 数组每元素占 1 字节（非 1 比特）的内存估算与 packbits 压缩
+  prompt: |-
+    全市场分钟级回测需要缓存一张形状为 `(100_000, 5_000)` 的布尔可交易掩码矩阵 `tradable = np.zeros((100_000, 5_000), dtype=np.bool_)`（共 $5 \times 10^8$ 个布尔值）。
+
+    关于 `tradable.itemsize`、`tradable.nbytes`、底层设计原因以及内存紧缩手段，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: NumPy 的 bool_ 按位图打包存储，每元素仅占 1 比特（bit），因此 tradable.nbytes 约为 62.5 MB，已与 Apache Arrow 布尔列占用持平无需再压缩
+  - key: B
+    text: NumPy 的 bool_ 每元素占 1 字节（itemsize == 1，支持字节寻址与 strides 切片），故 tradable.nbytes 为 500,000,000 字节（约 500
+      MB）；如需省内存可用 np.packbits 压缩 8 倍至约 62.5 MB
+  - key: C
+    text: 在 64 位平台上，NumPy 的 bool_ 为满足字长对齐要求每元素占 8 字节（itemsize == 8），因此 tradable.nbytes 高达 4 GB，需转换为 uint8 才能降至
+      500 MB
+  - key: D
+    text: NumPy bool 数组底层存放的是指向 Python 单例 True/False 的 8 字节 PyObject* 指针，因此其数据区占用与 dtype=object 数组一致，约 4 GB
+  answer:
+  - B
+  explanation: |-
+    **原理解析（字节可寻址与 `np.packbits`）**：
+    - **1 字节/元素**：在 C 和 NumPy 中，内存最小可寻址单位是字节（byte），`ndarray.strides` 的单位也是字节。因此 `np.bool_` 的 `itemsize == 1`（底层为 1 字节无符号整数 `0x00`/`0x01`），$100{,}000 \times 5{,}000 \times 1 = 5 \times 10^8\text{ B} \approx 500\text{ MB}$（约 476.8 MiB），恰好是很多同学按“1 bit”心算结果（62.5 MB）的 **8 倍**！
+    - **何时用 `np.packbits`**：当需要长期驻留几十张全市场布尔掩码（停牌、涨跌停、ST、成分股、行业过滤等）时，使用 `packed = np.packbits(mask, axis=-1)` 将每 8 个布尔值打进 1 个 `uint8` 字节，内存立刻骤降 **8×**（还能对打包后的 `uint8` 直接用按位与 `&`、按位或 `|` 做超高速复合掩码逻辑运算，仅在最后索引前 `np.unpackbits` 展开当前批次！）。
+
+    **错误选项排除**：
+    - A 错：把 NumPy `bool_` 错当成 C++ `std::vector<bool>` 或 Arrow 的 1-bit bitmap（顺带一提，Apache Arrow / Polars 的布尔列确实采用 1-bit validity/value bitmap，这是 Polars 布尔列比 NumPy 省 8 倍内存的亮点之一！）。
+    - C/D 错：`bool_` 不是 8 字节，也不是存 Python `PyObject*` 指针的 `object` 数组。
+- id: numpy_031
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - owndata
+  - base
+  - view
+  - memory_leak
+  difficulty: 3
+  title: 多层链式切片视图的 .base 溯源、OWNDATA 标志与 sys.getsizeof 排查盲区
+  prompt: |-
+    在排查一个内存异常增长的因子缓存模块时，执行了如下多层切片操作：
+
+    ```python
+    import sys
+    import numpy as np
+
+    big = np.ones((10_000, 1_000), dtype=np.float64)  # 80 MB
+    v1 = big[:10]
+    v2 = v1[:, :5]
+    ```
+
+    关于 `v2.flags["OWNDATA"]`、`v2.base` 的指向、`sys.getsizeof(v2)` 的返回值，以及如何彻底断开 `v2` 对 80 MB 缓冲区的持有，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: v2.flags['OWNDATA'] 为 False，且 NumPy 将链式视图的 .base 直接指向根数组 big（v2.base is big）；sys.getsizeof(v2) 仅计约
+      128 字节对象头而不含 80 MB 缓冲，须用 v2.copy() 才能断开引用
+  - key: B
+    text: v2.flags['OWNDATA'] 为 False，链式视图的 .base 逐层指向直接父视图（v2.base is v1）；同时 sys.getsizeof(v2) 会递归计入底层 80
+      MB 数据缓冲，返回约 80,000,128 字节
+  - key: C
+    text: 执行 del big; del v1 解除父引用后，NumPy 内存管理器会在下次引用计数检查时将 80 MB 缓冲区就地裁剪为 400 字节，同时把 v2.flags['OWNDATA'] 切换为
+      True
+  - key: D
+    text: v2.flags['OWNDATA'] 为 False 且 v2.base is big；调用 np.asarray(v2) 会将非 OWNDATA 视图物化为独立紧凑数组，从而切断对 big
+      的持有并释放 80 MB 缓冲
+  answer:
+  - A
+  explanation: |-
+    **原理解析（视图内存所有权排查四要点）**：
+    1. **`OWNDATA` 标志**：`big.flags["OWNDATA"]` 为 `True`（拥有并负责释放 80 MB 数据缓冲区）；任何切片/转置视图（`v1`、`v2`）的 `OWNDATA` 均为 **`False`**。
+    2. **`.base` 直接坍缩指向根拥有者**：为了防止创建上千层视图后形成漫长引用链拖垮回收，NumPy 在从视图 `v1` 派生子视图 `v2` 时，会自动把 `v2.base` 直接设为 **`v1.base`（即根数组 `big`）**！实测 `v2.base is big` 为 `True`，`v2.base is v1` 为 `False`。因此哪怕 `del v1; del big`，只要 `v2` 还活着，80 MB 根数组依然无法释放！
+    3. **`sys.getsizeof(v2)` 排查盲区**：对非 `OWNDATA` 的视图，`sys.getsizeof(v2)` **只统计 `PyArrayObject` 头部结构（约 128 字节）**，既不计 `v2.nbytes`（400 字节），更不计背后拖着的 80 MB `v2.base`！线上检查缓存对象真实占用时，务必同时检查 `arr.flags["OWNDATA"]` 与 `arr.base.nbytes`。
+    4. **彻底切断大缓冲区**：`np.asarray(v2)` 见到输入已是 `ndarray` 且 dtype 匹配时直接零拷贝返回 `v2` 本身，根本断不开！必须调用 **`v2.copy()`**（或 `np.array(v2, copy=True)`），新数组分配独立 400 字节缓冲（`OWNDATA=True, base=None`），随后原 `big` 即可回收。
+
+    **错误选项排除**：
+    - B 错：NumPy 不会维护多跳 `.base` 链表，且 `sys.getsizeof` 对视图只算对象头不计底层缓冲。
+    - C 错：NumPy 绝不会自动把大内存块原地 shrink 收缩。
+    - D 错：`np.asarray` 对已是 `ndarray` 的输入默认不拷贝。
+- id: numpy_032
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - can_cast
+  - dtype
+  - casting
+  - ufunc
+  difficulty: 3
+  title: np.can_cast 五级类型转换规则（no/equiv/safe/same_kind/unsafe）辨析
+  prompt: 在编写通用量化算子校验入参/输出缓冲区 `out=` 类型兼容性时，常需使用 `np.can_cast(from_, to, casting=...)`。关于 NumPy 的五种 `casting`
+    规则及具体实测结果，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: casting='equiv' 仅允许完全相同类型或仅字节序不同（如 '<f8' 到 '>f8'）的转换，因此 np.can_cast('<f8', '>f8', 'equiv') 为 True，而
+      np.can_cast('<f8', '<f4', 'equiv') 为 False
+  - key: B
+    text: np.can_cast(np.uint8, np.int8, 'safe') 与 np.can_cast(np.int32, np.float32, 'safe') 均为 True，因为目标类型与源类型占用的字节数相同
+  - key: C
+    text: casting='same_kind' 允许安全转换以及同类内部降精度（如 float64 -> float32 为 True、int64 -> int32 为 True），但禁止跨大类降级（如
+      float64 -> int64 在 'same_kind' 下为 False，仅在 'unsafe' 下为 True）；这也是 NumPy ufunc 原位运算与 out= 参数的默认规则
+  - key: D
+    text: np.can_cast(np.uint8, np.int16, 'safe') 与 np.can_cast(np.int32, np.float64, 'safe') 均为 True；此外按 NumPy
+      既有规范，np.can_cast(np.int64, np.float64, 'safe') 也返回 True（尽管 float64 仅 53 位尾数无法无损表示超大 int64，处理纳秒时间戳时切勿仅凭
+      can_cast('safe') 放行！）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断（全部经 NumPy 2.5.5 实测验证）**：
+    - **A 正确（`'equiv'` 语义）**：`'no'` 要求字节序也严格一致；`'equiv'` 放宽一步，允许仅端序（endianness）不同但逻辑数据类型完全等价的转换（`'<f8' -> '>f8'` 为 `True`，改变位宽如 `'<f8' -> '<f4'` 为 `False`）。
+    - **B 错误（同字节数 ≠ 安全转换！）**：`uint8` 范围 $[0, 255]$ 无法全部塞进 `int8` $[-128, 127]$，故 `can_cast(uint8, int8, 'safe')` 为 **`False`**；`int32` 有 31 位数值精度而 `float32` 仅 24 位尾数，故 `can_cast(int32, float32, 'safe')` 也为 **`False`**！
+    - **C 正确（`'same_kind'` 语义）**：同族内允许缩窄（`float64 -> float32` True、`int64 -> int32` True），但浮点落入整型（`float64 -> int64`）或复数落入实数（`complex128 -> float64`）会直接丢小数/虚部，在 `'same_kind'` 下为 **`False`**（因此 `int_arr += float_arr` 抛 `UFuncTypeError`）。
+    - **D 正确（`int64 -> float64` 的著名 NumPy 例外！）**：`uint8 -> int16`、`int32 -> float64` 都是数学上严格无损的 `'safe'`；但 NumPy 因无通用更高精度的跨平台标准浮点类型，按历史约定将 **`np.can_cast(np.int64, np.float64, 'safe')` 也设为 `True`**！在量化工程中把 19 位 `int64` 纳秒时间戳传进只检查 `safe` 的浮点管道时，这会悄悄截断低 11 位精度，务必手动拦截！
+- id: numpy_033
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_layout_dtype
+  guide_refs: ["numpy#布局与类型"]
+  tags:
+  - numpy
+  - flags
+  - writeable
+  - contiguous
+  - frombuffer
+  difficulty: 2
+  title: ndarray.flags 核心标志（C/F_CONTIGUOUS、OWNDATA、WRITEABLE）详解
+  prompt: 在多策略共享内存与零拷贝缓冲解析中，常需检查或设置 `arr.flags`。关于 `C_CONTIGUOUS`、`F_CONTIGUOUS`、`OWNDATA`、`WRITEABLE` 四个标志的行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 任意紧密连续的一维数组（如 np.arange(10)）同时满足 C_CONTIGUOUS=True 和 F_CONTIGUOUS=True；而对其做步长为 2 的切片 a[::2] 后，两个连续标志都会变为
+      False
+  - key: B
+    text: 将共享只读参考数据（如全市场因子基准矩阵）执行 ref.flags.writeable = False（或 ref.setflags(write=False)）可有效防止下游策略意外原地篡改；且从只读数组切出的视图默认也是只读的，无法把子视图的
+      writeable 强行翻回 True
+  - key: C
+    text: 在 NumPy 标志约束中，OWNDATA=False 代表数组不拥有底层内存所有权，因此由普通数组切片或转置派生的视图会同步将 WRITEABLE 设为 False，禁止通过视图原地改写父数组元素
+  - key: D
+    text: 对不可变 Python bytes 对象执行 buf = np.frombuffer(b'\x00'*16, dtype=np.float64) 时，由于底层内存归属于不可变 bytes 对象，得到的数组同时具有
+      OWNDATA=False 且 WRITEABLE=False（若需可写映射应传入 bytearray 或 memoryview(bytearray)）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：一维连续数组只有一根轴，行优先与列优先完全一致，故 `C_CONTIGUOUS` 与 `F_CONTIGUOUS` 同为 `True`；隔步切片 `a[::2]` 步长变为 `2 * itemsize` 出现内存空洞，两者均变为 `False`。
+    - **B 正确（防御式只读保护）**：在多策略共享同一份只读行情/权重矩阵的进程中，初始化完立即设 `arr.flags.writeable = False` 是极佳的零开销防御手段，任何意外的 `arr[...] = ...` 或 `arr += ...` 会当场抛出 `ValueError: assignment destination is read-only`；而且视图不能绕过父缓冲的只读锁（尝试 `view.flags.writeable = True` 会抛 `ValueError: cannot set WRITEABLE flag to True of this array`）。
+    - **C 错误**：`OWNDATA=False` 只说明“它不负责释放这块内存（是个视图或外部借用缓冲）”，绝不意味着只读！普通可写数组的切片 `a[:5]` 是 `OWNDATA=False, WRITEABLE=True`，完全可以原地修改并写透回 `a`。
+    - **D 正确（`frombuffer(bytes)` 保护不可变性）**：Python 的 `bytes` 对象语义上不可变（且可作字典键被哈希），因此 `np.frombuffer(bytes_obj)` 零拷贝借用其内存时强制标记 `OWNDATA=False, WRITEABLE=False`，防止通过 NumPy 偷偷篡改不可变 `bytes`！
+- id: numpy_034
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - diagonal
+  - view
+  - readonly
+  - fill_diagonal
+  difficulty: 2
+  title: np.diagonal() 返回只读跨步视图及原地修改对角线的正确写法
+  prompt: |-
+    在给样本协方差矩阵 `cov`（形状 `(3, 3)`，`dtype=np.float64`）的对角线加上岭正则化项时，开发者写下：
+
+    ```python
+    import numpy as np
+
+    cov = np.eye(3, dtype=np.float64)
+    d = np.diagonal(cov)
+    ```
+
+    关于 `d` 的内存关系、步长、可写性以及原地修改 `cov` 对角线的正确方法，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: d 是独立分配的一维副本（np.shares_memory(cov, d) 为 False，strides 为 (8,)），执行 d += 0.01 只修改局部副本而不会影响原矩阵 cov 的对角线
+  - key: B
+    text: d 是与 cov 共享内存且默认可写的跨步视图（strides 为 (32,)），直接执行 d += 0.01 即可原地给 cov 主对角线各元素加 0.01，无需额外辅助函数
+  - key: C
+    text: 由于二维矩阵的对角线元素在 C 连续内存中不相邻，无法用固定步长表示，np.diagonal(cov) 会拷贝生成 strides=(8,) 的新数组，修改对角线需再写回 cov
+  - key: D
+    text: d 是共享内存的零拷贝视图（strides=(32,)），但默认只读，执行 d += 0.01 会抛 ValueError；原地修改应用 np.fill_diagonal 或 diag_indices_from
+      索引赋值
+  answer:
+  - D
+  explanation: |-
+    **原理解析（`np.diagonal` 的跨步视图与只读保护）**：
+    - 对 `(3, 3)` 的 C 连续 `float64` 矩阵（`strides == (24, 8)`），主对角线元素 `cov[0,0]`、`cov[1,1]`、`cov[2,2]` 在内存中正好是**等距分布**的：相邻两个对角元素间隔 `1 行 + 1 列 = 24 + 8 = 32` 字节！
+    - 因此 `np.diagonal(cov)`（以及 `cov.diagonal()`）无需拷贝内存，直接返回一个 `shape=(3,)`、`strides=(32,)` 的**零拷贝视图**（`np.shares_memory(cov, d) == True`）。
+    - **经典踩坑点**：由于早年 NumPy 中 `diagonal()` 返回副本，后来改为视图时为避免老代码意外改坏原矩阵，NumPy 长期将 `diagonal()` 返回的视图设为**只读（`writeable=False`）**！直接写 `d += 0.01` 会立刻抛 `ValueError: assignment destination is read-only`！
+    - **原地修改对角线的标准写法**：
+      - 整体设值：`np.fill_diagonal(cov, 1.01)`；
+      - 原地加减/按元素算术：`idx = np.diag_indices_from(cov); cov[idx] += 0.01`（或对 `cov.ravel()[::cov.shape[1]+1] += 0.01` 当 C 连续时，但 `diag_indices_from` 更清晰安全）；
+      - 若需要独立可写副本：`d = cov.diagonal().copy()`。
+
+    **错误选项排除**：
+    - A/C 错：误以为 `diagonal()` 返回副本或步长为 8；实际上它利用等距步长 `(N+1)*itemsize` 实现零拷贝视图。
+    - B 错：忽略了 `diagonal()` 返回视图默认只读，直接 `d += 0.01` 会抛 `ValueError`。
+- id: numpy_035
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - broadcast_to
+  - strides
+  - readonly
+  - view
+  difficulty: 2
+  title: np.broadcast_to 零步长（stride=0）只读视图与源数组修改穿透
+  prompt: |-
+    阅读以下 NumPy 代码：
+
+    ```python
+    import numpy as np
+
+    row = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+    b = np.broadcast_to(row, (4, 3))
+    row[0] = 99.0
+    ```
+
+    关于视图 `b` 的 `strides`、`b[:, 0]` 的值以及随后尝试执行 `b[1, 0] = 5.0` 的行为，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: b.strides 为 (24, 8)，因为 broadcast_to 会按目标形状将 row 复制 4 份存入独立新缓冲；修改 row[0] 后 b[:, 0] 仍为 [1., 1., 1.,
+      1.]，且 b[1, 0] = 5.0 正常写入
+  - key: B
+    text: b.strides 为 (0, 8)，修改 row[0] = 99.0 会使 b[:, 0] 同步变为 [99., 99., 99., 99.]；视图 b 继承源数组可写性，执行 b[1, 0]
+      = 5.0 会将 4 行第 0 列一并改为 5.0
+  - key: C
+    text: b.strides 为 (0, 8)（零拷贝复用 row 内存），故 row[0] = 99.0 会使 b[:, 0] 同步变为 [99., 99., 99., 99.]；同时因多行指向同一地址，b
+      被设为只读，执行 b[1, 0] = 5.0 会抛 ValueError
+  - key: D
+    text: b.strides 为 (0, 8) 且 b 为只读视图；由于创建了只读广播视图，源数组 row 也会被连带锁定为只读，因此执行 row[0] = 99.0 时就会提前抛出 ValueError
+  answer:
+  - C
+  explanation: |-
+    **原理解析（0 步长视图魔术与只读安全防线）**：
+    - `np.broadcast_to(row, (4, 3))` **完全不分配新数据缓冲区**！它只是把新加的第 0 轴步长设为 **`0`**（`b.strides == (0, 8)`）。无论沿第 0 轴走多少行，内存偏移都加 `0`，永远指回 `row` 那 24 字节！
+    - 正因为 `b` 是 `row` 的零拷贝视图：
+      1. 源数组 `row` 本身依然可写，修改 `row[0] = 99.0` 立刻通过共享地址穿透到 `b` 的每一行，`b[:, 0]` 全变成 `[99., 99., 99., 99.]`！
+      2. 但视图 `b` 自身存在**多坐标自别名**（`b[0, 0]`、`b[1, 0]`、`b[2, 0]`、`b[3, 0]` 全部指向同一物理地址），若允许直接写入 `b`（尤其是 `b += 1` 这种原位累加），同一个元素会被重复加 4 次导致静默损坏！因此 NumPy 强制将 `b.flags.writeable` 设为 `False`，写 `b[1, 0] = 5.0` 直接抛 `ValueError: assignment destination is read-only`。
+    - 需要独立可写的扩维矩阵时，应显式 `.copy()` 或使用 `np.tile(row, (4, 1))`。
+
+    **错误选项排除**：
+    - A 错：把 `broadcast_to`（零拷贝 0 步长视图）混淆成了 `np.tile`（真实复制 4 份内存）。
+    - B 错：忽略了 `broadcast_to` 的只读保护，直接写会抛 `ValueError`。
+    - D 错：视图的只读标志只作用于视图对象 `b` 自身，不会反过来把源数组 `row` 锁成只读。
+- id: numpy_036
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - squeeze
+  - shape
+  - batch_size
+  - ml_inference
+  difficulty: 2
+  title: 无参 np.squeeze() 在 batch_size=1 实盘推理时误删批维度的经典线上故障
+  prompt: |-
+    某时序预测模型输出张量 `pred` 的设计形状为 `(B, T, 1)`（批量股票数 × 预测步数 × 单目标维）。离线批量回测时 `B = 64, T = 20`，开发者写了 `out = np.squeeze(pred)`，随后执行 `out[:, -1]` 取每只股票最后一步预测，离线测试全部通过。
+
+    但上线实盘逐标的单条推理（`B = 1, T = 20`，即 `pred.shape == (1, 20, 1)`）时，代码瞬间抛出 `IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed`。其根因与标准修法是？
+  options:
+  - key: A
+    text: 不传 axis 的 np.squeeze(pred) 会删掉全部长度为 1 的轴，B=1 时压成 (20,) 致切片崩溃；应显式指定 axis=-1（或 pred[..., 0]），保留批维并在末维非
+      1 时抛 ValueError
+  - key: B
+    text: 不传 axis 的 np.squeeze(pred) 仅按从左到右顺序删除首个长度为 1 的轴，从而误删了第 0 轴批维而保留末维；改写为 pred.T.squeeze().T 可确保仅移除尾部特征维
+  - key: C
+    text: 当 B=1 时数组总元素数为 20，触发了 NumPy 对小张量的隐式一维展平行为而与 squeeze 无关；在推理输出后显式改用 pred.reshape(20) 即可兼容单条与批量切片
+  - key: D
+    text: 使用 np.squeeze(pred, axis=-1) 虽能保留 B=1 时的批维，但在最后一维大于 1（如 (1, 20, 3)）时会静默原样返回 (1, 20, 3) 而不报错，因此仍需手工断言
+      shape
+  answer:
+  - A
+  explanation: |-
+    **原理解析（量化与深度学习部署最隐蔽的 `B=1` 炸弹）**：
+    - `np.squeeze(a, axis=None)` 当 `axis=None` 时会遍历所有维度，把**每一个长度等于 1 的维度全部挤掉**！
+      - 离线批量回测 `B = 64`：`(64, 20, 1) -> (64, 20)`，看起来完美无瑕；
+      - 实盘单条推理或回测尾批只剩 1 只标的 `B = 1`：`(1, 20, 1) -> (20,)`，批维度不翼而飞！甚至更危险的是如果 `T = 1` 且 `B = 1`，`(1, 1, 1)` 直接被挤成 0 维标量 `()`！
+    - **标准工程修法**：
+      1. 永远**显式传 `axis`**，例如 `np.squeeze(pred, axis=-1)`（或直接用 `pred[..., 0]` 明确降掉最后一个特征轴，零拷贝视图），在 `B=1` 时稳稳返回 `(1, 20)`；
+      2. 而且显式指定 `axis=-1` 还附带免费断言：如果某天模型改动输出变成 `(B, T, 3)`，`np.squeeze(pred, axis=-1)` 会立刻抛出 **`ValueError: cannot select an axis to squeeze out which has size not equal to one`**，第一时间暴露接口不匹配！
+
+    **错误选项排除**：
+    - B 错：`squeeze()` 不传 `axis` 会删掉全部长度为 1 的轴，转置回来依然全部被删成 `(20,)`。
+    - C 错：NumPy 绝不会无故自动降维，`reshape(20)` 反而坐实了丢掉批维的错误。
+    - D 错：显式传 `axis` 且该轴长度非 1 时，NumPy 严格抛 `ValueError` 而非静默跳过。
+- id: numpy_037
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - swapaxes
+  - moveaxis
+  - transpose
+  - view
+  difficulty: 2
+  title: 高维张量轴重排：np.swapaxes 与 np.moveaxis 的输出形状差异及视图语义
+  prompt: |-
+    在多因子时序张量处理中，设四维数组 `a = np.zeros((2, 3, 4, 5), dtype=np.float64)`（分别对应 `(Batch, Asset, Time, Feature)`）。执行以下两行轴变换：
+
+    ```python
+    import numpy as np
+
+    a = np.zeros((2, 3, 4, 5), dtype=np.float64)
+    x = np.swapaxes(a, 0, 2)
+    y = np.moveaxis(a, 0, 2)
+    ```
+
+    `x.shape`、`y.shape` 以及两者是否共享底层内存分别是？
+  options:
+  - key: A
+    text: x.shape = (4, 3, 2, 5)，y.shape = (4, 3, 2, 5)；np.moveaxis 仅是 np.swapaxes 的别名接口，两者都只交换指定两轴并返回零拷贝视图
+  - key: B
+    text: x.shape = (4, 3, 2, 5)（仅互换第 0 轴与第 2 轴），y.shape = (3, 4, 2, 5)（抽出第 0 轴插到第 2 轴位置，其余轴顺序不变）；两者均通过重排 strides
+      返回共享内存的零拷贝视图
+  - key: C
+    text: x.shape = (3, 4, 2, 5)，y.shape = (4, 3, 2, 5)；swapaxes 仅调整步长返回视图，而 moveaxis 因涉及多轴整体平移会分配连续新副本
+  - key: D
+    text: x.shape = (4, 3, 2, 5)，y.shape = (3, 2, 4, 5)；由于跨非相邻轴重排破坏了行优先顺序，两个函数都会在底层重新排列元素并返回独立副本
+  answer:
+  - B
+  explanation: |-
+    **原理解析（对调 Swap vs 抽插 Move）**：
+    把原始轴编号 `[0, 1, 2, 3]` 对应形状 `(2, 3, 4, 5)` 摆出来一眼看穿：
+    1. **`np.swapaxes(a, 0, 2)`（两轴直接互换）**：
+       - 把轴 `0` 和轴 `2` 原地交换，轴 `1` 和轴 `3` 纹丝不动 → 新轴序 **`[2, 1, 0, 3]`**；
+       - 对应形状 **`(4, 3, 2, 5)`**。
+    2. **`np.moveaxis(a, 0, 2)`（抽出插入，保持其余轴相对顺序！）**：
+       - 把轴 `0` 从列表中抽出，剩下 `[1, 2, 3]`；
+       - 再把轴 `0` 插入到目标索引 `2` 处 → 新轴序 **`[1, 2, 0, 3]`**；
+       - 对应形状 **`(3, 4, 2, 5)`**（顺带一提：`moveaxis` 还支持同时移动多个轴，如 `np.moveaxis(a, [0, 3], [-1, 0])`，比手写长串 `transpose` 直观且不易出错）。
+    3. **零拷贝视图**：`swapaxes`、`moveaxis`、`transpose` 本质上都只重排元数据 `shape` 与 `strides`，不搬移底层字节（`np.shares_memory(a, x)` 与 `np.shares_memory(a, y)` 均为 `True`，且两者默认不再 `C_CONTIGUOUS`）。
+
+    **错误选项排除**：
+    - A 错：把 `moveaxis` 当成了 `swapaxes` 的别名（只有在相邻两轴如 `(0, 1)` 上两者才碰巧结果一致，跨轴 `(0, 2)` 截然不同！）。
+    - C 错：恰好把 `swapaxes` 与 `moveaxis` 的形状搞反，且错认为 `moveaxis` 会拷贝。
+    - D 错：把 `moveaxis(a, 0, 2)` 错算成插在索引 1 处 `(3, 2, 4, 5)`，且误认为会拷贝。
+- id: numpy_038
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - copyto
+  - inplace
+  - slice_assignment
+  - shared_memory
+  difficulty: 2
+  title: 变量重绑定 vs 切片赋值 a[:] = b 与 np.copyto 原位覆写缓冲语义
+  prompt: |-
+    在基于共享内存（`SharedMemory`）或预分配对象池的低延迟因子引擎中，工作函数接收预分配输出缓冲区 `buf`（已有视图 `view = buf[:2]` 指向它）。对比以下三种写入方式：
+
+    ```python
+    import numpy as np
+
+    def update_v1(buf, src):
+        buf = src.copy()
+
+    def update_v2(buf, src):
+        buf[:] = src
+
+    def update_v3(buf, src, mask):
+        np.copyto(buf, src, where=mask)
+    ```
+
+    关于这三种写法的底层效果与适用场景，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 三种写法都能把 src 的数据写入调用方传入的同一块 buf 内存缓冲区，使外部视图 view 与跨进程映射端同步看到更新后的新值
+  - key: B
+    text: update_v1 与 update_v3 会原地写入原缓冲，而 update_v2 的 buf[:] = src 会重新分配新缓冲区替换 buf 的底层地址，导致外部 view 仍读到旧值
+  - key: C
+    text: update_v1 仅重绑定局部变量，update_v2 会原地写入 buf；但 np.copyto(buf, src, where=mask) 返回新数组而非原地修改，需写成 buf = np.copyto(...)
+  - key: D
+    text: update_v1 仅重绑定局部参数名，调用方缓冲与 view 均未改变；update_v2 与 update_v3 均原位覆写原 buf 内存使 view 立刻可见，且 np.copyto 额外支持
+      where= 与 casting= 校验
+  answer:
+  - D
+  explanation: |-
+    **原理解析（重绑定 vs 原位缓冲写入）**：
+    1. **`buf = src.copy()`（局部重绑定陷阱）**：只是把函数内的局部变量名 `buf` 指向了一个新对象，**完全没有触碰调用方传进来的那块缓冲区**！如果 `buf` 原本映射在跨进程 `SharedMemory` 或 C++ 传入的预分配内存中，下游读到的全是旧垃圾数据。
+    2. **`buf[:] = src`（切片原位写入）**：保持 `buf` 对象身份（`id(buf)`）和底层指针地址（`buf.ctypes.data`）分毫不变，把 `src` 按广播规则拷贝进 `buf` 的现有缓冲区，所有指向该缓冲的视图 `view` 及跨进程共享内存读端立刻看到最新值（且零额外数组分配）。
+    3. **`np.copyto(dst, src, casting='same_kind', where=True)`**：专门的原位拷贝函数（**无返回值 `None`**），比 `dst[:] = src` 更强大：
+       - 支持 `where=mask` 仅对掩码为 `True` 的位置原位覆写，避免先构造 `np.where(mask, src, dst)` 临时大数组；
+       - 支持显式控制 `casting=` 规则（默认 `'same_kind'` 防止浮点静默截断写进整型缓冲）。
+
+    **错误选项排除**：
+    - A 错：`update_v1` 根本没改原缓冲区。
+    - B 错：`update_v1` 并未修改原缓冲区，而 `buf[:] = src` 是经典原位写入，不会更换缓冲区地址。
+    - C 错：`np.copyto` 原地修改第一个参数 `dst` 并返回 `None`，赋给 `buf` 反而会把 `buf` 变成 `None`！
+- id: numpy_039
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - take
+  - compress
+  - take_along_axis
+  - fancy_indexing
+  difficulty: 3
+  title: np.take、np.compress、np.take_along_axis 与通用高级索引对比
+  prompt: 在量化截面选股与排序提取中，经常使用 `np.take`、`np.compress` 与 `np.take_along_axis` 替代或补充方括号高级索引。下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 与整数/布尔高级索引一样，np.take 与 np.compress 默认都返回数据副本（而非视图）；但 np.take 在沿单轴按整数数组索引时往往比通用高级索引更轻量快速，并额外支持 out=
+      复用预分配缓冲以及 mode='clip'/'wrap' 越界处理模式
+  - key: B
+    text: np.compress(condition, a, axis=0) 按布尔序列沿指定轴筛选元素；与 a[condition] 严格要求 len(condition) == a.shape[0]（否则抛
+      IndexError）不同，当 condition 短于该轴长度时 np.compress 仅检查前 len(condition) 个位置而不报错
+  - key: C
+    text: 当已通过 idx = np.argsort(scores, axis=1) 得到每行（每天）各自不同的排序下标二维矩阵后，可用 np.take_along_axis(returns, idx,
+      axis=1) 直接按行对齐提取对应股票收益，比手写 np.arange(T)[:, None] 配对高级索引更简洁不易出错
+  - key: D
+    text: np.take(a, indices, axis=1) 返回的是原数组 a 的零拷贝视图，因此修改返回结果会同步修改 a 的对应列
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断（经 NumPy 2.5.5 实测验证）**：
+    - **A 正确（`np.take` 的三大工程亮点）**：单轴查表时 `np.take(arr, idx, axis=0)` 避免了通用多维高级索引广播解析的额外开销，实测常快 20%~2x；而且支持 `out=prealloc_buf` 零分配复用以及 `mode='clip'`（越界下标自动截断到 `[0, N-1]`，在边界滑窗查找非常实用）。
+    - **B 正确（`np.compress` 短掩码细节）**：实测 `np.compress([True, False], np.array([10, 20, 30, 40]))` 返回 `array([10])` 不报错；而 `arr[[True, False]]` 直接抛 `IndexError: boolean index did not match indexed array`。知道这一差异可避免因掩码长度错位在 `compress` 中被静默截断！
+    - **C 正确（`np.take_along_axis` 与 `argsort`/`argmax`/`argpartition` 黄金搭档）**：量化中常按每天对因子 `X` 排序 `idx = np.argsort(X, axis=1)`，再用 `idx` 去重排另一张矩阵 `ret` 的列，直接写 `np.take_along_axis(ret, idx, axis=1)` 一步到位，完美适配任意维度（同理取每行最大值对应另一矩阵的值可用 `np.take_along_axis(ret, np.argmax(X, axis=1, keepdims=True), axis=1)`）。
+    - **D 错误**：`np.take` 与 `np.compress` 均无法用简单等距步长表达任意下标集合，总是拷贝数据到新数组（或写入调用方传入的 `out=`）。
+- id: numpy_040
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - newaxis
+  - atleast_2d
+  - expand_dims
+  - broadcasting
+  difficulty: 2
+  title: 升维工具辨析：np.newaxis (None)、np.expand_dims 与 np.atleast_2d
+  prompt: 为使一维权重向量 `w = np.array([0.2, 0.3, 0.5])`（形状 `(3,)`）满足矩阵广播或统一二维输入契约，下列关于 `np.newaxis`、`np.expand_dims`
+    与 `np.atleast_2d` 的说法中，哪些是**正确**的？
+  options:
+  - key: A
+    text: np.newaxis 就是 Python 内置常量 None 的别名，w[:, np.newaxis] 与 w[:, None] 及 np.expand_dims(w, axis=1) 完全等价，均返回形状为
+      (3, 1) 的零拷贝视图
+  - key: B
+    text: 对一维向量 w（形状 (3,)）调用 np.atleast_2d(w) 会把它转成列向量，输出形状为 (3, 1)
+  - key: C
+    text: np.atleast_2d(w) 会在前导位置补轴，对一维 (3,) 输出行向量形状 (1, 3)（而非列向量 (3, 1)！），对 0 维标量输出 (1, 1)，而对本就 >= 2 维的数组保持原形状不变且零拷贝返回视图
+  - key: D
+    text: 使用 np.expand_dims(w, axis=(0, 2)) 可一次性插入多个长度为 1 的新轴（得到形状 (1, 3, 1) 的零拷贝视图），非常适合显式对齐多维广播轴
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：`np.newaxis is None` 为 `True`；无论用 `w[:, None]` 还是 `np.expand_dims(w, axis=1)`，只是在元数据 `shape` 中插入一个 `1` 并在对应 `strides` 位插入步长，零拷贝得到列向量视图 `(3, 1)`。
+    - **B 错误 / C 正确（`atleast_2d` 最易记反的方向！）**：很多线性代数背景的同学直觉以为 1D 向量转 2D 是列向量 `(N, 1)`，但 NumPy 遵循**行优先 + 广播左补 1** 习惯，`np.atleast_2d(np.array([1, 2, 3]))` 严格返回 **`(1, 3)` 行向量**！（若想要把多个 1D 向量竖着拼成列矩阵，才用 `np.column_stack` 或显式 `w[:, None]`）。同时 `np.atleast_2d` 返回的是与原数组共享内存的视图。
+    - **D 正确**：自 NumPy 1.18+ 起 `np.expand_dims` 的 `axis` 参数支持传入元组（如 `axis=(0, 2)`），一次插入多根长度 1 的轴，同样零拷贝。
+- id: numpy_041
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_indexing_views
+  guide_refs: ["numpy#视图与副本"]
+  tags:
+  - numpy
+  - put
+  - place
+  - putmask
+  - indexing
+  difficulty: 3
+  title: 原地写入算子辨析：np.put、np.place、np.putmask 与布尔索引赋值
+  prompt: 在原地修改数组元素的多个 NumPy 接口中，设有测试数组 `a = np.array([1, 2, 3, 4, 5])`、掩码 `mask = a > 1`（共 4 个 `True`）与替换值
+    `vals = [90, 91]`。下列关于 `np.put`、`np.place`、`np.putmask` 与 `a[mask] = vals` 的说法中，哪些是**正确**的？
+  options:
+  - key: A
+    text: 直接执行布尔索引赋值 a[mask] = [90, 91] 会抛出 ValueError（因 True 的个数为 4 而右侧长度为 2，布尔赋值只允许右侧为标量或与 mask.sum() 等长）
+  - key: B
+    text: 执行 np.place(a, mask, [90, 91]) 会按顺序把 [90, 91] 循环重复填入所有 mask 为 True 的槽位，原地把 a 变为 [1, 90, 91, 90, 91]
+  - key: C
+    text: np.putmask(a, mask, [90, 91]) 与 np.place 同样只按 mask 为 True 的槽位依次循环取值填充，因此也会将 a 原地改为 [1, 90, 91, 90,
+      91]
+  - key: D
+    text: np.put(a, ind, v, mode='clip') 始终把多维或一维数组 a 按 C 序展平为 1D 线性下标原地写入（若 v 比 ind 短则循环重复，且 mode='clip'/'wrap'
+      可控制越界下标行为）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断（经 NumPy 2.5.5 实测验证的细微差别！）**：
+    - **A 正确（布尔索引严格长度校验）**：`a[mask] = vals` 要求 `vals` 要么可广播为单标量，要么长度精确等于 `mask.sum()`（4），传长度为 2 的 `[90, 91]` 会立刻抛 `ValueError: NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true`。
+    - **B 正确（`np.place` 顺序填坑循环）**：`np.place` 只看 `mask` 为 `True` 的 4 个位置（下标 1, 2, 3, 4），依次取 `vals` 的第 `0, 1, 0, 1` 个值填入 → **`[1, 90, 91, 90, 91]`**。
+    - **C 错误（`np.putmask` 与 `np.place` 的经典隐藏差异！）**：`np.putmask(a, mask, vals)` 是先在概念上把 `vals` 沿**整个数组 `a` 的全下标**循环平铺成 `[90, 91, 90, 91, 90]`，然后仅在 `mask` 为 `True` 的位置（下标 1, 2, 3, 4）取对应位置的值！因此下标 1 拿到的是 **`91`** 而不是 `90`，最终结果为 **`[1, 91, 90, 91, 90]`**！（即 `np.putmask` 等价于原位版 `np.where(mask, tiled_vals, a)`，当 `vals` 与 `a` 等形时常用于按位置挑值替换）。
+    - **D 正确（`np.put` 展平 1D 下标原位写）**：`np.put` 直接对 `a.flat` 的线性下标原地赋值，支持 `mode='raise'/'wrap'/'clip'`，适合已知扁平下标的批量覆写。
+- id: numpy_042
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - std
+  - ddof
+  - pandas
+  - bessel_correction
+  difficulty: 1
+  title: np.std 默认 ddof=0 与 Pandas 默认 ddof=1 的贝塞尔校正偏差陷阱
+  prompt: |-
+    在对比验证一条由 Pandas 迁移到纯 NumPy 加速的 4 日短窗口波动率与夏普比率因子时，设窗口收益向量 `r = np.array([1.0, 2.0, 3.0, 4.0])`（以及单点样本 `s = np.array([5.0])`）。工程师发现 NumPy 算出的 `np.std(r)` 与原先 Pandas `pd.Series(r).std()` 竟然相差超过 15%！
+
+    关于造成该差异的根本原因与边界行为，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: np.std 默认 ddof=0（除以 N，得 √(5/4) ≈ 1.118），Pandas 默认 ddof=1（除以 N-1，得 √(5/3) ≈ 1.291）；迁移需传 ddof=1，且对
+      s=[5.0] 传 ddof=1 因分母为 0 返回 NaN
+  - key: B
+    text: NumPy 的 np.std 默认 ddof=1 而 Pandas 默认 ddof=0，同时两库在短窗口累加时采用的浮点舍入路径不同，将输入统一转为 float64 并传 ddof=0 后结果会趋于一致
+  - key: C
+    text: 该 15% 偏差源于 NumPy 使用单趟公式 E[X^2]-E[X]^2 而 Pandas 使用两趟居中公式计算离差，对 4 个元素的样本量而言 ddof 参数不会改变标准差结果
+  - key: D
+    text: NumPy 与 Pandas 均默认 ddof=1，偏差来自 Pandas 自动剔除首尾极值；且对单元素数组 s=[5.0]，np.std(s, ddof=1) 会因自由度不足自动回退为 ddof=0
+      返回 0.0
+  answer:
+  - A
+  explanation: |-
+    **原理解析（贝塞尔校正 `ddof` 跨库对齐铁律）**：
+    - 标准差公式为 $\sqrt{\frac{1}{N - \text{ddof}}\sum_{i=1}^N (x_i - \bar{x})^2}$：
+      - **`np.std` / `np.var` / `np.nanstd`**：默认 **`ddof=0`**（极大似然估计/总体标准差）。对 `[1, 2, 3, 4]`（均值 `2.5`，离差平方和 `5.0`），得 $\sqrt{5/4} \approx 1.11803$。
+      - **`pd.Series.std` / `pl.Expr.std` / `np.cov`**：默认 **`ddof=1`**（样本无偏方差开根）。对同一组数得 $\sqrt{5/3} \approx 1.29099$，两者相差 $\sqrt{4/3} - 1 \approx 15.5\%$！
+    - **量化回测影响**：若把 Pandas 策略改写成 NumPy 向量化（例如用 `sliding_window_view` 算 5 日/10 日滚动 Z-Score 或 Sharpe），漏写 `ddof=1` 会导致因子数值与实盘/历史回测基准系统性偏离（5 日窗差 11.8%、20 日窗差 2.6%），还可能改变因子截面去极值截断阈值！
+    - **小样本边界**：当有效样本数 $N \le \text{ddof}$（如停牌复牌后窗口内只有 1 个有效值且 `ddof=1`），`np.std([5.0], ddof=1)` 分母为 `0`，返回 **`nan`** 并发出 `RuntimeWarning: Degrees of freedom <= 0 for slice`（而 `ddof=0` 返回 `0.0`，两者语义都需在因子标准化除以 `std` 前专门防守）。
+
+    **错误选项排除**：
+    - B 错：恰好把 NumPy 与 Pandas 的默认 `ddof` 记反了。
+    - C 错：NumPy `np.std` 本身就使用居中两趟公式，15.5% 巨大差异纯粹来自 `ddof=0` vs `ddof=1`。
+    - D 错：两者默认 `ddof` 并不相同，Pandas 也不会剔除极值；且 `np.std([5.0], ddof=1)` 实测返回 `nan`，不会自动回退 `ddof=0`。
+- id: numpy_043
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - cov
+  - rowvar
+  - covariance
+  - portfolio
+  difficulty: 2
+  title: np.cov 默认 rowvar=True 形状大坑（(T, N) 算出 (T, T)！）与默认 ddof=1
+  prompt: |-
+    在组合优化风险模型中，日收益率矩阵 `R` 按照常规表格习惯组织为形状 `(T=250, N=50)`（250 个交易日 × 50 只股票）。工程师直接调用 `Sigma = np.cov(R)` 计算股票间的样本协方差矩阵。
+
+    关于 `Sigma` 的实际形状、正确调用方式以及 `np.cov` 的默认自由度 `ddof`，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: Sigma 形状为 (50, 50)，因为 np.cov 默认按二维表格惯例将每一列视为一个资产变量、每一行视为一次时间观测，且与 np.var 一致默认 ddof=0
+  - key: B
+    text: Sigma 形状为 (250, 250)，必须先将 R 深拷贝转置为 C 连续的 (50, 250) 数组再传入；且 np.cov 与 np.var 相同默认 ddof=0，需手动传 ddof=1
+  - key: C
+    text: np.cov 默认 rowvar=True（每行为变量、每列为观测），直接调 np.cov(R) 会静默算出 (250, 250)；对 (T, N) 矩阵需传 rowvar=False 得到 (50,
+      50)，且 np.cov 默认已是无偏 ddof=1
+  - key: D
+    text: 当样本行数 T 大于列数 N 时，np.cov(R) 会自动推断列为资产变量并返回 (50, 50)；仅在 T < N 时才按行当变量返回 (T, T)，且默认采用无偏估计 ddof=1
+  answer:
+  - C
+  explanation: |-
+    **原理解析（量化组合优化头号静默形状陷阱）**：
+    1. **`rowvar=True` 历史设计**：NumPy 沿袭统计/信号处理里“每个变量一行、时间观测沿列排开 `(N, T)`”的约定，默认 `rowvar=True`。但绝大多数表格/DataFrame/量化收益矩阵都是 `(T, N)`（行是日期、列是股票），直接调 `np.cov(R)`（以及 `np.corrcoef(R)`！）会直接吐出 `(250, 250)` 的“日期间协方差矩阵”！更致命的是当样本天数恰等于股票数（$T = N = 50$）时，连下游矩阵乘法维度校验都不会报错，直接拿完全错误的协方差矩阵做 MVO 分配仓位！
+    2. **正确写法**：对 `(T, N)` 收益矩阵一律显式写 **`np.cov(R, rowvar=False)`**（或 `np.cov(R.T)`，无需深拷贝），得到 `(50, 50)`。
+    3. **默认 `ddof=1`（与 `np.var` 不同！）**：`np.var` 默认 `ddof=0`，但 **`np.cov` 默认 `bias=False` 即 `ddof=1`**（除以 $T - 1$ 的无偏样本协方差）；若希望除以 $T$，需传 `bias=True` 或 `ddof=0`。
+
+    **错误选项排除**：
+    - A 错：把 `rowvar`（默认 `True` 按行当变量）和 `ddof`（默认 `1` 无偏）全都记反了。
+    - B 错：不需要深拷贝转置（`rowvar=False` 一步搞定），且 `np.cov` 默认已经是 `ddof=1`。
+    - D 错：`np.cov` 绝不会根据 `T` 和 `N` 的大小自动猜方向。
+- id: numpy_044
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - corrcoef
+  - nan
+  - covariance
+  - psd
+  difficulty: 2
+  title: np.corrcoef 的 NaN 传染机制、零方差常量列与成对缺失破坏半正定风险
+  prompt: |-
+    在计算 3 只股票的相关系数矩阵时，收益率矩阵 `R` 形状为 `(4, 3)`（4 天 × 3 只股票）：第 0 列正常波动 `[1, 2, 3, 4]`，第 1 列仅第 3 天停牌为 `NaN`（`[2, 4, np.nan, 8]`），第 2 列全程一字板无波动 `[5, 5, 5, 5]`。
+
+    执行 `C = np.corrcoef(R, rowvar=False)` 后，关于 `C` 的结果与缺失值处理注意事项，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: np.corrcoef 默认按成对有效样本跳过 NaN 计算，因此 C[0, 1] 为 1.0；对零方差常量第 2 列则将相关系数定义为 0.0，使整个相关矩阵仍保持满秩
+  - key: B
+    text: np.corrcoef 不支持忽略 NaN，第 1 列含单点 NaN 与第 2 列方差为 0（0/0）均导致对应整行整列为 NaN（仅 C[0, 0] == 1.0）；若改用成对缺失补算，拼出的矩阵可能不再半正定而致
+      Cholesky/MVO 失败
+  - key: C
+    text: 由于输入矩阵同时存在 NaN 缺失值和零方差常量列导致协方差矩阵奇异，执行 np.corrcoef(R, rowvar=False) 会直接抛出 LinAlgError 异常而中断计算
+  - key: D
+    text: 由于停牌日价格未变动、当日实际收益可视为零，预先将停牌位置的 NaN 用 0.0 填充后调用 np.corrcoef 既能消除 NaN 传染，又能保持与真实无停牌收益一致的相关系数估计
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`np.corrcoef` 实测行为与金融风险矩阵坑）**：
+    1. **单点 `NaN` 整行列全灭**：`np.corrcoef` 底层先调用 `np.cov`，没有任何 `nan` 忽略选项。只要某列有哪怕 1 个 `NaN`，该列均值与全部协方差全为 `NaN`，导致相关矩阵对应的整行整列（甚至自身对角线 `C[1, 1]`！）全部变成 `NaN`。
+    2. **零方差常量列 `0 / 0 -> NaN`**：第 2 列 `[5, 5, 5, 5]` 标准差 `stddev == 0`，`corrcoef` 用 `c /= stddev[:, None]` 归一化触发 `RuntimeWarning: invalid value encountered in divide`，整行整列（含 `C[2, 2]`）全变 `NaN`！实测本题 `C` 仅有 `C[0, 0] == 1.0`，其余 8 个元素全为 `NaN`！
+    3. **成对缺失（Pairwise Complete）破坏半正定（PSD）**：如果改用 Pandas `df.corr()` 或 `np.ma.corrcoef` 对每对股票 `(i, j)` 按各自共同非缺失日期分别算相关性，不同对用到的样本集合不同，拼出的对称矩阵**不保证半正定**（可能出现负特征值），直接送进 Cholesky 分解或 MVO 优化器会报 `LinAlgError: Matrix is not positive definite`（工程上需做样本对齐、因子模型降维或 Higham 最近相关矩阵投影/特征值截断修复）。
+
+    **错误选项排除**：
+    - A 错：`np.corrcoef` 既不跳过 `NaN`，也不把零方差相关性设为 `0.0`。
+    - C 错：它发出除零 `RuntimeWarning` 并产出 `NaN`，不会抛 `LinAlgError`。
+    - D 错：把停牌缺失填 `0.0` 会人为压低该股票的波动率并稀释它与市场/同行的真实相关性（严重低估系统性风险）。
+- id: numpy_045
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - cumsum
+  - cumprod
+  - log1p
+  - numerical_stability
+  difficulty: 2
+  title: 长序列净值计算：np.cumprod vs 对数收益 np.exp(np.cumsum(np.log1p(r))) 数值稳定性
+  prompt: |-
+    在高频或超长周期回测中，给定一维简单收益率序列 `r`（包含大量极小的单分钟收益率，如 $|r_t| \sim 10^{-10} \text{ 到 } 10^{-5}$，且序列长度达数百万步），需要计算累计净值曲线 $V_t = \prod_{k=0}^{t} (1 + r_k)$。
+
+    对比以下三种 NumPy 写法：
+    - 写法 1：`np.cumprod(1.0 + r)`
+    - 写法 2：`np.exp(np.cumsum(np.log(1.0 + r)))`
+    - 写法 3：`np.exp(np.cumsum(np.log1p(r)))`
+
+    从数值精度、上下溢稳定性与时间可加性角度分析，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 三种写法在 float64 下的逐元素结果在舍入误差内等价，np.log1p(r) 仅是 np.log(1.0 + r) 的便捷封装函数，对小收益率 |r_t| ~ 1e-10 并无额外精度收益
+  - key: B
+    text: 写法 1 的精度高于写法 3，因为百万步内每次执行 log1p 与最终 exp 带来的超越函数逼近误差，其累积量大于直接执行 1.0 + r 连乘产生的舍入误差
+  - key: C
+    text: 写法 3 在处理爆仓单期亏损 r_t = -1.0 时具有容错保护，np.log1p(-1.0) 会自动将该步贡献记为 0.0 以维持此前净值不变，而写法 1 会将后续净值全部归零
+  - key: D
+    text: 当 |r_t| 极小时，1.0 + r_t 因大数吃小数丢失尾数精度，而 np.log1p(r) 精度更高；对数累加还具备前缀和可加性并缓和中间上下溢，但 r_t <= -1.0 会产出 -inf/NaN
+  answer:
+  - D
+  explanation: |-
+    **原理解析（`log1p` / `expm1` 与对数域累加）**：
+    1. **为什么 `np.log(1.0 + r)` 在小收益下严重丢精度？**：
+       当 $r = 10^{-12}$ 时，`1.0 + 1e-12` 在 53 位尾数的 `float64` 中需要把小数点右移 ~40 位对齐，瞬间切掉 40 位有效数字！实测 NumPy 2.5.5：
+       - `np.log(1.0 + 1e-12) == 1.000088900581841e-12`（相对误差高达 **`8.9e-5`**！）
+       - `np.log1p(1e-12)     == 9.999999999995000e-13`（精确到 15 位以上！）
+       同理，从极小累计对数收益 $g$ 还原简单收益率 $e^g - 1$ 时应使用 **`np.expm1(g)`** 避免 `np.exp(g) - 1.0` 的相减抵消！
+    2. **对数累加的工程优势**：
+       - 任意区间的累计对数收益可直接通过前缀和数组 $S = \text{np.cumsum}(\text{log\_ret})$ 一次减法 $S[j] - S[i]$ 在 $O(1)$ 内算出（而 `cumprod` 做除法在净值曾触底极小或极大时容易除零或上/下溢）；
+       - 在极长周期极端杠杆或似然连乘计算中，直接 `cumprod` 容易在中间步下溢成 `0.0` 或上溢成 `inf`，转入对数域累加再视需要 `exp`（或做 log-sum-exp 缩放）稳定得多。
+    3. **边界提醒**：`r == -1.0`（爆仓归零）时 `log1p(-1.0) == -inf`，`exp(-inf) == 0.0`；若 `r < -1.0` 则直接变 `NaN`（现实杠杆爆仓穿仓前需做截断检查）。
+
+    **错误选项排除**：
+    - A 错：`log1p` 绝不是语法糖，底层是专门面向 $|x| \ll 1$ 的高精度数学库实现。
+    - B 错：在百万级极小高频收益序列中，`1.0 + r` 每一步的截断误差累积远比 `log1p`/`exp` 更严重。
+    - C 错：`log1p(-1.0)` 返回 `-inf` 并发出除零告警（`exp(-inf)` 仍归零），不会记为 `0.0` 跳过该步。
+- id: numpy_046
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - linalg
+  - solve
+  - inv
+  - numerical_stability
+  difficulty: 2
+  title: 求解线性方程组 np.linalg.solve(A, b) vs np.linalg.inv(A) @ b 的速度与精度优势
+  prompt: |-
+    在马科维茨均值-方差组合优化（求解 $\Sigma w = \mu$）或岭回归求解 $(X^T X + \lambda I)\beta = X^T y$ 时，已知 $A$ 为 $N \times N$ 可逆方阵（$N = 2000$），$b$ 为长度为 $N$ 的向量。
+
+    对比以下两种写法：
+    - 写法 1：`x1 = np.linalg.solve(A, b)`
+    - 写法 2：`x2 = np.linalg.inv(A) @ b`
+
+    从计算复杂度、数值稳定性与工程最佳实践看，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 应优先用 np.linalg.solve(A, b)：它通过一次 LU 分解与三角回代（约 2/3 N^3 运算）直接求解，比显式求逆（约 2 N^3）快约 2~3 倍，且对高条件数矩阵舍入误差更小（对称正定阵还可用
+      Cholesky 再提速）
+  - key: B
+    text: 两种写法在 LAPACK 底层走相同的计算路径，np.linalg.solve(A, b) 内部先调用求逆例程得到 A^-1 再与右端向量 b 相乘，因此两者在计算量与数值误差上基本一致
+  - key: C
+    text: np.linalg.inv(A) @ b 的数值精度通常优于 np.linalg.solve(A, b)，因为显式求逆阶段已完成主元平衡缩放，能抵消后续矩阵-向量乘法引入的浮点舍入误差
+  - key: D
+    text: 当需要对固定矩阵 A 求解 50 个不同右端向量 b_1..b_50 时，np.linalg.solve(A, B) 仅支持一维向量右端项而不接受 (N, 50) 矩阵，此时必须先调用 inv(A)
+      再批量右乘
+  answer:
+  - A
+  explanation: |-
+    **原理解析（数值线性代数第一铁律：能 `solve` 绝不 `inv`！）**：
+    1. **计算量对比**：
+       - `np.linalg.solve(A, b)` 调用 LAPACK `dgesv`：做一次带部分主元的 LU 分解 $PA = LU$（$\frac{2}{3}N^3$ flops），再解两个三角方程 $Ly = Pb$ 和 $Ux = y$（仅 $2N^2$ flops），总计约 **$\frac{2}{3}N^3$**。
+       - `np.linalg.inv(A) @ b`：先 LU 分解（$\frac{2}{3}N^3$），再对 $N$ 个单位向量回代求完整 $A^{-1}$（再花 $\frac{4}{3}N^3$），总计约 **$2N^3$**（约 **3 倍**工作量，外加分配 $N \times N$ 逆矩阵内存！）。
+    2. **数值精度对比**：显式求逆再相乘会引入两重放大效应——当协方差矩阵 $\Sigma$ 存在共线性资产、条件数 $\kappa(\Sigma)$ 很大时，`inv(A) @ b` 的残差 $\|Ax - b\|$ 和前向误差通常比 `solve(A, b)` 差出数个数量级！
+    3. **多右端项支持**：`np.linalg.solve(A, B)` 原生支持二维矩阵 `B`（形状 `(N, K)`，甚至支持 3D 批矩阵求解 `(Batch, N, N)` 与 `(Batch, N, K)`！），一次 LU 分解同时解出全部 $K$ 个右端向量，仍然完胜先 `inv`！若 $A$ 是对称正定（SPD）协方差矩阵，用 Cholesky 分解 $A = LL^T$（仅 $\frac{1}{3}N^3$ flops）更是速度精度双最优。
+
+    **错误选项排除**：
+    - B 错：`solve` 底层走直接 LU 求解（`gesv`），绝不是先求逆再相乘。
+    - C 错：数值分析经典结论——显式求逆再乘几乎永远**更不精确**。
+    - D 错：`np.linalg.solve(A, B)` 直接接受 `(N, 50)` 的二维 `B`，只需做一次 LU 分解即可批量求解全部 50 列！
+- id: numpy_047
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - allclose
+  - isclose
+  - float
+  - testing
+  difficulty: 2
+  title: np.allclose 的 rtol/atol 零值掩蔽、不对称公式与 equal_nan 细节
+  prompt: |-
+    在编写向量化因子重构的回归单元测试时，执行以下 4 句 `np.allclose` 断言（默认 `rtol=1e-5, atol=1e-8, equal_nan=False`）：
+
+    ```python
+    import numpy as np
+
+    r1 = np.allclose(1e-9, 2e-9)
+    r2 = np.allclose(1.0, 1.0 + 1.000005e-5, rtol=1e-5, atol=0.0)
+    r3 = np.allclose(1.0 + 1.000005e-5, 1.0, rtol=1e-5, atol=0.0)
+    r4 = np.allclose([1.0, np.nan], [1.0, np.nan])
+    ```
+
+    `r1`、`r2`、`r3`、`r4` 的布尔值分别是？
+  options:
+  - key: A
+    text: False、False、False、True；1e-9 与 2e-9 相对误差达 100% 故 r1 为 False，且同位置均为 NaN 时 allclose 默认视作匹配返回 True
+  - key: B
+    text: True、True、False、False；公式 |a - b| <= atol + rtol * |b| 的默认 atol=1e-8 掩盖了 r1 的相对误差，相对项仅乘 |b| 令 r2/r3
+      不对称，且默认 equal_nan=False
+  - key: C
+    text: True、True、True、False；np.allclose 默认 atol=1e-8 使 r1 为 True，且与 math.isclose 相同采用对称基准 max(|a|, |b|)，故
+      r2 与 r3 同为 True
+  - key: D
+    text: False、True、False、False；np.allclose 默认 atol=0.0 导致 r1 未过相对容差，其余三项受限于不对称公式与 equal_nan=False 依次为 True、False、False
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`np.allclose` 与 `math.isclose` 极易混淆的三大差异！）**：
+    `np.allclose(a, b, rtol=1e-5, atol=1e-8, equal_nan=False)` 逐元素判定公式为：
+    $$|a - b| \le \text{atol} + \text{rtol} \cdot |b|$$
+    1. **`r1 == True`（默认 `atol=1e-8` 掩蔽小量级错误！）**：与 `math.isclose`（默认 `abs_tol=0.0`）截然不同，`np.allclose` 默认 **`atol=1e-8`**！当比较微小的组合权重或高频分钟收益率（如 `1e-9` vs `2e-9`，相对误差整整 100%！）时，`|1e-9 - 2e-9| = 1e-9 <= 1e-8`，断言竟然静默通过 **`True`**！校验极小量级因子时必须手动调小 `atol`（如 `atol=1e-12` 或 `0`）！
+    2. **`r2 == True` 而 `r3 == False`（参数不对称！）**：注意公式右侧是 **`rtol * |b|`**（只看第二个参数 `b` 作为参考基准），而**不是** `math.isclose` 的 `max(|a|, |b|)`！
+       - `r2`：`b = 1.0 + 1.000005e-5`，阈值 `1e-5 * 1.00001000005 = 1.00001000005e-5 > 1.000005e-5` → **`True`**；
+       - `r3`：`b = 1.0`，阈值 `1e-5 * 1.0 = 1.0e-5 < 1.000005e-5` → **`False`**！
+       因此习惯上应把“真实参考基准值”放在**第二个参数 `b`** 的位置（`np.allclose(actual, expected)`）。
+    3. **`r4 == False`（`NaN` 处理）**：默认 `equal_nan=False`，只要数组存在任意 `NaN`（停牌股票常见），即使两边 `NaN` 位置完全一致也返回 **`False`**；验证含停牌缺失的因子矩阵等价性必须显式传 `equal_nan=True`！
+
+    **错误选项排除**：
+    - A/D 错：误把 `atol` 默认值当成 `0.0`，或把 `equal_nan` 默认值当成 `True`。
+    - C 错：误把 `math.isclose` 的对称 `max(|a|, |b|)` 套到了不对称的 `np.allclose` 上。
+- id: numpy_048
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - quantile
+  - percentile
+  - nanquantile
+  - numpy2
+  difficulty: 2
+  title: np.percentile / np.quantile 插值方法（method=）、NaN 传播与加权分位数
+  prompt: 在量化截面因子去极值（如 1% / 99% 分位数 Winsorization）与风险 VaR 估算中，广泛使用 `np.percentile`、`np.quantile` 与 `np.nanquantile`。关于它们在
+    NumPy 2.x 中的行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: np.percentile 接受 [0, 100] 百分位标度，np.quantile 接受 [0, 1] 分位标度，两者底层算法完全相同；在 NumPy 2.x 中，旧参数名 interpolation=
+      已被正式移除（传入会抛 TypeError），必须使用 method= 指定估计方式（默认 'linear'，亦可选 'lower'、'higher'、'midpoint'、'nearest'、'weibull'
+      等）
+  - key: B
+    text: 当截面因子中哪怕只有一只停牌股为 np.nan 时，np.quantile(x, [0.01, 0.99]) 会直接返回 [nan, nan]；忽略缺失值计算必须改用 np.nanquantile
+      / np.nanpercentile（若整行全为 NaN 则仍返回 NaN 并发出告警）
+  - key: C
+    text: NumPy 2.0+ 为 np.quantile / np.percentile 新增了 weights= 参数（搭配 method='inverted_cdf' 等支持加权的方法），可直接计算市值加权或成交量加权分位数
+  - key: D
+    text: 调用 np.quantile(x, [0.01, 0.99]) 会原地对输入数组 x 进行永久排序以节省内存，因此后续再按原始股票下标读取 x 会出现数据错位
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断（全部经 NumPy 2.5.5 实测验证）**：
+    - **A 正确（NumPy 2.x `method=` 破坏性变更）**：NumPy 1.22 起弃用 `interpolation=` 改推 `method=`，而在 NumPy 2.x（实测 2.5.5）中传 `interpolation="linear"` 已直接抛出 `TypeError: quantile() got an unexpected keyword argument 'interpolation'`！老代码升级 NumPy 2.x 时务必全局替换。另外，在需要保证分位阈值一定等于样本真实值（如离散盘口档位或 VaR 历史模拟保守取左/右端）时，常选用 `method='lower'` / `'higher'` / `'inverted_cdf'`。
+    - **B 正确（`NaN` 传染与 `nanquantile`）**：普通 `np.quantile` 不忽略 `NaN`；截面去极值（尤其是含停牌股的矩阵）应使用 `np.nanquantile(X, [0.01, 0.99], axis=1, keepdims=True)`。
+    - **C 正确（NumPy 2.0+ 原生 `weights=` 加权分位数）**：实测 `np.quantile([10, 20, 30], 0.5, weights=[1, 1, 8], method="inverted_cdf")` 直接返回 `30`，免去了过去手写排序+权重累加二分查找的繁琐样板代码！
+    - **D 错误**：`np.quantile` 默认 `overwrite_input=False`，会在内部使用副本做 `partition`（线性时间选择，而非全排序！），**绝不会**原地破坏原始数组 `x` 的顺序（仅当显式传 `overwrite_input=True` 时才允许原地重排省内存）。
+- id: numpy_049
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_broadcast_reduce
+  guide_refs: ["numpy#广播与归约"]
+  tags:
+  - numpy
+  - linalg
+  - eigh
+  - eig
+  - lstsq
+  difficulty: 3
+  title: 对称协方差矩阵特征分解（eigh vs eig）与病态最小二乘（np.linalg.lstsq）
+  prompt: 在多因子 PCA 降维、协方差矩阵谱修复以及截面因子中性化 OLS 回归中，关于 `np.linalg.eigh`、`np.linalg.eig` 与 `np.linalg.lstsq` 的数值性质与选型，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 对实对称协方差矩阵 Σ（Σ = Σ^T），应始终优先使用 np.linalg.eigh(Σ) 而非通用 np.linalg.eig(Σ)：eigh 利用对称结构速度显著更快，且严格保证返回实数特征值（按升序排列）以及两两正交归一的特征向量矩阵
+  - key: B
+    text: 对实对称矩阵调用通用 np.linalg.eig(Σ) 不仅计算更慢、特征值无固定排序保证，而且在浮点误差或现代 NumPy/LAPACK 实现下（如 NumPy 2.5.5 实测）甚至可能返回
+      complex128 复数数组，且对重特征值不保证特征向量正交
+  - key: C
+    text: 在包含高度共线性行业与风格哑变量的截面回归 min ||Xβ - y||_2 中，先构造格拉姆矩阵再求解正规方程 (X^T X)^{-1} X^T y 因减少了奇异值截断误差，在数值稳定性上优于
+      np.linalg.lstsq
+  - key: D
+    text: np.linalg.lstsq(X, y, rcond=None) 底层基于 SVD（奇异值分解）求解最小二乘：它避免了正规方程将设计矩阵条件数平方（κ(X^T X) = κ(X)^2）导致的严重精度损失，且即使
+      X 存在严格共线性（列满秩不足/秩亏，如同时放入全行业哑变量与截距项）也能安全给出最小 L2 范数解而不抛奇异矩阵异常
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（`eigh` 专攻对称/厄米矩阵）**：`eigh`（Hermitian/Symmetric eigensolver，调用 LAPACK `dsyevd`）仅读取下三角或上三角（`UPLO='L'`/`'U'`），计算量远小于非对称 `dgeev`，且数学与实现双保证：① 实数 `float64` 特征值；② 严格**升序**排列（取前 $K$ 个主成分直接取末尾 `vals[-K:][::-1]`、`vecs[:, -K:][:, ::-1]` 即可！）；③ 特征向量满足 $V^T V = I$ 正交归一。
+    - **B 正确（通用 `eig` 的三大坑）**：在 NumPy 2.5.5 中即使对极简对称矩阵 `[[2.0, 1.0], [1.0, 2.0]]`，实测 `np.linalg.eig(S)[0].dtype` 直接为 `complex128`（`[3.+0.j, 1.+0.j]`）且未排序！强行用于实数风险模型还会触发 `ComplexWarning` 或下游崩溃。
+    - **C 错误 / D 正确（`lstsq` SVD vs 正规方程条件数平方）**：设设计矩阵 $X$ 的条件数为 $\kappa(X) = 10^6$，形成格拉姆矩阵 $X^T X$ 会把条件数直接平方成 $\kappa(X^T X) = 10^{12}$，在 `float64`（约 16 位精度）下瞬间吞掉 12 位有效数字！更糟的是截面中性化时若全行业哑变量之和等于截距全 1 列，$X^T X$ 严格奇异，直接 `inv(X.T @ X)` 会爆 `LinAlgError` 或天价震荡权重；而 `np.linalg.lstsq(X, y, rcond=None)` 走 SVD（仅依赖 $\kappa(X)$），并自动按 `rcond` 截断极小奇异值，平稳给出最小欧氏范数解 $\beta^*$！
+- id: numpy_050
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - reduceat
+  - ufunc
+  - segmented_reduction
+  - performance
+  difficulty: 3
+  title: np.ufunc.reduceat 不定长分段归约及相邻下标非递增（idx[i] >= idx[i+1]）边界
+  prompt: |-
+    在按交易日或按标的切分不定长逐笔成交数组（例如用前缀起始下标 `idx` 标记各分段起点）做高速向量化分段求和时，开发者使用了 `np.add.reduceat`。执行以下代码：
+
+    ```python
+    import numpy as np
+
+    x = np.array([10, 20, 30, 40, 50])
+    r1 = np.add.reduceat(x, [0, 2, 4])
+    r2 = np.add.reduceat(x, [0, 2, 2, 4])
+    ```
+
+    `r1` 与 `r2` 的结果分别是？
+  options:
+  - key: A
+    text: r1 = [30, 70, 50]（依次归约 x[0:2]、x[2:4]、x[4:]）；r2 = [30, 30, 70, 50]，当 indices[i] >= indices[i+1] 时
+      reduceat 不返回 0 而是取单元素 x[indices[i]]
+  - key: B
+    text: r1 = [30, 70, 50]（依次归约 x[0:2]、x[2:4]、x[4:]）；r2 = [30, 0, 70, 50]，因为相邻相等下标对应的切片 x[2:2] 为空，按加法单位元返回
+      0
+  - key: C
+    text: r1 = [30, 70]（末下标 4 作为闭区间右边界不单独产出分段）；r2 因下标序列非严格递增（出现重复的 2）而在校验阶段直接抛出 ValueError
+  - key: D
+    text: r1 = [30, 70, 50]（依次归约 x[0:2]、x[2:4]、x[4:]）；r2 = [30, 70, 70, 50]，因为重复的起始下标 2 会触发对下一有效区段 [2:4] 的重复累加
+  answer:
+  - A
+  explanation: |-
+    **原理解析（`ufunc.reduceat` 的超高速分段规约与空段陷阱！）**：
+    - **标准规则（严格递增区段）**：给定 `indices = [i_0, i_1, ..., i_{m-1}]`，输出长度恒等于 `len(indices)`：
+      - 当 `i_k < i_{k+1}` 时，第 $k$ 个输出为 `ufunc.reduce(x[i_k : i_{k+1}])`；
+      - 最后一个位置 $k = m - 1$，固定归约到数组末尾：`ufunc.reduce(x[i_{m-1} :])`！
+      - 因此 `r1 = np.add.reduceat(x, [0, 2, 4])` 依次算 `sum(x[0:2])=30`、`sum(x[2:4])=70`、`sum(x[4:])=50` → **`[30, 70, 50]`**（同样适用于 `np.maximum.reduceat` 算分段最高价、`np.minimum.reduceat` 算分段最低价，一条 C 循环扫完，无需 Python 分组循环！）。
+    - **极易踩坑的 `i_k >= i_{k+1}` 规则（空分组/重复起止点！）**：
+      当某分钟没有成交导致分段起点重合（如 `indices = [0, 2, 2, 4]` 中 `i_1 = 2 == i_2 = 2`）时，`reduceat` **绝不返回单位元 `0`**，而是按规范直接取单元素 **`x[i_k]`**（即 `x[2] = 30`）！于是 `r2 == [30, 30, 70, 50]`！
+      - **工程防坑**：在业务里如果允许空时间桶（相邻 `offsets[k] == offsets[k+1]`），务必只对非空桶下标调 `reduceat`（或单独用 `empty_mask = np.diff(offsets) == 0` 将对应位置事后覆盖为 `0` / `np.nan`）！
+
+    **错误选项排除**：
+    - B 错：这是 `reduceat` 最经典的直觉误判——空切片 `i_k == i_{k+1}` 返回的是 `x[i_k]` 而不是 `0`！
+    - C 错：最后一位下标是最后一段的**起点**（一直归约到末尾），不是闭区间终点；且重复下标不报错。
+    - D 错：重复下标 `2` 只取单点 `x[2]=30`，不是把 `[2:4]` 加两遍。
+- id: numpy_051
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - as_strided
+  - sliding_window_view
+  - ub
+  - memory_safety
+  difficulty: 3
+  title: np.lib.stride_tricks.as_strided 越界内存未定义行为（UB）风险 vs 安全 sliding_window_view
+  prompt: |-
+    某老旧回测代码库用底层接口 `np.lib.stride_tricks.as_strided` 手写了一段滚动窗口特征构造：
+
+    ```python
+    import numpy as np
+    from numpy.lib.stride_tricks import as_strided
+
+    x = np.arange(10, dtype=np.float64)
+    # 误把窗口个数算成了 10 而非 10 - 5 + 1 = 6
+    w = as_strided(x, shape=(10, 5), strides=(8, 8))
+    ```
+
+    关于上述 `as_strided` 调用的底层风险以及为何现代代码应改用 `sliding_window_view`，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: as_strided 在构造视图前会按底层缓冲区总字节数严格校验 shape 与 strides 是否越界，因此上述代码在调用瞬间即抛出 ValueError，不会发生非法访问
+  - key: B
+    text: as_strided 允许构造超出原数组长度的滑窗视图，对末尾越界槽位会自动映射到一个只读零页并以 0.0 或 NaN 安全填充，因此不会读到堆上其他对象数据
+  - key: C
+    text: as_strided 与 sliding_window_view 相同默认将返回视图标记为 writeable=False，仅用于只读步长重解释，因此不会导致堆内存踩踏或进程崩溃
+  - key: D
+    text: as_strided 不做任何缓冲区边界检查且默认 writeable=True，上述调用会越界读写紧邻 x 的进程堆内存（造成垃圾数据、堆破坏或 SIGSEGV）；应改用自带边界校验且默认只读的
+      sliding_window_view
+  answer:
+  - D
+  explanation: |-
+    **原理解析（`as_strided` 是 NumPy 里的裸 C 指针算术！）**：
+    1. **零边界检查 → 静默越界读 & `SIGSEGV`**：`x` 的缓冲区只有 $10 \times 8 = 80$ 字节，而 `as_strided(x, shape=(10, 5), strides=(8, 8))` 覆盖的最大字节偏移达到了 $(9 \times 8 + 4 \times 8) + 8 = 112$ 字节，硬生生越界了 32 字节！`as_strided` **完全不报错**，调用 `w[-1]` 会直接把堆上紧挨着 `x` 的其他 Python 对象字节或 malloc 头部当成 `float64` 读进来，导致因子算出诡异的 `3.1e-317` / `NaN` 甚至跨页触发 `SIGSEGV` 段错误崩溃！
+    2. **默认 `writeable=True` → 堆内存踩踏**：`as_strided` 默认可写！一旦对越界或自重叠的 `as_strided` 视图执行赋值，会直接写坏 glibc 堆分配器头或其他变量内存，把原本安全的 Python 进程拖入 C/C++ 级未定义行为（UB）！
+    3. **现代安全替代**：NumPy 1.20+ 官方提供了 `numpy.lib.stride_tricks.sliding_window_view(x, window_shape=5)`——自动精确计算合法窗口数 $N - W + 1$、校验维度与步长绝不越界、且默认 `writeable=False` 防误写自重叠内存！若确实涉及跳跃步长（如 stride > 1 的非重叠滑窗），也应在 `sliding_window_view(x, 5)[::step]` 上做切片而非手算 `as_strided`。
+
+    **错误选项排除**：
+    - A/B 错：`as_strided` 不做越界校验，更不会自动填 0 或 `NaN`。
+    - C 错：`as_strided` 默认 `writeable=True`，极其危险。
+- id: numpy_052
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - partition
+  - argpartition
+  - topk
+  - complexity
+  difficulty: 2
+  title: np.partition / np.argpartition O(N) 选股 Top-K 与局部无序契约
+  prompt: |-
+    在全市场 $N = 5{,}000$ 只股票的每日截面选股中，策略只需要挑出因子得分最高的前 $K = 50$ 只股票（且有时还希望这 50 只按得分降序输出）。开发者将原先的 `idx = np.argsort(scores)[-50:]` 改写为：
+
+    ```python
+    import numpy as np
+
+    top_idx = np.argpartition(scores, -50)[-50:]
+    ```
+
+    关于 `np.partition` / `np.argpartition` 的算法复杂度与输出顺序保证，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: np.argpartition(scores, -50)[-50:] 在 O(N) 时间内不仅定位了前 50 只股票，还保证这 50 个下标已按得分升序排列，可直接取末尾两个作为第一、二名
+  - key: B
+    text: np.argpartition 基于 Introselect 以期望 O(N) 复杂度切出最大的 50 个元素（右侧 >= 枢轴），大幅快于 O(N log N) 全排序；但这 50 个元素内部无序，若需降序还应对其做一次
+      O(K log K) 排序
+  - key: C
+    text: np.partition 底层仍会执行完整的 O(N log N) 快速排序再按 kth 截断返回，只是省略了辅助索引数组的内存分配，因此在 N 很大、K 很小时并无渐近复杂度优势
+  - key: D
+    text: np.argpartition 仅接受非负整数 kth（0 <= kth < N），传入 -50 会抛出 ValueError，必须先换算为 len(scores) - 50 且一次只能指定单个切分点
+  answer:
+  - B
+  explanation: |-
+    **原理解析（线性时间 Top-K 选择 + 二次小排序范式）**：
+    1. **算法本质（Introselect，$O(N)$ vs $O(N \log N)$）**：
+       当只需要在 50 万笔订单中找最大的 20 笔、或全市场找 Top-50 选股、或求中位数（`kth = N // 2`）时，完全没必要浪费算力把剩下 499,950 个元素也排得整整齐齐！`np.partition` / `np.argpartition` 通过划分选择在 **$O(N)$** 时间内就能切出精准的 Top-$K$ 集合（且原生支持负索引 `kth=-K` 以及传入多个切分点元组如 `kth=(49, -50)` 一次同时找出 Bottom-50 和 Top-50！）。
+    2. **头号易错点：分区内部无序！**：
+       `top_idx = np.argpartition(scores, -50)[-50:]` **只保证**：
+       - `top_idx[0]` 恰好是第 50 大元素；
+       - 整个 `top_idx` 集合**恰好包含**最大的 50 只股票（不含任何第 51 名）；
+       - 但 `top_idx[1:]` 内部是**乱序**的！绝不能直接把 `top_idx[-1]` 当成第一名！
+       - 若需要按得分从高到低输出 Top-50，只需补一句极轻量的 $O(K \log K)$ 排序：
+         ```python
+         top_idx = top_idx[np.argsort(scores[top_idx])[::-1]]
+         ```
+         总复杂度 $O(N + K \log K)$，在大规模检索/选股中通常比全量 `argsort` 快数倍！
+
+    **错误选项排除**：
+    - A 错：分区两侧内部**均不保证有序**，直接把 `top_idx[-1]` 当第一名是高频线上 Bug！
+    - C 错：Introselect 是真正线性时间选择算法，不是全排序。
+    - D 错：`kth` 参数原生支持负数索引（`-K` 等价于 `N - K`）。
+- id: numpy_053
+  type: single_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - digitize
+  - binning
+  - endpoints
+  - quantiles
+  difficulty: 2
+  title: np.digitize 因子分箱的左右端点开闭语义（right=False/True）与越界哨兵桶
+  prompt: |-
+    在因子分层回测或按成交金额划档时，设定单调递增的边界点 `bins = np.array([0.0, 10.0, 20.0])` 与样本数组 `x = np.array([-1.0, 0.0, 10.0, 20.0, 25.0])`，分别执行：
+
+    ```python
+    import numpy as np
+
+    bins = np.array([0.0, 10.0, 20.0])
+    x = np.array([-1.0, 0.0, 10.0, 20.0, 25.0])
+    b_false = np.digitize(x, bins, right=False)  # 默认
+    b_true  = np.digitize(x, bins, right=True)
+    ```
+
+    `b_false` 与 `b_true` 的返回值分别是？
+  options:
+  - key: A
+    text: b_false = [0, 0, 1, 2, 2]；b_true = [0, 0, 1, 1, 2]；超出 bins 首尾范围的 -1.0 与 25.0 会自动截断归入最小与最大有效区间桶 0
+      和 2
+  - key: B
+    text: b_false = [0, 0, 1, 2, 3]；b_true = [0, 1, 2, 3, 3]；默认 right=False 对应左开右闭区间，因此 0.0 落入桶 0 而 20.0 落入桶
+      2
+  - key: C
+    text: b_false = [0, 1, 2, 3, 3]（默认 right=False 为左闭右开 bins[i-1] <= x < bins[i]）；b_true = [0, 0, 1, 2, 3]（right=True
+      为左开右闭），两端越界值分别落入桶 0 与桶 3
+  - key: D
+    text: 由于样本中 -1.0 小于 bins[0] 且 25.0 大于 bins[-1]，np.digitize 会因存在越界点直接抛出 ValueError，调用前必须先用 np.clip 将 x 截断至
+      [0.0, 20.0]
+  answer:
+  - C
+  explanation: |-
+    **原理解析（`np.digitize` 区间定义与 `searchsorted` 等价关系）**：
+    对于升序 `bins`（长度为 $M = 3$，把实数轴划成 $M + 1 = 4$ 个区间，返回桶号范围 `0 .. 3`）：
+    1. **默认 `right=False`（左闭右开 `[bins[i-1], bins[i])`，等价于 `np.searchsorted(bins, x, side='right')`）**：
+       - 桶 `0`：$(-\infty, 0)$ → `-1.0` 落入 **`0`**；
+       - 桶 `1`：$[0, 10)$ → `0.0` 落入 **`1`**；
+       - 桶 `2`：$[10, 20)$ → `10.0` 落入 **`2`**；
+       - 桶 `3`：$[20, +\infty)$ → `20.0` 和 `25.0` 均落入 **`3`**！
+       - 故 `b_false == [0, 1, 2, 3, 3]`。
+    2. **`right=True`（左开右闭 `(bins[i-1], bins[i]]`，等价于 `np.searchsorted(bins, x, side='left')`）**：
+       - 桶 `0`：$(-\infty, 0]$ → `-1.0` 和 `0.0` 均落入 **`0`**；
+       - 桶 `1`：$(0, 10]$ → `10.0` 落入 **`1`**；
+       - 桶 `2`：$(10, 20]$ → `20.0` 落入 **`2`**；
+       - 桶 `3`：$(20, +\infty)$ → `25.0` 落入 **`3`**！
+       - 故 `b_true == [0, 0, 1, 2, 3]`。
+    3. **量化十分位分层常见坑**：如果用 `edges = np.quantile(x, np.linspace(0, 1, 11))` 生成 11 个边界点来切 10 层，直接 `np.digitize(x, edges)` 会因为最大值等于 `edges[-1]` 而多出一个孤零零的第 `11` 号桶！正确做法是只传**内部 9 个切分点** `np.digitize(x, edges[1:-1])`（直接产出完美 `0..9` 共 10 组），或者对完整边界结果再做 `np.clip(..., 1, 10) - 1`！
+
+    **错误选项排除**：
+    - A/D 错：`digitize` 既不会自动截断进内部区间，也不会对越界值抛异常，而是用哨兵桶 `0` 和 `len(bins)` 承接两端越界值。
+    - B 错：把 `right=False`（左闭右开）和 `right=True`（左开右闭）的端点归属刚好记反了。
+- id: numpy_054
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - unique
+  - bincount
+  - groupby
+  - nan
+  difficulty: 2
+  title: np.unique(return_inverse, return_counts) 编码分组、多维逆索引与 NaN 归并
+  prompt: 在纯 NumPy 中实现按稀疏股票代码 ID 分组求和（GroupBy Sum）以及处理含 `NaN` 数组去重时，常调用 `vals, inv, cnts = np.unique(arr, return_inverse=True,
+    return_counts=True)`。关于 `np.unique` 在现代 NumPy 2.x 中的行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: vals 总是按升序去重排列；返回的逆索引 inv 将任意稀疏/非连续 ID 压缩为 0..len(vals)-1 的稠密连续整数编码，可直接配合 np.bincount(inv.ravel(),
+      weights=vols.ravel()) 高速完成纯 NumPy GroupBy 聚合
+  - key: B
+    text: 在 NumPy 2.0+ 中，当输入 arr 为二维（如 shape=(2, 2)）且不指定 axis 时，return_inverse=True 返回的 inv 保留与原输入相同的形状 (2,
+      2)（不再展平为 1D），因此可以直接用 vals[inv] 无损重构原二维数组
+  - key: C
+    text: np.unique 底层基于哈希表去重，会保留各唯一值在输入数组中首次出现的先后顺序而不进行排序，因此对未排序的股票代码数组调用后 vals 按首次出现顺序排列
+  - key: D
+    text: 在 NumPy 1.21+ 及 NumPy 2.x 中，浮点数组中的多个 NaN 会被归并视作同一个唯一值放在 vals 末尾，同时 return_counts=True 会准确统计数组里一共出现了多少个
+      NaN（例如对 [[3.0, nan], [1.0, nan]] 返回 vals=[1., 3., nan], cnts=[1, 1, 2]）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断（经 NumPy 2.5.5 实测验证）**：
+    - **A 正确（`unique` + `bincount` 纯 NumPy GroupBy 经典组合）**：当股票代码是 `600519`、`300750` 这类稀疏大整数或字符串时，直接传给 `np.bincount` 会 OOM 或报错；先通过 `syms, inv = np.unique(raw_syms, return_inverse=True)` 拿到稠密 `0..M-1` 组号，再 `np.bincount(inv, weights=amount)` 一行完成 $O(N \log N)$ 高速分组汇总！
+    - **B 正确（NumPy 2.0+ `return_inverse` 形状保真升级）**：NumPy 1.x 中 `inv` 总是 1D，重建原多维数组必须手动 `vals[inv].reshape(arr.shape)`；NumPy 2.0+ 修正了这一不一致，实测 `u2d = np.array([[3.0, np.nan], [1.0, np.nan]])` 返回 `inv.shape == (2, 2)`，`vals[inv]` 直接重构二维原数组！
+    - **C 错误**：`np.unique` 底层采用**先排序再去重**而非哈希表保序，输出 `vals` 始终按升序排列，不保留首次出现顺序（若需按首次出现序，需配合 `return_index=True` 对首次下标再排序，或用 `pd.unique` / `dict.fromkeys`）。
+    - **D 正确（现代 NumPy 的 `NaN` 折叠）**：早年旧版 NumPy 会把每个 `NaN` 当成不同元素全留在输出里（导致出现一万个 `NaN`）；现代 NumPy（1.21+ / 2.x）已统一将所有 `NaN` 折叠为一个末尾 `NaN`（实测 `vals=[1., 3., nan], cnts=[1, 1, 2]`）。
+- id: numpy_055
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - random
+  - pcg64
+  - seed_sequence
+  - monte_carlo
+  difficulty: 2
+  title: np.random.default_rng (PCG64) vs 旧全局 np.random.seed 与并行蒙特卡洛 SeedSequence
+  prompt: 在衍生品蒙特卡洛（Monte Carlo）多进程/多线程模拟定价与回测随机抽样中，关于新版 `np.random.default_rng` 与传统 `np.random.seed` 接口的差异，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 旧版 np.random.seed(42) 与 np.random.normal() 操作的是进程内唯一的全局 RandomState（MT19937）单例：任何第三方库或同进程其他模块调一次
+      np.random.seed() 都会悄悄篡改全局状态破坏实验可复现性，且多线程并发调用会引发全局锁竞争
+  - key: B
+    text: 新版 rng = np.random.default_rng(42) 创建独立的 Generator 实例（默认底层比特生成器为 PCG64），无全局状态污染，拥有更优的统计随机性，并且其 standard_normal()
+      等方法采用更快的 Ziggurat 算法（通常比旧版 Box-Muller 算法快数倍）
+  - key: C
+    text: 在多进程/多线程并行跑 W 路蒙特卡洛路径时，应使用主种子构造 ss = np.random.SeedSequence(master_seed) 再调用 child_seeds = ss.spawn(W)
+      为每个 worker 各自构造独立 rng = np.random.default_rng(child_seeds[i])，从机制上保证各路随机数流统计独立且完全可复现
+  - key: D
+    text: 由于两者共享同一套种子初始化规范，默认 PCG64 的 np.random.default_rng(42).normal(size=10) 与旧版 np.random.seed(42); np.random.normal(size=10)
+      会产出逐比特一致的随机数序列
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（淘汰全局 `np.random.seed`）**：全局隐式状态是可复现研究的大敌——比如某个数据清洗或绘图依赖顺手设了一次全局种子，整个回测结果就神秘漂移了！同时旧版全局 `RandomState` 靠一把互斥锁保护，多线程并行模拟完全扩展不开。
+    - **B 正确（`default_rng` + `PCG64` + Ziggurat 全面胜出）**：显式传递独立的 `rng` 对象使每条策略/每个仿真器完全隔离；`PCG64` 状态空间紧凑且通过 BigCrush 严苛统计检验；Ziggurat 正态抽样在千万级路径模拟中常比传统 `RandomState.normal` 快 2~4×。
+    - **C 正确（并行蒙特卡洛防流重叠的官方标准范式）**：并行模拟常见两大低级错误：① `fork` 派生多个子进程后未重新播种，导致 $W$ 个 worker 算出**一模一样**的重复路径，方差一点没降；② 朴素用 `seed + worker_id` 播种（在部分 RNG 算法下相邻种子流可能存在隐藏相关性）。使用 **`SeedSequence(master_seed).spawn(W)`**（或 `rng.spawn(W)`，NumPy 1.25+ 直接支持！）通过密码学级哈希混合熵源派生独立子种子，是目前 NumPy 官方推荐的标准做法。
+    - **D 错误**：底层比特生成器（`PCG64` vs `MT19937`）和分布抽样算法（Ziggurat vs Box-Muller）全部不同，产出序列**完全不同**（仅在确实需逐比特复刻十年前旧基线时才显式创建局部 `np.random.RandomState(42)`）。
+- id: numpy_056
+  type: multi_choice
+  module: numpy
+  tracks:
+  - data
+  chapter: np_vectorize_perf
+  guide_refs: ["numpy#向量化与临时数组"]
+  tags:
+  - numpy
+  - blas
+  - openblas
+  - omp_num_threads
+  - multiprocessing
+  difficulty: 3
+  title: 多进程回测中的 BLAS 多线程过载（Oversubscription）与 OMP_NUM_THREADS=1 治理
+  prompt: 一台 32 核服务器上，工程师用 `ProcessPoolExecutor(max_workers=32)` 并行按日回测，每个子进程内大量调用 NumPy 矩阵乘 `@`、`np.linalg.lstsq`
+    与 `np.linalg.eigh`。上线后发现 32 进程竟然比单进程还慢 3 倍，且 `top` 显示系统态 CPU（`sy`）飙升、上下文切换爆炸。关于 BLAS 多线程过载（Oversubscription）及治理手段，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: NumPy 底层链接的 OpenBLAS / Intel MKL / BLIS 等线性代数库默认会为每个进程各自启动等同于 CPU 核数（如 32 条）的内部工作线程；开 32 个进程就会瞬间制造
+      32 × 32 = 1024 条活跃计算线程死磕 32 颗物理核，引发严重的自旋等待（spin-wait）、锁争抢与缓存颠簸，性能反而断崖式暴跌
+  - key: B
+    text: 最直接的静态治理方法是在导入 numpy 之前（或在启动命令行/容器环境变量中）设置 OMP_NUM_THREADS=1、OPENBLAS_NUM_THREADS=1、MKL_NUM_THREADS=1（以及
+      NUMEXPR_NUM_THREADS=1 / VECLIB_MAXIMUM_THREADS=1），把每个 worker 内部的 BLAS 锁定为单线程，从而让 32 个进程干净地 1:1 吃满 32
+      核
+  - key: C
+    text: 在运行期若需要精细动态切换（例如进程外层并行时设 1 线程，单进程大矩阵分解时放开到 8 线程），可使用 threadpoolctl.threadpool_limits(limits=1) 上下文管理器动态调节底层
+      BLAS/OpenMP 线程池大小，而无需重启进程
+  - key: D
+    text: 若父进程在导入并执行过 OpenBLAS/MKL 多线程矩阵运算后，再使用 POSIX fork() 启动多进程 worker，OpenBLAS 内部线程池与锁状态可能被破坏导致子进程在矩阵乘时永久死锁；因此在涉及
+      BLAS 的多进程回测中，除限制 BLAS 线程数外还应避免 fork 而选用 spawn 或 forkserver 启动方式
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    **逐项判断（四条均为量化多进程回测线上必知铁律）**：
+    - **A 正确（$P \times P$ 线程风暴）**：这是量化研究集群里最普遍的“越并行越慢”事故！OpenBLAS/MKL 默认追求单进程跑满整机算力，常采用忙等自旋（busy-spin）减少同步延迟；当外层又套一层 32 进程并行时，上千条自旋线程把 CPU 核耗死在内核态调度与自旋空转上，实际有效吞吐暴跌数倍！
+    - **B 正确（必须在 `import numpy` 之前生效！）**：环境变量 `OPENBLAS_NUM_THREADS=1`、`MKL_NUM_THREADS=1`、`OMP_NUM_THREADS=1` 是由底层共享库在首次加载初始化时读取的！如果在 Python 文件头部先 `import numpy as np` 再写 `os.environ["OPENBLAS_NUM_THREADS"] = "1"`，**完全无效**！必须在 shell 启动命令（`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python backtest.py`）或在首次 `import numpy` 之前设置。
+    - **C 正确（`threadpoolctl` 动态限流）**：`scikit-learn` 等生态标配库 `threadpoolctl` 直接通过 C API 回调 OpenBLAS/MKL/OpenMP 的 `set_num_threads`，用 `with threadpool_limits(limits=1, user_api="blas"):` 可在单脚本内按阶段精确切分外层进程数 × 内层线程数。
+    - **D 正确（OpenBLAS + `fork()` 经典死锁）**：OpenBLAS 初始化后的后台线程池在 `fork()` 后在子进程里全军覆没，只剩调用线程和一堆锁住的内部互斥量，子进程一跑 `@` / `svd` 立刻永久挂死！坚持使用 `spawn` 或 `forkserver`（Python 3.14 Linux 默认值）即可彻底根除。

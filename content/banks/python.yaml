@@ -1,0 +1,2243 @@
+module: python
+version: 1
+questions:
+- id: python_001
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - academy
+  - numerics
+  difficulty: 1
+  title: 消失的一档报价
+  prompt: 用 binary64 就近舍入、平局取偶数。整数 p=2⁵³。Python 表达式 float(p+1)-float(p) 和 float((p+1)-p) 依次为多少？
+  options:
+  - key: A
+    text: 1 和 1
+  - key: B
+    text: 1 和 0
+  - key: C
+    text: 0 和 1
+  - key: D
+    text: 0 和 0
+  answer:
+  - C
+  explanation: 向上间隔为 2，p+1 在中点舍入到 p。整数先减则精确保留 1。
+- id: python_002
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - academy
+  - numerics
+  difficulty: 2
+  title: 复核小方差
+  prompt: 用 Python 处理大基数、小波动的整数序列，关心离差平方和。哪些判断正确？
+  options:
+  - key: A
+    text: 先用整数减首值，精确离差平方和不变
+  - key: B
+    text: 只要最终结果非负就排除了消去误差
+  - key: C
+    text: 对已舍入的平方项用 math.fsum 可以恢复每项丢掉的低位
+  - key: D
+    text: 可用整数 nΣx²−(Σx)² 核验浮点结果乘 n 后的误差
+  answer:
+  - A
+  - D
+  explanation: 平移不影响离差。消去也能产生零或正的错误结果。精确加总已舍入的项无法逆转乘法误差。
+- id: python_003
+  type: short_answer
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - academy
+  - numerics
+  difficulty: 3
+  title: 在线更新的旧均值陷阱
+  prompt: 前两点 4、8，新来 12。有人把在线离差平方和增量写成 (新点−旧均值)²。逐步算出正确状态、错误结果，并用两遍法核对。
+  rubric_points:
+  - id: r1
+    text: 给出旧均值 6 和旧平方和 8
+    weight: 30
+  - id: r2
+    text: 计算差 6、新均值 8、正确增量 24 与错误总和 44
+    weight: 40
+  - id: r3
+    text: 用三个新离差复算 32 并说明均值移动的影响
+    weight: 30
+  model_answer: 旧均值 6，M=4+4=8。δ=6，新均值 6+6/3=8。增量 6×(12−8)=24，M 变为 32。旧差平方会给出 8+36=44。绕新中心直接算为 16+0+16=32，旧点也要重新计入中心移动。
+  explanation: 增量使用相对于新旧两个中心的差的乘积。
+- id: python_004
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 2
+  title: 晚到的别名目标
+  prompt: 3.12 依次执行 type Tick = Price、Price = int、print(Tick.__value__)，此前未定义 Price。结果如何？
+  options:
+  - key: A
+    text: 第一行报 NameError
+  - key: B
+    text: 打印 int 类
+  - key: C
+    text: 打印字符串 Price
+  - key: D
+    text: 第二行覆盖 Tick
+  answer:
+  - B
+  explanation: type 创建别名，读取目标时才查找 Price。普通赋值 Tick = Price 会提前失败。
+- id: python_005
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 泛型签名的边界
+  prompt: '3.13 定义 def echo[T](x: T) -> T: return x。哪些说法成立？'
+  options:
+  - key: A
+    text: 无需先在模块声明 T
+  - key: B
+    text: 调用时自动复制 x
+  - key: C
+    text: echo([]) 返回传入的同一个列表
+  - key: D
+    text: 定义完成后模块必定多出全局 T
+  answer:
+  - A
+  - C
+  explanation: 类型参数有自己的作用域。函数体直接返回原对象，签名没有复制语义。
+- id: python_006
+  type: short_answer
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 尾批还能补救吗
+  prompt: 3.13 中 it = iter("ABCDE")，b = batched(it, 3, strict=True)。写出连续两次 next(b) 的结果、捕获异常后 list(it) 的结果，以及必须保存短尾时的改法。
+  rubric_points:
+  - id: p1
+    text: 首批内容
+    weight: 30
+  - id: p2
+    text: 异常类型与尾项去向
+    weight: 40
+  - id: p3
+    text: 给出保留短尾的方案
+    weight: 30
+  model_answer: 首次得到 ("A","B","C")。第二次取出 D 和 E 后发现输入耗尽，抛 ValueError，list(it) 为 []。从一开始使用默认 batched(it, 3)，在循环内检查
+    len 并另存短批。
+  explanation: 严格模式验证已经读取的批次，不提供回滚。
+- id: python_007
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 2
+  title: 报价的补零时机
+  prompt: 3.14 中 p = 8，m = t"{p:03d}"，随后 p = 11。m.interpolations[0].value 是什么？
+  options:
+  - key: A
+    text: 字符串 008
+  - key: B
+    text: 整数 11
+  - key: C
+    text: 整数 8
+  - key: D
+    text: 字符串 011
+  answer:
+  - C
+  explanation: 模板保存构造时取得的整数，03d 单独存储。
+- id: python_008
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 模板保留了什么
+  prompt: 3.14 中 a = [1]，m = t"L{a!r}R"，随后 a.append(2)。哪些判断成立？
+  options:
+  - key: A
+    text: m.strings 等于 ("L","R")
+  - key: B
+    text: 插值的 conversion 为 "r"
+  - key: C
+    text: 插值的 value 已变成字符串 "[1]"
+  - key: D
+    text: 插值的 value 仍指向 a
+  answer:
+  - A
+  - B
+  - D
+  explanation: 构造时保存列表引用和转换标记，列表内容仍可变。
+- id: python_009
+  type: short_answer
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 两次反射的结果
+  prompt: '3.14 默认语义下依次执行 A = int、def f(x: A): pass、A = bytes，读取 f.__annotations__["x"]，再令 A = str 并重读。解释两次结果，并比较
+    3.13 默认行为。'
+  rubric_points:
+  - id: p1
+    text: 首次读取结果与时机
+    weight: 30
+  - id: p2
+    text: 再次读取结果和缓存
+    weight: 40
+  - id: p3
+    text: 说明旧版绑定时间和结果
+    weight: 30
+  model_answer: 3.14 首次求值看到 bytes，成功生成的注解字典已缓存，第二次仍是 bytes。3.13 默认在定义 f 时求值，两次都得到 int。
+  explanation: 区分定义函数、首次读取和后续读取三个时间点。
+- id: python_010
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 2
+  title: 覆盖与遍历次序
+  prompt: 3.15 中 ds = [dict(b=1,a=2),dict(b=3)]，list({**d for d in ds}.items()) 的结果是？
+  options:
+  - key: A
+    text: '[("b",3),("a",2)]'
+  - key: B
+    text: '[("a",2),("b",3)]'
+  - key: C
+    text: '[("b",1),("a",2)]'
+  - key: D
+    text: 重复键触发异常
+  answer:
+  - A
+  explanation: 后写覆盖值，已有键保持首次插入位置。
+- id: python_011
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 冻结后的缓存键
+  prompt: 3.15 中 s = sentinel("s")，d = frozendict(x=[])。哪些表达式求值为真？
+  options:
+  - key: A
+    text: s is sentinel("s")
+  - key: B
+    text: 'd == {"x": []}'
+  - key: C
+    text: isinstance(d, dict)
+  - key: D
+    text: d.get("y", s) is s
+  answer:
+  - B
+  - D
+  explanation: 同名哨兵各自独立。冻结映射按内容比较，支持 get，直接继承 object。
+- id: python_012
+  type: short_answer
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 三级配置的空值
+  prompt: 3.15 中 layers 按优先级从低到高排列。写出用解包推导式冻结合并结果的代码。缺少 limit 时取 5，None 表示禁用，0 表示保留零。解释为何 or 5 会出错。
+  rubric_points:
+  - id: p1
+    text: 按顺序合并并冻结
+    weight: 30
+  - id: p2
+    text: 以共享哨兵区分缺失并给出取值代码
+    weight: 40
+  - id: p3
+    text: 说明两个假值的语义
+    weight: 30
+  model_answer: cfg = frozendict({**d for d in layers})。令 S = sentinel("S")，v = cfg.get("limit", S)，result
+    = 5 if v is S else v。None 表示禁用，0 是合法值，两者都为假，or 5 会覆盖它们。
+  explanation: 只给缺失键补默认值。
+- id: python_013
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 2
+  title: 首次读取的代价
+  prompt: 3.15 默认设置，顶层 lazy import absent_ac09_xyz 指向不存在的模块。随后执行 print(1)、f = absent_ac09_xyz、print(2)。哪一步首先失败？
+  options:
+  - key: A
+    text: 声明导入
+  - key: B
+    text: 打印 1
+  - key: C
+    text: 给 f 赋值
+  - key: D
+    text: 打印 2
+  answer:
+  - C
+  explanation: 赋值右侧已经读取名字，触发导入并抛出 ModuleNotFoundError。
+- id: python_014
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 插件的启动契约
+  prompt: 3.15 默认设置下，哪些方案或判断正确？
+  options:
+  - key: A
+    text: 要求启动即注册时显式普通导入插件
+  - key: B
+    text: lazy from decimal import Decimal 可在模块顶层使用
+  - key: C
+    text: 函数体中可写 lazy import decimal
+  - key: D
+    text: 模块可能在读取延迟绑定前被其他依赖加载
+  answer:
+  - A
+  - B
+  - D
+  explanation: 显式延迟导入有位置限制。其他依赖仍可主动加载模块。
+- id: python_015
+  type: short_answer
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - academy
+  - python_core
+  difficulty: 3
+  title: 可选导出器的错误边界
+  prompt: 3.15 默认设置下，可选模块 ac09_export 可能不存在。要求启动时不加载，首次请求时才探测。写出顶层声明、捕获位置，并说明如何避免把插件内部缺失的依赖误判成插件未安装。
+  rubric_points:
+  - id: p1
+    text: 顶层声明
+    weight: 30
+  - id: p2
+    text: 在首次读取周围捕获指定异常
+    weight: 40
+  - id: p3
+    text: 检查异常的 name 并重新抛出其他错误
+    weight: 30
+  model_answer: 模块顶层写 lazy import ac09_export。请求函数内用 try 包住 mod = ac09_export，在 except ModuleNotFoundError
+    as e 中若 e.name != "ac09_export" 就 raise，否则返回不可用提示。成功后在 try 外调用 mod.run()。
+  explanation: 缩小捕获范围，区分目标模块缺失和传递依赖失败。
+- id: python_016
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - gil
+  - concurrency
+  - multiprocessing
+  - asyncio
+  difficulty: 2
+  title: CPython GIL 释放边界与多线程 / 多进程 / asyncio 选型
+  prompt: 关于 CPython 的 GIL 以及多线程、多进程、`asyncio` 的并发特性，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在标准 CPython 中，对纯 Python 数值循环开启 8 个线程时，解释器会按默认切换间隔把不同线程的字节码同时调度到多个 CPU 核心并行执行，在 8 核机器上可获得接近线性的加速比
+  - key: B
+    text: 当线程执行阻塞 I/O（如网络读写）或调用在底层主动释放 GIL 的 NumPy / C 扩展重计算时，其他 Python 线程可以并发推进，多线程在这两类场景下依然有效
+  - key: C
+    text: 使用 asyncio 启动 1000 个协程并发抓取数据时，事件循环会结合内置线程池自动把协程均匀分发到多个 CPU 核心并行调度，从而直接提升纯 Python 解析逻辑的吞吐量
+  - key: D
+    text: 纯 Python CPU 密集型任务若想利用多核，常选用多进程（ProcessPoolExecutor）或下沉 C++/NumPy/Polars，但多进程需权衡独立内存工作集与跨进程序列化（IPC/pickle）开销
+  answer:
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 错误**：GIL（全局解释器锁）限制同一 CPython 进程内同一时刻仅有一个线程执行 Python 字节码。纯 Python CPU 密集计算开多线程无法多核并行，反而会增加 GIL 争抢与上下文切换开销，往往比单线程还慢。
+    - **B 正确**：不要把 GIL 记成“Python 多线程完全无用”。等待操作系统 I/O 时以及 NumPy、Polars、PyTorch 等底层 C/Rust 扩展执行大计算时都会主动释放 GIL，多线程完全可以重叠等待甚至并行计算。
+    - **C 错误**：`asyncio` 默认是**单线程事件循环**的协作式并发模型，擅长以极低开销同时维护成千上万个 I/O 等待任务，并不会自动帮你把协程分发到多个 CPU 核心并行跑。
+    - **D 正确**：多进程每个子进程拥有独立解释器和独立 GIL，可真正并行跑满多核；但在量化回测中必须算清工作集（如每进程各自拷贝大矩阵会令总内存乘以 worker 数）以及进程间传参/返回结果的 pickle 开销（必要时改用共享内存或零拷贝格式）。
+- id: python_017
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - copy
+  - deepcopy
+  - is_vs_eq
+  - generator
+  difficulty: 2
+  title: 浅拷贝与深拷贝、is vs == 以及生成器耗尽陷阱
+  prompt: 关于 Python 拷贝语义、对象比较与生成器行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 执行 grid = [[0] * 3] * 2 后再修改 grid[0][0] = 9，grid 会变成 [[9, 0, 0], [9, 0, 0]]，因为外层 * 2 仅复制了同一个内层列表对象的引用
+  - key: B
+    text: copy.copy(obj) 与列表切片 obj[:] 在遇到嵌套列表或字典等可变容器时，会逐层创建新的内层容器副本并重新绑定引用，因此修改新副本的内层元素不会同步反映到原对象中
+  - key: C
+    text: 判断两个整数或字符串的值是否相等时，由于 CPython 会对所有不可变对象做全局驻留复用，a is b 与 a == b 的判定结果保持一致且跳过 __eq__ 调用，工程上建议优先用 is
+      比较值
+  - key: D
+    text: 对生成器 g = (x * 2 for x in [1, 2, 3]) 先执行 s = sum(g)，再执行 n = len(list(g))，最终 s = 12 而 n = 0，因为生成器是一次性迭代器，遍历完即耗尽
+  answer:
+  - A
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：`[0] * 3` 中元素是不可变 `int` 没问题，但外层 `[...] * 2` 把同一个可变 `list` 对象的引用放了两次，`grid[0] is grid[1]` 为 `True`，改任意一行另一行立刻跟着变。正确写法是 `[[0] * 3 for _ in range(2)]`。
+    - **B 错误**：`copy.copy()`、`obj[:]`、`list(obj)`、`dict.copy()` 全部是**浅拷贝**，只复制最外层容器，内层可变子对象依然共享引用；只有 `copy.deepcopy()` 才会递归复制整棵对象树。
+    - **C 错误**：`is` 比较对象身份（是否同一内存对象 `id(a) == id(b)`），`==` 才比较值相等！CPython 对小整数（常见 `[-5, 256]`）和部分字面量字符串做缓存驻留，会制造“好像一样”的假象，一旦换成运行时算出的大数或动态拼接字符串，`is` 就会返回 `False`。除了 `is None` / `is not None` 等单例检查外，比较值一律用 `==`。
+    - **D 正确**：生成器按需惰性吐出元素，不缓存历史数据。第一次 `sum(g)` 将迭代器推进至 `StopIteration`，第二次 `list(g)` 读不到任何剩余元素，静默返回空列表 `[]`（长度 `0`）。若需反复遍历应先显式物化为 `list` 或 `tuple`。
+- id: python_018
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - slots
+  - memory
+  - oop
+  difficulty: 2
+  title: 使用 __slots__ 压缩百万级对象内存与子类继承陷阱
+  prompt: 某行情回放工具需要在内存中缓存数百万个 `Tick` 对象，考虑在类定义中加入 `__slots__ = ("symbol", "price", "qty")`。下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 定义 __slots__ 后，每个实例不再创建动态属性哈希表 __dict__，而是改用固定偏移的底层槽位描述符存储属性，在百万级小对象场景下可大幅节省内存并略微加速属性访问
+  - key: B
+    text: 对声明了 __slots__（且未包含 '__dict__'）的 Tick 实例动态赋值未列出的属性（如 tick.extra = 1）会抛出 AttributeError；同时实例默认不再支持弱引用，除非在
+      __slots__ 中显式加入 '__weakref__'
+  - key: C
+    text: 当父类 TickBase 声明 __slots__ = ('px', 'vol') 后，直接继承自 TickBase 的子类即便省略 __slots__ 定义，也会沿用父类的定长槽位布局且不再为实例创建
+      __dict__，从而延续紧凑内存效果
+  - key: D
+    text: 若子类 SubTick(TickBase) 希望继续维持无 __dict__ 的紧凑内存布局，子类自身必须显式定义 __slots__（不新增字段时写 __slots__ = ()，新增字段时仅列出新增字段名即可，无需重复父类的槽位名）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（消灭每实例 `__dict__` 哈希表）**：普通 Python 对象哪怕只有 3 个字段，每个实例都要挂一个独立 `dict`（CPython 64 位下动辄 100+ 字节起跳）；启用 `__slots__` 后对象退化为类似 C struct 的定长指针槽位数组，百万对象可轻松省下数百 MB 内存。
+    - **B 正确（动态属性与弱引用边界）**：没有 `__dict__` 就不能随意挂新属性，写 `tick.extra = 1` 直接抛 `AttributeError`（还能顺带捕获拼写错误如 `tick.pirce = 10`）；同样，未在 `__slots__` 中声明 `"__weakref__"` 时，`weakref.ref(tick)` 会抛 `TypeError`。
+    - **C 错误（经典继承失效坑！）**：如果子类忘了定义 `__slots__`，Python 会为该子类**重新自动生成 `__dict__` 和 `__weakref__`**！此时 `hasattr(SubTick(), "__dict__")` 立刻变回 `True`，原本辛苦做的内存压缩前功尽弃！
+    - **D 正确（子类正确写法）**：子类若不增字段写 `__slots__ = ()`，若增字段只需写增量 `__slots__ = ("ts",)`（重复写父类字段名虽然不会立刻报错，但会浪费重复槽位并遮蔽父类描述符）。在 Python 3.10+ 中，`@dataclass(slots=True)` 也能一键生成带 `__slots__` 的轻量数据类。
+- id: python_019
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - to_thread
+  - gil
+  - cancellation
+  difficulty: 3
+  title: asyncio.to_thread 卸载同步阻塞调用的底层行为与误区辨析
+  prompt: 在基于 `asyncio` 的交易与数据服务中，需要调用一些仅提供同步接口的旧库或重计算函数，工程上引入了 `await asyncio.to_thread(fn, *args)`。关于 `asyncio.to_thread`
+    的真实行为，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: asyncio.to_thread 会把同步函数 fn 提交到事件循环默认的 ThreadPoolExecutor 工作线程中运行，适合卸载阻塞磁盘/网络 I/O 或底层会释放 GIL 的 C/NumPy/Polars
+      调用，避免卡死主事件循环线程
+  - key: B
+    text: 将纯 Python 编写的 CPU 密集型计算循环通过 asyncio.to_thread 并发提交 8 次，可在标准 CPython 中利用多线程并行跑满 8 核 CPU，同时隔离计算负载以避免干扰主事件循环的协程调度延迟
+  - key: C
+    text: 相比底层 loop.run_in_executor(None, fn, *args)，asyncio.to_thread 会自动复制并把当前协程的 contextvars.Context（如请求链路
+      trace_id）传播到后台工作线程中
+  - key: D
+    text: 当外层通过 asyncio.wait_for(asyncio.to_thread(blocking_fn), timeout=1.0) 触发超时取消时，事件循环会向后台工作线程发送终止信号并立即回收该线程及其占用的线程池槽位
+  answer:
+  - A
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（适用场景）**：`asyncio.to_thread`（Python 3.9+）本质是对默认线程池执行器的高层封装，让同步阻塞 I/O（如同步数据库驱动、文件读写、`requests`）或主动释放 GIL 的 C/Rust 扩展在工作线程中等待/执行，主事件循环线程照常处理心跳与其他协程。
+    - **B 错误（`to_thread` 是线程不是进程，绕不开 GIL！）**：标准 CPython 下，在工作线程跑纯 Python CPU 密集循环依然需要不断争抢同一把 GIL，不仅无法跑满 8 核，还会与主事件循环线程抢 GIL 导致协程响应延迟抖动！纯 Python CPU 重计算必须卸载到 `ProcessPoolExecutor`（`loop.run_in_executor(process_pool, ...)`）。
+    - **C 正确（自动传播 `contextvars`）**：`asyncio.to_thread` 内部显式执行了 `ctx = contextvars.copy_context(); func_call = functools.partial(ctx.run, func, *args, **kwargs)`，因此日志上下文、订单追踪 ID 等 `ContextVar` 在后台线程里依然可读，这是它比裸写 `loop.run_in_executor(None, ...)` 更省心的重要细节。
+    - **D 错误（无法强杀正在运行的 OS 线程）**：Python 线程没有安全的强制终止机制。外层 `asyncio.Task` 被取消时，只会取消等待 `Future` 的协程，**已经被投递进线程池正在跑 `blocking_fn` 的工作线程仍会一直跑到自然返回为止**！如果 `blocking_fn` 没设自身超时（如 socket timeout）而永久卡死，反复超时就会逐渐耗尽默认线程池里的所有工作线程！
+- id: python_020
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - default_args
+  - object_model
+  difficulty: 1
+  title: Python 可变默认参数共享状态陷阱
+  prompt: |-
+    阅读以下 Python 代码：
+
+    ```python
+    def push_order(oid, batch=[]):
+        batch.append(oid)
+        return batch
+
+    r1 = push_order(101)
+    r2 = push_order(102, [])
+    r3 = push_order(103)
+    ```
+
+    执行结束后，`r1`、`r2`、`r3` 的内容以及 `r1 is r3` 的布尔值分别是？
+  options:
+  - key: A
+    text: r1 = [101, 103]，r2 = [102]，r3 = [101, 103]，且 r1 is r3 为 True
+  - key: B
+    text: r1 = [101]，r2 = [102]，r3 = [101, 103]，且 r1 is r3 为 False
+  - key: C
+    text: r1 = [101]，r2 = [102]，r3 = [103]，且 r1 is r3 为 False
+  - key: D
+    text: r1 = [101, 102, 103]，r2 = [102]，r3 = [101, 102, 103]，且 r1 is r3 为 True
+  answer:
+  - A
+  explanation: |-
+    **原理解析**：
+    - Python 函数的默认参数表达式 `[]` **只在执行 `def push_order(...)` 时求值一次**，生成的那个 `list` 对象一直存在 `push_order.__defaults__` 中。
+    - `r1 = push_order(101)` 未传 `batch`，使用默认列表并追加 `101`，此时 `r1` 指向该默认列表（内容 `[101]`）。
+    - `r2 = push_order(102, [])` 显式传入了一个全新的列表，只向新列表追加 `102`，不动默认列表，故 `r2 = [102]`。
+    - `r3 = push_order(103)` 再次使用同一个默认列表追加 `103`，因此该默认列表内容变为 `[101, 103]`；由于 `r1` 和 `r3` 指向**同一个列表对象**，不仅 `r3 == [101, 103]`，先前的 `r1` 也同步变成了 `[101, 103]`，且 `r1 is r3` 为 `True`！
+    - **工程标准修法**：使用 `batch=None` 并在函数体内写 `if batch is None: batch = []`。
+
+    **错误选项排除**：
+    - 认为 `r1` 停留在 `[101]` 而 `r1 is r3` 为 `False`：漏掉了“返回的就是同一个可变列表引用”，后续 `push_order(103)` 原地修改也会改变 `r1` 看到的内容。
+    - 认为每次调用新建空列表：忽略了默认参数定义期求值机制。
+    - 认为 `102` 也进了默认列表：`r2` 显式传了实参 `[]`，不会触碰默认列表。
+- id: python_021
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - event_loop
+  - blocking
+  difficulty: 2
+  title: asyncio 协程中误调阻塞函数导致事件循环饿死
+  prompt: |-
+    某交易监控服务基于单个 `asyncio` 事件循环同时运行两个协程任务：
+    - 任务 A（心跳）：每隔 1 秒 `await asyncio.sleep(1)` 后向风控网关发送一次心跳（超时阈值 3 秒）；
+    - 任务 B（告警回调）：收到行情异常后，直接调用同步函数 `requests.post(webhook, timeout=5)`（或 `time.sleep(5)`）等待 5 秒。
+
+    当任务 B 被触发且下游 Webhook 耗时 5 秒才响应时，下列哪种现象会发生？正确改法是什么？
+  options:
+  - key: A
+    text: 任务 A 与任务 B 作为独立 Task 注册在事件循环中，调度器会按时间片周期性挂起正在等待响应的任务 B 并切回任务 A，因此心跳仍能按秒发送，仅告警回调自身耗时 5 秒
+  - key: B
+    text: 事件循环在检测到协程内调用阻塞式 socket I/O（如 requests.post）时，会自动将该同步调用派发至默认线程池等待，从而保持任务 A 心跳正常，仅额外引入一次线程上下文切换开销
+  - key: C
+    text: 任务 B 会把单线程事件循环卡死 5 秒，导致任务 A 无法按时唤醒发送心跳而触发风控超时断连；应改用异步客户端（如 httpx/aiohttp）或 await asyncio.to_thread(...)
+      卸载阻塞调用
+  - key: D
+    text: requests.post 属于底层网络 I/O 调用，在等待对端回包期间会主动释放 CPython 的 GIL，因此只有纯 Python CPU 密集循环才会阻塞事件循环，心跳协程可以借机继续推进
+  answer:
+  - C
+  explanation: |-
+    **核心模型（协作式调度 vs 抢占式调度）**：
+    - `asyncio` 事件循环跑在**单个 OS 线程**中，靠协程遇到 `await` 异步原语时**主动把控制权交还给循环**来并发推进。
+    - `requests.post(...)` / `time.sleep(5)` 是**同步阻塞调用**，中间没有任何 `await` 让权点。它会把事件循环所在的这唯一一条线程死死阻塞 5 秒！在这 5 秒里，哪怕任务 A 的 1 秒定时器早就到期，事件循环也根本拿不到 CPU 去调度它，结果心跳直接超时断连。
+    - **正确修法**：优先替换为原生异步 HTTP 库（`httpx.AsyncClient` / `aiohttp`）；若必须调用同步 SDK，用 `await asyncio.to_thread(requests.post, ...)` 把阻塞调用卸载到线程池中，让事件循环线程立刻继续服务心跳和其他连接。
+
+    **错误选项排除**：
+    - 认为事件循环会自动抢占协程或自动把 `requests` 丢进线程池：`asyncio` 没有抢占式调度，也不会魔术般改写同步库为异步。
+    - 把“释放 GIL”混同于“不阻塞 `asyncio` loop”：这是最高频的思维混淆！`requests.post` 确实会释放 GIL 让**其他 OS 线程**跑，但 `asyncio` 的其他协程都在**当前这同一个线程**里排队，线程本身阻塞了，释放 GIL 也救不了同线程里的其他协程！
+- id: python_022
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - closure
+  - late_binding
+  - lambda
+  difficulty: 2
+  title: Python 闭包晚绑定（Late Binding）与默认参数捕获修法
+  prompt: |-
+    执行以下 Python 代码：
+
+    ```python
+    f1 = [lambda x: x + i for i in range(3)]
+    f2 = [lambda x, i=i: x + i for i in range(3)]
+    res1 = [fn(10) for fn in f1]
+    res2 = [fn(10) for fn in f2]
+    ```
+
+    `res1` 和 `res2` 的值分别是？
+  options:
+  - key: A
+    text: res1 = [10, 11, 12]，res2 = [10, 11, 12]
+  - key: B
+    text: res1 = [12, 12, 12]，res2 = [12, 12, 12]
+  - key: C
+    text: res1 = [10, 10, 10]，res2 = [10, 11, 12]
+  - key: D
+    text: res1 = [12, 12, 12]，res2 = [10, 11, 12]
+  answer:
+  - D
+  explanation: |-
+    **原理解析**：
+    - **`f1`（闭包晚绑定）**：`lambda x: x + i` 中的自由变量 `i` 捕获的是外层列表推导作用域里的**变量引用（cell）**，而不是每次迭代当时的值。等推导式跑完，`i` 停留在最后一个值 `2`。随后调用 `fn(10)` 时，三个 lambda 才去查找 `i`，全部读到 `2`，于是 `res1 == [12, 12, 12]`。
+    - **`f2`（默认参数早绑定）**：默认参数 `i=i` 在**每次循环定义 lambda 的当下**求值一次，将当次迭代的 `0`、`1`、`2` 各自固化进对应函数的默认参数里；调用 `fn(10)` 时使用各自的默认值，正确得到 `res2 == [10, 11, 12]`（同样也可用 `functools.partial` 解决）。
+
+    **错误选项排除**：
+    - 认为 `res1 = [10, 11, 12]`：误以为闭包在创建时按值拷贝了循环变量。
+    - 认为 `res2 = [12, 12, 12]`：未理解函数默认参数是定义时即刻求值（早绑定）。
+    - 认为 `res1 = [10, 10, 10]`：记反了循环结束时 `i` 的终值（`range(3)` 最后一个值是 `2`，不是起始值 `0`）。
+- id: python_023
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - semaphore
+  - retry
+  - idempotency
+  difficulty: 2
+  title: asyncio 有界并发（Semaphore）、gather 异常与幂等重试
+  prompt: 某数据拉取服务需要通过 `asyncio` 异步请求 50,000 个上游 REST 接口（上游限制最大并发 50，超时或 `429` 时允许重试）。下列并发与重试控制方案中，哪一项在工程上**最正确**？
+  options:
+  - key: A
+    text: 直接构造 50,000 个协程并调用 await asyncio.gather(*coros)，因为 gather 内部会按当前机器 CPU 核数自动维护有界并发池，超出上限的协程会自动排队等待释放连接
+  - key: B
+    text: 在协程内使用 threading.Lock() 限制进入请求临界区的并发数，并在收到 HTTP 429 后调用 time.sleep(backoff) 做指数退避，同时将 gather 的 return_exceptions
+      设为 True
+  - key: C
+    text: 对非幂等的下单写接口沿用与只读查询相同的超时自动重试策略，当客户端读响应超时后立即重发原请求，依靠 TCP 连接断开语义确保上游不会重复撮合同一笔委托
+  - key: D
+    text: '在事件循环内用 asyncio.Semaphore(50) 配合 async with sem: 限制最大在飞并发；对可重试瞬时错误用 await asyncio.sleep 做指数退避加随机抖动，并通过
+      return_exceptions=True 或 TaskGroup 管理部分失败'
+  answer:
+  - D
+  explanation: |-
+    **高并发异步抓取标准范式**：
+    - **有界并发**：使用 `asyncio.Semaphore(50)` + `async with sem:`（或固定数量 worker 消费有界 `asyncio.Queue`），把同时在飞的请求与连接数锁死在 50 以内，既不打爆本地文件描述符上限，也不触发上游限流熔断。
+    - **异步退避 + 抖动（jitter）**：重试等待必须用 `await asyncio.sleep(...)` 让出事件循环，且在指数退避基础上加随机抖动，避免 50 个失败协程在同一毫秒齐刷刷重试形成惊群效应。
+    - **异常可控**：默认 `gather(..., return_exceptions=False)` 遇到首个异常立即上抛，其余后台协程可能变成未清理的孤儿任务；生产代码应按需用 `return_exceptions=True` 逐条收集成败，或用 Python 3.11+ `asyncio.TaskGroup` 实现结构化取消清理。
+
+    **错误选项排除**：
+    - 认为 `gather` 自动按 CPU 核数限流：错！`gather` 会把传入的 50,000 个协程**瞬间全部调度**进事件循环，造成无界并发风暴。
+    - 协程里用 `threading.Lock()` 和 `time.sleep()`：两者都是线程级阻塞原语，会直接卡死单线程事件循环（且锁会把并发降为 1 甚至引发自死锁）。
+    - 对非幂等写接口无保护重试：客户端读响应超时或断开 TCP 连接并不代表上游没收到或没执行成功！下单等写操作必须带唯一 `client_order_id` 并结合查单确认或服务端幂等去重，严禁裸重试导致重复成交。
+- id: python_024
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - dict
+  - hashable
+  - object_model
+  difficulty: 2
+  title: Python dict 键等价替换规则、插入顺序与递归可哈希性
+  prompt: |-
+    阅读以下 Python 代码：
+
+    ```python
+    d = {1: "int", 2: "two"}
+    d[1.0] = "float"
+    d[True] = "bool"
+    ```
+
+    以及尝试将 `k1 = (1, "AAPL")` 和 `k2 = (1, ["AAPL"])` 作为字典键。关于执行结果与底层哈希契约，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 'd 变为 {1: ''int'', 2: ''two'', 1.0: ''float'', True: ''bool''}，长度为 4；因为 int、float、bool 属于不同类型，在哈希表中按类型分开存储；k1
+      可哈希而 k2 不可哈希'
+  - key: B
+    text: 'd 变为 {2: ''two'', True: ''bool''}，长度为 2；对已有等价键重新赋值时会把键对象替换为最新的 True 并移至字典末尾；k1 可哈希而 k2 不可哈希'
+  - key: C
+    text: 'd 变为 {1: ''bool'', 2: ''two''}，长度为 2；且 k1 和 k2 都可以作为 dict 的键，因为外层不可变 tuple 的哈希值仅取决于元组长度与对象地址'
+  - key: D
+    text: 'd 变为 {1: ''bool'', 2: ''two''}，长度为 2（原键 1 及其首位插入顺序保留，仅值更新）；k1 可哈希而 k2 不可哈希（抛 TypeError），因 tuple
+      需全部元素可哈希'
+  answer:
+  - D
+  explanation: |-
+    **`dict` 哈希查找与插入顺序核心规则**：
+    1. **数值等价与哈希契约**：Python 要求“若 `a == b`，则必须 `hash(a) == hash(b)`”。由于 `bool` 是 `int` 的子类，有 `1 == 1.0 == True` 且 `hash(1) == hash(1.0) == hash(True) == 1`。
+    2. **更新已有键只改 value，不换 key 也不改顺序**：向 `d` 依次写入 `d[1.0] = "float"` 和 `d[True] = "bool"` 时，哈希表命中已有键 `1`（`hash` 相等且 `==` 为 `True`），因此**保留原键对象 `1`（类型为 `int`）以及原插入位置（仍在 `2` 之前）**，只把对应的值更新为 `"bool"`，最终 `d == {1: "bool", 2: "two"}`（Python 3.7+ 语言规范明确保证 `dict` 保持插入顺序）。
+    3. **递归可哈希性**：`tuple` 本身不可变，但它的 `__hash__` 会递归组合每个元素的哈希值；`k2 = (1, ["AAPL"])` 内含可变且不可哈希的 `list`，因此 `hash(k2)` 或 `d[k2]` 直接抛出 `TypeError: unhashable type: 'list'`。
+
+    **错误选项排除**：
+    - 认为 `1`、`1.0`、`True` 作为 3 个独立键：忽略了 `dict` 查找看的是 `hash()` 和 `==`，而不是 `type()` 相同。
+    - 认为覆盖键会移动到末尾或把键对象替换成 `True`：更新已有键既不改变插入顺序，也不替换原键对象（想挪到末尾需要显式 `del` 后再插，或用 `OrderedDict.move_to_end`）。
+    - 认为任意 `tuple` 都可哈希：只有所有嵌套元素都可哈希的 `tuple` 才可哈希。
+- id: python_025
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - wait_for
+  - cancellation
+  - exception
+  difficulty: 3
+  title: asyncio.wait_for 超时取消机制与 CancelledError 继承层级陷阱
+  prompt: |-
+    在 Python 3.8+ 的异步风控下单网关中，编写了如下带超时控制的协程：
+
+    ```python
+    import asyncio
+
+    async def send_order():
+        try:
+            await asyncio.sleep(10)
+        except Exception:
+            return "caught_exc"
+        except asyncio.CancelledError:
+            # 做必要清理
+            raise
+
+    async def main():
+        await asyncio.wait_for(send_order(), timeout=0.05)
+    ```
+
+    当 `0.05` 秒超时触发时，关于异常捕获顺序、`main()` 收到的异常，以及如果 `send_order` 吞掉 `CancelledError` 并 `return "oops"` 的后果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 由于 asyncio.CancelledError 继承自 Exception，超时取消时会先命中 except Exception 并返回 'caught_exc'，main() 正常收到该字符串而非
+      TimeoutError；即使吞掉异常也不会影响取消协议
+  - key: B
+    text: Python 3.8+ 起 CancelledError 继承自 BaseException 而非 Exception，故绕过 except Exception 并经清理后重抛，main() 收到
+      TimeoutError；若吞掉取消并 return 值会破坏取消契约（wait_for 可能返回该值）
+  - key: C
+    text: asyncio.wait_for 超时会直接销毁 send_order 的协程帧并立即向 main() 抛出 TimeoutError，不会向协程注入 CancelledError，也不会执行其中的
+      except 或 finally 清理块
+  - key: D
+    text: asyncio.wait_for 超时后仅向 main() 抛出 TimeoutError，不会取消 send_order，而是让它在后台继续执行完 10 秒睡眠；若在内部吞掉取消信号则会自动转为普通
+      RuntimeError
+  answer:
+  - B
+  explanation: |-
+    **`asyncio` 取消语义的三大关键事实（Python 3.8+ / 3.11+）**：
+    1. **`CancelledError` 是 `BaseException` 子类，不是 `Exception` 子类**：Python 3.8 专门做了这一破坏性修复，就是为了防止业务代码里随处可见的 `except Exception:` 意外拦截并吞掉任务取消信号！因此本题执行时会绕过 `except Exception:`，精准命中 `except asyncio.CancelledError:`，完成清理后 `raise` 传播取消，外层 `asyncio.wait_for` 捕获超时取消并向调用方抛出 `TimeoutError`（Python 3.11+ 中 `asyncio.TimeoutError` 即内置 `TimeoutError`）。
+    2. **绝不要吞掉 `CancelledError`**：如果协程里写了裸 `except:` 或在 `except asyncio.CancelledError:` 中忘记 `raise` 而直接 `return "oops"`，取消协议会被破坏（实测在现代 Python 中 `wait_for` 等待被取消任务结束时，见其正常返回 `"oops"` 甚至会直接把 `"oops"` 返回给调用方而非抛 `TimeoutError`，或让外层 `TaskGroup` 挂起失控）。正确做法是在清理完连接/状态后**必须重新 `raise`**。
+    3. **`wait_for` 会等待取消完成**：`wait_for` 超时后会向内部任务调用 `.cancel()`，并 `await` 内部任务的取消清理走完（若想超时后**不取消**内部任务继续后台运行，需显式套一层 `asyncio.shield(...)`）。
+
+    **错误选项排除**：
+    - 认为 `CancelledError` 继承自 `Exception`：那是 Python 3.7 及更早版本的历史遗留，3.8+ 已改为 `BaseException`。
+    - 认为 `wait_for` 不走 `except`/`finally` 或不取消任务：`asyncio` 取消靠在 `await` 挂起点注入 `CancelledError` 实现，所有 `finally` 与 `except CancelledError` 都会正常执行。
+- id: python_026
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - queue
+  - backpressure
+  difficulty: 2
+  title: asyncio.Queue(maxsize) 背压控制与高频行情消费积压防 OOM
+  prompt: |-
+    某异步行情网关用单事件循环接收交易所高频 L1 快照（生产者每秒产出 20,000 条），通过 `asyncio.Queue` 交给下游策略/落盘协程消费（消费者在盘口剧烈波动时短暂降速到每秒 5,000 条）。
+
+    关于 `asyncio.Queue` 的容量参数 `maxsize`、背压（backpressure）及优雅退出协调，下列哪一项**最准确**？
+  options:
+  - key: A
+    text: asyncio.Queue() 默认 maxsize=1000，当生产者速率超过消费者并写满容量时，队列会自动淘汰队头最老的行情快照以腾出空间，配合 task_done() 即可避免内存积压与
+      OOM
+  - key: B
+    text: 显式设置 maxsize=1000 后，队列满时调用 await q.put(item) 会直接抛出 asyncio.QueueFull 异常并中止生产者，需改用 q.put_nowait(item)
+      才能异步挂起等待空位
+  - key: C
+    text: asyncio.Queue 内部自带线程安全锁，适合直接作为多线程行情接收线程与事件循环消费者之间的跨线程共享缓冲区，并在主协程通过 await q.join() 等待所有消息处理完毕
+  - key: D
+    text: asyncio.Queue() 默认 maxsize=0 为无界队列，快产慢消会引发积压直至 OOM；设正整数 maxsize 后，await q.put(item) 在队满时挂起生产者形成异步背压，并可配合
+      task_done() 与 await q.join() 实现优雅排空
+  answer:
+  - D
+  explanation: |-
+    **`asyncio.Queue` 工程背压模型**：
+    1. **默认无界的坑**：`asyncio.Queue()` 的默认参数是 `maxsize=0`（无上限）。一旦消费者短暂卡顿（如刷盘抖动或下游变慢），生产者源源不断塞入快照，内存直线飙升直到 OOM Killer 杀进程。
+    2. **有界背压 vs 丢旧保新策略**：
+       - 设正整数 `maxsize`（如 `maxsize=4096`）后，`await q.put(item)` 在队列满时**挂起当前生产者协程**（让出事件循环给消费者优先消化），不会抛异常，形成自然的背压节流；只有非阻塞调用 `q.put_nowait(item)` 才会在队满时抛 `asyncio.QueueFull`。
+       - 在高频实盘行情网关中，如果上游交易所 TCP 接收缓冲长期不读可能被断开，工程上常结合有界队列 + `QueueFull` 捕获后按标的合并（conflate）或丢弃过时快照，既守住内存上限，又保住最新盘口低延迟。
+    3. **优雅排空**：消费者每处理完一条调用 `q.task_done()`，主协程在退出前 `await q.join()` 即可等待已入队的全部消息消费完毕。
+
+    **错误选项排除**：
+    - 认为默认 `maxsize=1000` 自动丢旧：默认 `0` 是无界队列，绝不会自动丢弃元素。
+    - 认为 `await q.put()` 队满抛 `QueueFull`：抛 `QueueFull` 的是 `put_nowait()`，`await put()` 是挂起等待空位。
+    - 认为 `asyncio.Queue` 线程安全：`asyncio.Queue` **不是线程安全的**（不能跨 OS 线程直接读写，跨线程应使用 `queue.Queue` 或 `loop.call_soon_threadsafe`）。
+- id: python_027
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - decimal
+  - float
+  - precision
+  - pricing
+  difficulty: 1
+  title: 金额与最小变动价位：Decimal("0.1") vs Decimal(0.1) 与定点数选型
+  prompt: |-
+    在清结算与撮合系统中处理价格 `0.1`、`0.2`、`0.3` 时，执行以下 Python 代码：
+
+    ```python
+    from decimal import Decimal
+
+    a = Decimal(0.1) + Decimal(0.2) == Decimal("0.3")
+    b = Decimal("0.1") + Decimal("0.2") == Decimal("0.3")
+    ```
+
+    关于 `a`、`b` 的结果以及不同量化场景的数值类型选型，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: a 为 False，b 为 True；浮点字面量 0.1 会先按 IEEE 754 二进制近似再构造 Decimal，精确金额须用字符串或整数构造；而在低延迟撮合热路径中，常用定点数 int64（按
+      tick 或 10^-6 元缩放）兼顾精确与性能
+  - key: B
+    text: a 为 True，b 为 True；Decimal(...) 构造函数在接收 float 参数时会按十进制最短表示法自动还原为精确值 0.1，从而消除二进制舍入误差；因此在低延迟撮合与对账路径中均可直接用
+      Decimal(float)
+  - key: C
+    text: a 为 False，b 为 False；因为 Decimal 底层仍以 IEEE 754 float64 寄存器存储数值，仅在格式化输出时按上下文精度四舍五入，故等值比较仍受二进制截断误差影响，高频撮合应改用
+      float128
+  - key: D
+    text: a 为 False，b 为 True；但因为 CPython 的 _decimal 模块基于 C 语言 libmpdec 实现且支持与 NumPy 同等硬件 SIMD 向量化加速，全市场千万级因子矩阵也建议统一改用
+      Decimal 数组存储
+  answer:
+  - A
+  explanation: |-
+    **`Decimal` 构造陷阱与量化工程选型**：
+    1. **`Decimal(0.1)` 是经典自欺欺人陷阱**：在执行 `Decimal(0.1)` 时，字面量 `0.1` 先被解析成二进制 IEEE 754 `float`，其真实值是 `0.1000000000000000055511151231257827021181583404541015625`，`Decimal` 忠实地把这串带误差的二进制数转成了十进制！因此 `Decimal(0.1) + Decimal(0.2)` 约等于 `0.30000000000000001665...`，与 `Decimal("0.3")` 比较为 **`False`**！
+    2. **正确构造**：务必传入**字符串** `Decimal("0.1")` 或整数/元组，此时十进制精确表示，`Decimal("0.1") + Decimal("0.2") == Decimal("0.3")` 严格为 **`True`**，结算四舍五入可用 `.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` 精确控规则。
+    3. **性能边界选型**：
+       - **清结算、账户资金、手续费对账、合约最小价位校验**：使用 `Decimal`（防 1 分钱对账误差）；
+       - **超低延迟订单簿/撮合核心**：使用**定点数 `int64`**（例如把价格乘以 $10^4$ 或按整数 tick 存储），既有十进制绝对精确性，又享受单指令整数算术；
+       - **统计研究与矩阵因子计算**：使用 NumPy `float64`（对象型 `Decimal` 无法走 SIMD 向量化，慢 1～2 个数量级）。
+
+    **错误选项排除**：
+    - 认为 `Decimal(0.1)` 会按十进制最短表示法自动还原为 `0.1`：那是 `str(0.1)` 的行为，而 `Decimal(0.1)` 会忠实保留二进制浮点的全部精确展开尾数，精度在传入字面量 `0.1` 时就已丢失。
+    - 认为 `Decimal` 底层是 `float64` 寄存器，或认为 `_decimal` 支持与 NumPy 同等的硬件 SIMD 向量化：`Decimal` 是基于十进制数字串的软件/libmpdec 高精度算术，精确但无法走原生浮点 SIMD 向量化，吞吐显著慢于硬件 `float64`。
+- id: python_028
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - scope
+  - legb
+  - nonlocal
+  - unboundlocalerror
+  difficulty: 2
+  title: LEGB 作用域、编译期局部绑定与 UnboundLocalError / nonlocal 辨析
+  prompt: |-
+    阅读以下统计风控触发次数的 Python 代码：
+
+    ```python
+    total_alerts = 0
+
+    def make_counter():
+        count = 0
+        def inc_bad():
+            if False:
+                count = 99
+            return count + 1
+
+        def inc_good():
+            nonlocal count
+            count += 1
+            return count
+
+        return inc_bad, inc_good
+
+    bad, good = make_counter()
+    ```
+
+    依次调用 `good()` 与 `bad()` 时，下列哪一项描述**完全正确**？
+  options:
+  - key: A
+    text: good() 正常返回 1；调用 bad() 抛 UnboundLocalError，因为函数体内存在对 count 的赋值语句（即使位于 if False 分支），编译器在编译期即把 count
+      绑定为局部变量
+  - key: B
+    text: good() 正常返回 1；bad() 也正常返回 2，因为运行时 if False 分支未被执行，解释器会沿 LEGB 查找链动态回退读取外层闭合作用域中的 count
+  - key: C
+    text: 调用 good() 会直接抛出 SyntaxError，因为 count 位于模块内部函数中，修改外层变量必须使用 global count 而不能用 nonlocal count
+  - key: D
+    text: good() 正常返回 1；bad() 返回 100，因为编译器在构建局部作用域符号表时会按 if False 分支里的赋值语句预先把局部变量 count 初始化为 99
+  answer:
+  - A
+  explanation: |-
+    **原理解析（Python 变量作用域是静态编译期决定的）**：
+    - Python 查找变量遵循 **LEGB**（Local → Enclosing → Global → Built-in）顺序，但**某个名字属于局部（Local）还是自由变量（Enclosing/Global）是在函数编译为字节码时静态确定的**，而不是运行时逐行动态判断的。
+    - 在 `inc_bad()` 中，尽管 `count = 99` 写在永不进入的 `if False:` 分支里，但编译器扫描整个 AST 看到存在对 `count` 的赋值绑定（且无 `nonlocal`/`global` 声明），便将 `count` 标记为 `LOAD_FAST` 局部变量。运行时执行到 `return count + 1` 时，局部槽位尚未赋值，立即抛出 **`UnboundLocalError`**（工程中常见于 `count += 1` 漏写 `nonlocal`/`global`）。
+    - 在 `inc_good()` 中，`nonlocal count` 明确声明绑定到最近一层外围函数作用域（Enclosing）的 cell 变量，因此 `good()` 成功将 `count` 递增并返回 `1`（注意：`global` 仅绑定模块级全局作用域，无法绑定外层函数的局部变量）。
+
+    **错误选项排除**：
+    - B 错：误把编译期静态作用域判定当成运行时动态回退。
+    - C 错：混淆了 `nonlocal`（绑定外层函数 Enclosing 变量）与 `global`（绑定模块级 Global 变量）；对 `count` 写 `global count` 反而会去模块全局找不存在的 `count` 而抛 `NameError`。
+    - D 错：`if False:` 分支不会在定义期或运行期执行赋值，只会影响编译期符号表。
+- id: python_029
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - hashable
+  - eq
+  - dict
+  - object_model
+  difficulty: 2
+  title: 重写 __eq__ 自动禁用 __hash__ 的契约机制与可变键隐患
+  prompt: |-
+    在订单去重模块中，开发者定义了自定义键类 `OrderKey` 并仅重写了 `__eq__`：
+
+    ```python
+    class OrderKey:
+        def __init__(self, symbol: str, oid: int):
+            self.symbol = symbol
+            self.oid = oid
+
+        def __eq__(self, other):
+            return isinstance(other, OrderKey) and (self.symbol, self.oid) == (other.symbol, other.oid)
+
+    seen = set()
+    k = OrderKey("IF2606", 1001)
+    seen.add(k)
+    ```
+
+    关于上述代码执行结果、底层原因及正确工程实践，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 代码正常运行，OrderKey 自动沿用 object.__hash__（按对象地址计算哈希），且由于 __eq__ 已重写为按值比较，新建等价对象 OrderKey('IF2606', 1001)
+      也能在 seen 中直接命中 True
+  - key: B
+    text: 代码正常运行，因为 CPython 在检测到类重写了 __eq__ 后，会自动依据 __eq__ 中比较的实例属性 (self.symbol, self.oid) 合成匹配的默认 __hash__
+      方法并缓存结果
+  - key: C
+    text: seen.add(k) 不会抛错，因为 Python 集合对缺少 __hash__ 的自定义类会自动降级为 O(N) 线性扫描模式，在执行 in 判断时逐一调用 __eq__ 完成成员查找
+  - key: D
+    text: seen.add(k) 抛 TypeError（unhashable type），因为类重写 __eq__ 且未定义 __hash__ 时 Python 自动将 __hash__ 设为 None；作为键需确保比较字段不可变并同步实现
+      __hash__（或用 @dataclass(frozen=True)）
+  answer:
+  - D
+  explanation: |-
+    **原理解析（哈希契约：$a == b \implies \text{hash}(a) == \text{hash}(b)$）**：
+    - 普通自定义类不重写 `__eq__` 时，继承 `object.__eq__`（按身份 `is`）与 `object.__hash__`（按 `id`），两者天然满足契约。
+    - 一旦类显式定义了 `__eq__`（按值比较）却未定义 `__hash__`，若仍沿用 `object.__hash__`，两个值相等但地址不同的 `OrderKey` 会算出不同哈希值，彻底破坏 `dict`/`set` 查找逻辑！因此 Python 数据模型规定：**重写 `__eq__` 时自动隐式设置 `__hash__ = None`**，调用 `hash(k)` 或 `seen.add(k)` 立即抛出 **`TypeError: unhashable type: 'OrderKey'`**。
+    - **可变键风险**：即使手动补写了 `__hash__`（如 `return hash((self.symbol, self.oid))`），也必须保证对象入集合后这些字段不再被修改；一旦修改了已入 `set`/`dict` 对象的哈希字段，该对象就会落入错误哈希桶中变成“既查不到也删不掉”的幽灵条目。工程上推荐直接使用 `@dataclass(frozen=True)` 或 `NamedTuple`。
+
+    **错误选项排除**：
+    - A 错：Python 明确禁止在重写 `__eq__` 后继续沿用 `object.__hash__`，否则等价新对象也命中不了。
+    - B 错：普通类绝不会自动扫描 `__eq__` 合成 `__hash__`（只有 `@dataclass(frozen=True)` 等元编程工具会显式生成）。
+    - C 错：Python 的 `set`/`dict` 不会对不可哈希对象静默退化为线性查找，而是直接抛 `TypeError`。
+- id: python_030
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - new_vs_init
+  - object_model
+  - immutable
+  difficulty: 3
+  title: __new__ 与 __init__ 的职责边界、不可变子类化与跳过 __init__ 条件
+  prompt: |-
+    阅读以下两段 Python 代码：
+
+    ```python
+    class PositiveTick(int):
+        def __new__(cls, val):
+            return super().__new__(cls, max(0, val))
+
+    log = []
+    class Fallback:
+        pass
+
+    class Gateway:
+        def __new__(cls, use_fallback=False):
+            log.append("new")
+            if use_fallback:
+                return Fallback()
+            return super().__new__(cls)
+
+        def __init__(self, use_fallback=False):
+            log.append("init")
+
+    x = PositiveTick(-5)
+    g = Gateway(use_fallback=True)
+    ```
+
+    代码执行完毕后，`x` 的值、`type(g)` 以及 `log` 的内容分别是？
+  options:
+  - key: A
+    text: x 为 0，type(g) 为 Fallback，log 为 ['new', 'init']；因为元类 type.__call__ 在调用 Gateway.__new__ 返回对象后，会接着把返回对象作为
+      self 传入 Gateway.__init__ 完成初始化
+  - key: B
+    text: x 为 0，type(g) 为 Fallback，log 为 ['new']；__new__ 负责创建实例（不可变子类须在 __new__ 定制值），且仅当 __new__ 返回 cls 或其子类实例时，解释器才会调用
+      cls.__init__
+  - key: C
+    text: PositiveTick(-5) 会抛出 TypeError，因为 int 属于不可变内置类型不能被继承修改初始化值；Gateway(use_fallback=True) 则因返回外部实例跳过
+      __init__，log 为 ['new']
+  - key: D
+    text: x 为 -5，type(g) 为 Gateway，log 为 ['new', 'init']；因为 __new__ 仅作为分配前回调钩子且其返回值会被 type.__call__ 忽略，真正构造并返回实例的是
+      __init__
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`type.__call__` 的两阶段构造流程）**：
+    当执行 `cls(*args, **kwargs)` 时，元类 `type.__call__` 内部等价于：
+    ```python
+    obj = cls.__new__(cls, *args, **kwargs)
+    if isinstance(obj, cls):
+        cls.__init__(obj, *args, **kwargs)
+    return obj
+    ```
+    1. **`__new__` 是静态方法（分配/构造器）**：负责分配并返回新对象。对于 `int`、`str`、`tuple`、`float` 等**不可变内置类型**，对象的值在 `__new__` 返回时就已固化，等到 `__init__` 已经无法修改，因此自定义 `PositiveTick(int)` 必须在 `__new__` 中拦截并将 `-5` 截断为 `0`。
+    2. **`__init__` 是实例方法（初始化器）**：接收已建好的 `self` 做属性填充，必须返回 `None`（返回非 `None` 会抛 `TypeError`）。
+    3. **跳过 `__init__` 的关键规则**：当 `Gateway.__new__(Gateway, True)` 返回了不相关的 `Fallback()` 实例时，`isinstance(obj, Gateway)` 为 `False`，因此 `Gateway.__init__` **完全不会被调用**，`log` 仅为 `['new']`（这一特性常用于工厂分派或返回缓存的不同类型代理对象）。
+
+    **错误选项排除**：
+    - A 错：若对非 `Gateway` 实例强行调用 `Gateway.__init__`，可能因缺少预期结构直接崩溃，Python 严格以 `isinstance(obj, cls)` 为前置条件。
+    - C 错：`int`/`str`/`tuple` 均允许被子类化（`bool` 除外，`bool` 明确禁止继承）。
+    - D 错：彻底颠倒了 `__new__` 与 `__init__` 的职责。
+- id: python_031
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - copy
+  - deepcopy
+  - dict
+  - reference
+  difficulty: 2
+  title: 嵌套字典/列表上 copy.copy 浅拷贝与 rebind vs 原地修改追踪
+  prompt: |-
+    策略风控热更新前对配置字典做快照备份，执行如下 Python 代码：
+
+    ```python
+    import copy
+
+    cfg = {
+        "limits": [100, 200],
+        "meta": {"mode": "live"},
+        "version": 1,
+    }
+    shallow = copy.copy(cfg)
+    deep = copy.deepcopy(cfg)
+
+    shallow["version"] = 2
+    shallow["limits"].append(300)
+    shallow["meta"] = {"mode": "sim"}
+    ```
+
+    执行结束后，原配置 `cfg` 与深拷贝 `deep` 的内容分别是？
+  options:
+  - key: A
+    text: 'cfg 为 {''limits'': [100, 200, 300], ''meta'': {''mode'': ''live''}, ''version'': 1}；deep 为 {''limits'':
+      [100, 200], ''meta'': {''mode'': ''live''}, ''version'': 1}'
+  - key: B
+    text: 'cfg 为 {''limits'': [100, 200, 300], ''meta'': {''mode'': ''sim''}, ''version'': 1}；deep 为 {''limits'':
+      [100, 200], ''meta'': {''mode'': ''live''}, ''version'': 1}'
+  - key: C
+    text: 'cfg 为 {''limits'': [100, 200, 300], ''meta'': {''mode'': ''sim''}, ''version'': 2}；deep 为 {''limits'':
+      [100, 200], ''meta'': {''mode'': ''live''}, ''version'': 1}'
+  - key: D
+    text: 'cfg 为 {''limits'': [100, 200], ''meta'': {''mode'': ''live''}, ''version'': 1}；deep 为 {''limits'':
+      [100, 200], ''meta'': {''mode'': ''live''}, ''version'': 1}'
+  answer:
+  - A
+  explanation: |-
+    **原理解析（浅拷贝的“外层独立 + 内层共享”以及重新绑定 vs 原地修改）**：
+    - `shallow = copy.copy(cfg)` 创建了一个**全新的外层 `dict` 对象**，但其键 `"limits"`、`"meta"`、`"version"` 指向的值对象引用与 `cfg` 相同。
+    - 逐句追踪对 `shallow` 的三次操作：
+      1. `shallow["version"] = 2`：修改的是**外层新字典 `shallow`** 的槽位映射，将 `"version"` 重绑定到新整数 `2`，**不影响** `cfg["version"]`（仍为 `1`）。
+      2. `shallow["limits"].append(300)`：通过共享引用拿到与 `cfg["limits"]` **同一个 `list` 对象**并做**原地修改（mutate）**，因此 `cfg["limits"]` 同步变为 `[100, 200, 300]`！
+      3. `shallow["meta"] = {"mode": "sim"}`：注意这**不是**修改原内层字典（若写 `shallow["meta"]["mode"] = "sim"` 才会污染 `cfg`），而是把外层 `shallow["meta"]` **重绑定（rebind）**到一个全新字典，因此 `cfg["meta"]` 仍安全保持 `{"mode": "live"}`！
+    - `deep = copy.deepcopy(cfg)` 在修改发生前已递归克隆了全部嵌套容器（且内部维护 `memo` 字典可正确处理自引用环并保留图内共享拓扑），因此 `deep` 完全不受任何后续操作影响。
+
+    **错误选项排除**：
+    - B 错：混淆了外层键重绑定 `shallow["meta"] = {...}` 与内层原地修改 `shallow["meta"]["mode"] = ...`。
+    - C 错：误以为 `copy.copy(cfg)` 只是 `shallow = cfg` 别名赋值，连外层字典都没新建。
+    - D 错：忽略了 `shallow["limits"].append(300)` 对共享内层列表的原地污染。
+- id: python_032
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - args_kwargs
+  - keyword_only
+  - positional_only
+  - unpacking
+  difficulty: 2
+  title: 函数签名中的位置限定 /、仅关键字参数 * 与 *args/**kwargs 解包边界
+  prompt: |-
+    在交易下单 SDK 中定义了如下接口签名（Python 3.8+）：
+
+    ```python
+    def place_order(symbol, /, qty, *legs, price=None, tif="DAY", **extra):
+        return (symbol, qty, legs, price, tif, extra)
+    ```
+
+    关于以下 4 种调用方式的结果，哪一项判断**完全正确**？
+    1. `place_order("AAPL", 100, "L1", "L2", price=180.5, account="A1")`
+    2. `place_order(symbol="AAPL", qty=100)`
+    3. `place_order("AAPL", 100, 180.5)`
+    4. `place_order("AAPL", 100, **{"tif": "IOC", "symbol": "MSFT"})`
+  options:
+  - key: A
+    text: 调用 1、2、3 全部合法（其中调用 3 将 180.5 绑定到 price）；调用 4 会因 **extra 解包出的键 'symbol' 与首个位置参数 'AAPL' 同名冲突而抛出 TypeError
+  - key: B
+    text: 调用 1 合法；调用 2 因 symbol 位于 / 之前抛 TypeError；调用 3 合法并将 180.5 赋给 price 参数；调用 4 因关键字中出现位置限定名 'symbol' 而抛
+      TypeError
+  - key: C
+    text: 调用 1 合法；调用 2 抛 TypeError（symbol 仅限位置传参）；调用 3 合法但 180.5 被 *legs 吸收而 price 仍为 None；调用 4 合法，因 symbol
+      在 / 之前，**extra 可吸收键名 'symbol' 而不冲突
+  - key: D
+    text: 调用 1 合法；调用 2 和调用 4 均因关键字参数包含 'symbol' 而抛 TypeError；调用 3 也抛 TypeError，因为 *legs 之后的 price 属于仅关键字参数，不能传入第
+      3 个位置实参
+  answer:
+  - C
+  explanation: |-
+    **原理解析（PEP 570 位置限定 `/` 与 PEP 3102 仅关键字 `*`）**：
+    - **`/` 之前的 `symbol` 是仅位置参数（positional-only）**：
+      - 调用 2 `place_order(symbol="AAPL", ...)` 以关键字传入 `symbol`，直接触发 **`TypeError: place_order() got some positional-only arguments passed as keyword arguments: 'symbol'`**。
+      - **高频隐藏亮点（调用 4）**：正因为 `symbol` 仅限位置传参，在关键字命名空间中 `symbol` 并未被参数表占用！因此 `**{"tif": "IOC", "symbol": "MSFT"}` 解包时，`"tif"` 绑定给 `tif`，而 `"symbol": "MSFT"` 会顺理成章被 **`**extra`** 收入囊中（`extra == {'symbol': 'MSFT'}`），**不会报参数重复冲突**！（这也是 `dict.update(self, /, **kwargs)` 能够允许 `d.update(self=1)` 的根本原因！）
+    - **`*legs` 之后的 `price`、`tif` 是仅关键字参数（keyword-only）**：
+      - 调用 3 `place_order("AAPL", 100, 180.5)` 中，第 3 个位置参数 `180.5` 会被变长位置参数 `*legs` 吸收，得到 `legs=(180.5,)` 而 `price` 仍保持默认值 `None`（既不报错，也没赋给 `price`！）。
+    - 调用 1 严格按位置 + 变长位置 + 仅关键字 + 额外关键字传入，得到 `('AAPL', 100, ('L1', 'L2'), 180.5, 'DAY', {'account': 'A1'})`。
+
+    **错误选项排除**：
+    - A/D 错：忽略了 PEP 570 专门允许 `**kwargs` 接管与 `/` 前同名的关键字键；A 还漏判了调用 2 报错。
+    - B 错：误以为 `*legs` 后的 `price` 可以按位置传参。
+- id: python_033
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - classmethod
+  - staticmethod
+  - oop
+  - polymorphism
+  difficulty: 2
+  title: '@classmethod 与 @staticmethod 的绑定语义、继承多态与工程选型'
+  prompt: 在行情解析类体系 `Bar` 及其子类 `FuturesBar(Bar)` 中，考虑用 `@classmethod` 或 `@staticmethod` 编写工厂构造方法 `from_csv(row)`
+    与纯工具校验函数 `is_valid_price(px)`。下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '使用 @classmethod 定义 def from_csv(cls, row): return cls(...) 后，调用 FuturesBar.from_csv(row) 时 cls 自动绑定为
+      FuturesBar，从而返回子类实例并天然支持继承多态'
+  - key: B
+    text: 通过实例调用 b.from_csv(row) 时，@classmethod 描述符会优先将调用方实例 b 本身作为首个参数传入方法体，仅在直接通过类名 Bar.from_csv(row) 调用时才绑定类对象
+      Bar
+  - key: C
+    text: '@staticmethod 装饰的方法既不自动接收 self 也不自动接收 cls，通过 Bar.is_valid_price(px) 或实例 b.is_valid_price(px) 调用时，均等价于调用挂在类命名空间下的普通函数'
+  - key: D
+    text: 若误用 @staticmethod 在 from_csv 中硬编码 return Bar(...)，则子类调用 FuturesBar.from_csv(row) 仍只会构造出父类 Bar 实例，破坏面向对象的子类扩展性
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（备选构造器首选 `@classmethod`）**：`@classmethod` 描述符的 `__get__` 总是把**当前解析到的类对象**作为首个参数 `cls` 绑定进去。因此 `FuturesBar.from_csv(row)` 自动拿到 `cls=FuturesBar`，无需子类重复重写解析逻辑就能构造出正确的子类对象。
+    - **B 错误（实例调用 `@classmethod` 仍绑定类）**：执行 `b.from_csv(row)` 时，`classmethod.__get__(b, type(b))` 传入的第一个参数仍是 **`type(b)`**（类对象），而不是实例 `b` 本身。
+    - **C 正确（`@staticmethod` 的本质）**：`staticmethod.__get__` 直接原样返回底层函数对象，不做任何参数绑定。适合逻辑上归属该类命名空间、但完全不依赖类状态或实例状态的纯校验/换算函数（例如检查价格是否满足 tick 步长）。
+    - **D 正确（静态工厂硬编码反模式）**：`@staticmethod` 拿不到调用方的 `cls`，只能硬编码类名 `Bar(...)`，导致子类继承该方法后返回错误基类类型，必须额外覆写。
+- id: python_034
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_object_model
+  guide_refs: ["python#对象与作用域"]
+  tags:
+  - python
+  - dataclass
+  - frozen
+  - slots
+  - default_factory
+  difficulty: 2
+  title: dataclass(frozen=True, slots=True) 与 field(default_factory) 核心陷阱
+  prompt: 在 Python 3.10+ 交易系统中广泛使用 `@dataclass(frozen=True, slots=True)` 定义订单与风控消息体。关于 `dataclass` 的默认工厂、不可变性与槽位特性，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: '在 dataclass 字段中直接写 tags: list[str] = [] 会在类定义期立即抛出 ValueError（防止所有实例共享同一可变默认列表），正确写法是使用 field(default_factory=list)'
+  - key: B
+    text: frozen=True 会阻止对实例属性重赋值（抛 FrozenInstanceError）并在 eq=True 时生成 __hash__；但属于浅不可变——若字段持有 list，仍可原地调用
+      order.tags.append('x')，且对其求 hash() 会抛 TypeError
+  - key: C
+    text: 当 dataclass 启用 frozen=True 后，类生成的 __setattr__ 会在实例构造期生效，因此在 __post_init__ 中无法写入派生字段（即使借助 object.__setattr__
+      也会因槽位只读而抛出 FrozenInstanceError）
+  - key: D
+    text: Python 3.10+ 启用 slots=True 会自动生成紧凑 __slots__ 消除每实例 __dict__，大幅降低对象内存占用；在 frozen=True 的 __post_init__
+      中可通过 object.__setattr__(self, 'notional', ...) 安全初始化派生字段
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（`default_factory` 防共享可变默认）**：`dataclass` 在装饰器展开期主动检测 `list`/`dict`/`set` 等内置可变默认值，直接报错拒绝（`ValueError: mutable default <class 'list'> for field tags is not allowed: use default_factory`），倒逼开发者用 `field(default_factory=list)` 为每个实例创建独立容器。
+    - **B 正确（浅不可变与哈希边界）**：`frozen=True` 通过生成抛 `FrozenInstanceError` 的 `__setattr__`/`__delattr__` 禁止属性重绑定，同时自动合成基于字段元组的 `__hash__`。但如果某个字段是 `list`，`order.tags.append(...)` 调用的是列表自身的方法而非 `order.__setattr__`，完全不会被拦截；且对该实例求 `hash(order)` 会因为元组内含不可哈希的 `list` 而抛 `TypeError`（若要真正不可变且可哈希，应使用 `tuple[str, ...]`）。
+    - **C 错误**：即便同时开启 `frozen=True, slots=True`，仍可在 `__post_init__` 中借助 `object.__setattr__(self, field_name, value)` 绕过定制 `__setattr__` 安全写入初始化期派生字段（槽位描述符本身允许通过 `object.__setattr__` 赋值），这是 Python 官方文档明确推荐的用法。
+    - **D 正确（`slots=True` + `object.__setattr__` 标准组合）**：`slots=True` 自动为类创建 `__slots__` 省去每个实例百余字节的 `__dict__` 开销；结合 `frozen=True` 与 `object.__setattr__` 即可写出既紧凑、又不可变、还能缓存派生字段的高性能数据对象。
+- id: python_035
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - refcount
+  - gc
+  - immortal_objects
+  difficulty: 2
+  title: sys.getrefcount 临时实参引用偏移与 PEP 683 永生对象行为
+  prompt: |-
+    在 Python 3.12+（含 Python 3.14）环境中排查对象生命周期时，执行以下代码：
+
+    ```python
+    import sys
+
+    a = [10, 20, 30]
+    b = a
+    rc_list = sys.getrefcount(a)
+    rc_none = sys.getrefcount(None)
+    ```
+
+    关于 `rc_list` 的精确数值与 `rc_none` 的特征，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: rc_list 为 2（仅统计变量 a 与 b 对该列表的两个强引用，函数传参不计入）；rc_none 在运行时会随新建变量指向 None 而精确递增 1，并在销毁时递减以触发普通回收检查
+  - key: B
+    text: rc_list 为 3（a、b 再加传入 sys.getrefcount(a) 时的 1 个临时形参引用）；在 Python 3.12+（PEP 683）中，None、True、False 及小整数等属于永生对象，引用计数为巨大固定哨兵值且不随引用增减
+  - key: C
+    text: rc_list 为 4（a、b、外加列表内 3 个元素对父容器回指的计数偏移）；rc_none 为 0，因为 CPython 3.12+ 使用引用计数归零标志来识别永生单体并跳过其垃圾回收
+  - key: D
+    text: rc_list 为 1（b = a 在 CPython 中采用写时复制延迟计数，未修改列表前不递增引用计数，加上形参前计为 1）；rc_none 固定返回 1，表示全局仅存在唯一一个 None
+      单例
+  answer:
+  - B
+  explanation: |-
+    **原理解析**：
+    1. **为什么 `sys.getrefcount(a)` 总是比直觉多 1？**
+       - `a = [10, 20, 30]` 使该列表对象引用计数为 `1`；
+       - `b = a` 增加一个强引用，计数变为 `2`；
+       - 调用 `sys.getrefcount(a)` 时，实参 `a` 被压入函数调用栈帧并绑定为临时形参，使引用计数在函数执行期间**临时 +1 变为 `3`**，函数返回后立刻恢复为 `2`。因此在写单测断言对象引用数时，始终要记得减掉 `getrefcount` 自身的 `+1`。
+    2. **Python 3.12+ 永生对象（PEP 683, Immortal Objects）**：
+       - 过去每次引用 `None`、`True`、`False` 或小整数都会频繁改写其 `ob_refcnt` 字段，不仅在多线程/多子解释器下引发严重 CPU Cache Line 乒乓（False Sharing），还会在 `fork()` 后导致共享只读页被 COW 写脏！
+       - Python 3.12 起引入 PEP 683 永生对象，将这些全局单体的引用计数设为一个高位的巨大常量（在 64 位 Python 3.14 中 `sys.getrefcount(None)` 约为 `3221225472`），运行时跳过对它们的引用计数增减，既避免 COW 脏页也为自由线程/子解释器铺路。
+
+    **错误选项排除**：
+    - A 错：漏算了 `sys.getrefcount` 自身的临时实参引用，也忽略了 PEP 683 永生对象机制。
+    - C 错：列表元素（整数）不会反向持有父列表引用；永生对象不是靠 `0` 标记，而是高位哨兵值。
+    - D 错：Python 赋值 `b = a` 永远是直接递增引用计数，不存在写时复制（COW）。
+- id: python_036
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - generator
+  - yield_from
+  - send
+  - close
+  difficulty: 3
+  title: 生成器协议：yield from 双向委派、return 返回值与 send()/close() 边界
+  prompt: |-
+    阅读以下 Python 生成器代码：
+
+    ```python
+    def sub_worker():
+        val = yield "ready"
+        return val * 10
+
+    def pipeline():
+        result = yield from sub_worker()
+        yield f"done:{result}"
+
+    g = pipeline()
+    s1 = next(g)
+    s2 = g.send(5)
+    ```
+
+    关于 `s1`、`s2` 的值，以及若在刚创建 `g` 后直接执行 `g.send(5)` 或在生成器内部捕获 `GeneratorExit` 后再次 `yield` 的结果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: s1 = 'ready'，s2 = 'done:50'；yield from 转发 send(5) 并捕获子生成器 StopIteration.value 赋给 result；刚启动的生成器直接
+      send(5) 抛 TypeError（须先预激）；捕获 GeneratorExit 后再 yield 抛 RuntimeError
+  - key: B
+    text: s1 = 'ready'，s2 = 50；因为 yield from 会把子生成器 return 的 50 直接产出给外层调用方并提前结束 pipeline；刚启动的生成器可直接 send(5)，捕获
+      GeneratorExit 后可再 yield 一次
+  - key: C
+    text: 代码在定义 sub_worker 时即抛出 SyntaxError，因为生成器函数不允许同时出现 yield 与带返回值的 return；要向父生成器回传结果只能借助共享可变容器或抛出自定义异常，且
+      GeneratorExit 不能被捕获
+  - key: D
+    text: s1 = 'ready'，s2 = 'done:50'；对刚创建的生成器 g 可直接调用 g.send(5) 自动完成预激并进入第一个 yield；在 except GeneratorExit
+      中也可再 yield 一个收尾消息通知调用方关闭状态
+  answer:
+  - A
+  explanation: |-
+    **原理解析（PEP 380 生成器委派协议）**：
+    1. **启动与预激（Priming）**：刚创建的生成器停在函数体第一行之前，尚未执行到任何 `yield` 表达式，因此直接调用 `g.send(5)` 会抛出 **`TypeError: can't send non-None value to a just-started generator`**。必须先 `next(g)`（等价于 `g.send(None)`）推进至第一个 `yield`，产出 `s1 = "ready"`。
+    2. **`yield from` 双向通道与返回值捕获**：
+       - `g.send(5)` 被 `yield from` 直接穿透传递给 `sub_worker()` 中挂起的 `val = yield "ready"`，使 `val = 5`；
+       - `sub_worker()` 执行 `return 50`（底层等价于抛出 `StopIteration(50)`），`yield from` 专门拦截该 `StopIteration` 并把 `.value`（`50`）作为整个 `yield from` 表达式的值赋给 `result`；
+       - 接着 `pipeline()` 继续执行下一句 `yield f"done:{result}"`，产出 **`s2 = "done:50"`**。
+    3. **`.close()` 与 `GeneratorExit`**：调用 `g.close()` 会向挂起点注入 `GeneratorExit`（同样由 `yield from` 向下穿透给子生成器），用于触发 `finally` 释放文件/连接。若生成器捕获 `GeneratorExit` 后拒绝退出并再次 `yield`，解释器立即抛出 **`RuntimeError: generator ignored GeneratorExit`**！
+
+    **错误选项排除**：
+    - B 错：`sub_worker` 的 `return 50` 不会直接产出给外部调用者，而是交给 `pipeline` 里的 `result` 变量。
+    - C 错：早在 Python 3.3（PEP 380）起就合法支持生成器内带值 `return`。
+    - D 错：刚启动的生成器严禁发送非 `None` 值，且捕获 `GeneratorExit` 后禁止再次 `yield`。
+- id: python_037
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - itertools
+  - groupby
+  - islice
+  - iterator
+  difficulty: 2
+  title: itertools.groupby 必须预排序与共享底层迭代器耗尽陷阱
+  prompt: |-
+    在清洗逐笔行情列表时，开发者使用了 `itertools.groupby` 与 `itertools.islice`，代码如下：
+
+    ```python
+    import itertools
+
+    ticks = [("A", 10), ("B", 20), ("A", 30)]
+    g1 = [(k, [v for _, v in grp]) for k, grp in itertools.groupby(ticks, key=lambda x: x[0])]
+    saved = [(k, grp) for k, grp in itertools.groupby(ticks, key=lambda x: x[0])]
+    g2 = [(k, list(grp)) for k, grp in saved]
+    ```
+
+    执行完毕后，`g1` 和 `g2` 的值，以及 `itertools.islice(gen, 2, 5)` 的特性分别是？
+  options:
+  - key: A
+    text: g1 = [('A', [10, 30]), ('B', [20])]；g2 = [('A', [10, 30]), ('B', [20])]；groupby 内部按 key 做哈希归并无需预排序，且
+      islice 支持负索引与负步长
+  - key: B
+    text: g1 = [('A', [10]), ('B', [20]), ('A', [30])]；g2 = [('A', [10]), ('B', [20]), ('A', [30])]；groupby
+      仅对相邻键分组，但每个 grp 会自动缓存子列表，islice 不支持负步长
+  - key: C
+    text: g1 = [('A', [10]), ('B', [20]), ('A', [30])]（仅相邻同 key 分组）；g2 = [('A', []), ('B', []), ('A', [])]（grp
+      共享底层游标，推进后均耗尽）；islice 惰性切片且不支持负索引/负步长
+  - key: D
+    text: g1 = [('A', [10]), ('B', [20]), ('A', [30])]；g2 = [('A', []), ('B', []), ('A', [30])]（最后一组未触发切组仍保留元素）；且
+      islice 支持负步长倒序切片
+  answer:
+  - C
+  explanation: |-
+    **原理解析（`itertools.groupby` 两大经典线上 Bug + `islice` 边界）**：
+    1. **仅合并连续相同 key（类似 Unix `uniq`，非 SQL `GROUP BY`）**：
+       `itertools.groupby` 是 $O(1)$ 额外内存的流式分组器，只在**相邻元素**的 key 发生变化时切分新组。对未排序的 `[("A", 10), ("B", 20), ("A", 30)]`，它切出 **3 组** `[('A', [10]), ('B', [20]), ('A', [30])]`！若想按标的全局分组，必须先 `sorted(ticks, key=...)` 或用 `collections.defaultdict(list)`。
+    2. **子分组迭代器 `grp` 共享同一底层源迭代器**：
+       `saved = [(k, grp) for k, grp in itertools.groupby(...)]` 在列表推导式跑完时，外层 `groupby` 已经把整个底层迭代器推进到末尾 `StopIteration`！因此不仅前两组 `grp` 被提前耗尽，连最后一组 `('A', grp)` 在外层循环结束请求下一组时也被 `groupby` 推进耗尽了！于是随后再执行 `list(grp)` 全部变成空列表 **`[('A', []), ('B', []), ('A', [])]`**！必须在每次循环体内部**立刻**消费或物化 `list(grp)`。
+    3. **`itertools.islice`**：对任意迭代器惰性切片（无需全量转 `list`），但因为迭代器不知总长也无法回退，**不支持负的 `start`/`stop`/`step`**（传负数直接抛 `ValueError`），且会真实消费掉跳过的元素。
+
+    **错误选项排除**：
+    - A 错：把 `itertools.groupby` 错记成哈希分组 `GROUP BY`。
+    - B 错：忽略了 `grp` 并非独立列表而是与外层共享游标的惰性视图。
+    - D 错：最后一组在 `for` 循环检测结束条件时也已被 `groupby` 内部推进完毕（实测在 Python 3.14 中 `g2` 三组全为空 `[]`），且 `islice` 不支持负步长。
+- id: python_038
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - getattr
+  - getattribute
+  - recursion
+  - object_model
+  difficulty: 2
+  title: __getattr__ 与 __getattribute__ 调用时机及无限递归陷阱
+  prompt: |-
+    在行情字段访问代理类中，开发者写下两段实现用于拦截属性读取：
+
+    ```python
+    class BadProxy:
+        def __init__(self, data):
+            self.data = data
+
+        def __getattribute__(self, name):
+            if name in self.data:
+                return self.data[name]
+            return super().__getattribute__(name)
+
+    class GoodProxy:
+        def __init__(self, data):
+            self.data = data
+
+        def __getattr__(self, name):
+            if name in self.data:
+                return self.data[name]
+            raise AttributeError(name)
+    ```
+
+    执行 `BadProxy({"px": 100}).px` 与 `GoodProxy({"px": 100}).px` 时，结果与机理是？
+  options:
+  - key: A
+    text: 两者均返回 100；__getattribute__ 与 __getattr__ 在触发时机上一致，区别仅在于前者是 Python 3 引入的新协议并优先查找实例 __dict__，后者为兼容旧代码保留
+  - key: B
+    text: BadProxy 抛 RecursionError，因为 __getattribute__ 每次属性访问均触发，内部读 self.data 导致无限递归（须用 super().__getattribute__('data')）；GoodProxy
+      返回 100，因 __getattr__ 仅在常规查找失败后兜底
+  - key: C
+    text: BadProxy 正常返回 100，因访问已存在的实例属性 self.data 时解释器会自动跳过 __getattribute__；而 GoodProxy 抛 RecursionError，因为
+      __getattr__ 访问 self.data 会死循环
+  - key: D
+    text: 两者均抛出 RecursionError，因为在 __getattribute__ 与 __getattr__ 中直接写 self.data 都会再次进入属性钩子；两个方法内都必须改写为 self.__dict__['data']
+      才能安全读取
+  answer:
+  - B
+  explanation: |-
+    **原理解析（无条件拦截 vs 失败兜底）**：
+    1. **`__getattribute__(self, name)`（每次必调）**：是 Python 属性查找的最高入口，无论属性是否存在于实例 `__dict__` 或类上，**每一次 `self.xxx` 都会进入它**。
+       - 在 `BadProxy.__getattribute__` 里写 `self.data`（甚至写 `self.__dict__`！），都会触发对 `"data"` 或 `"__dict__"` 的属性访问，从而再次回调 `BadProxy.__getattribute__` → 无限递归直至 `RecursionError: maximum recursion depth exceeded`！
+       - 唯一安全写法是在 `__getattribute__` 内部通过 **`super().__getattribute__(name)`** 或 **`object.__getattribute__(self, name)`** 绕过当前类的覆写直接取底层属性。
+    2. **`__getattr__(self, name)`（仅缺失时兜底）**：只有当 `__getattribute__` 正常流程（数据描述符 → `self.__dict__` → 类 MRO）全部找不到 `name` 并抛出 `AttributeError` 时，才回调 `__getattr__`。
+       - 在 `GoodProxy` 中，访问 `p.px` 找不到 `px` 后进入 `__getattr__("px")`；方法体内访问 `self.data` 时，`data` 存在于 `self.__dict__` 中，走常规查找直接命中，**不会**再次进入 `__getattr__`（注意：但如果在 `__init__` 尚未设置 `self.data` 时——比如 `copy.deepcopy` / `pickle.loads` 绕过 `__init__` 反序列化——`self.data` 不存在，此时 `__getattr__` 访问 `self.data` 也会触发递归，健壮工程代码可在 `__getattr__` 中也用 `object.__getattribute__` 或保护判断）。
+
+    **错误选项排除**：
+    - A 错：两者职责完全不同，均未废弃，且 `BadProxy` 会直接栈溢出。
+    - C 错：恰好把两个钩子的触发条件搞反。
+    - D 错：在 `__getattribute__` 中写 `self.__dict__` 同样触发 `self.__getattribute__("__dict__")` 照样无限递归！必须调 `object.__getattribute__` / `super().__getattribute__`。
+- id: python_039
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - weakref
+  - cache
+  - memory_leak
+  - gc
+  difficulty: 2
+  title: weakref.WeakValueDictionary 防缓存内存泄漏与可弱引用对象边界
+  prompt: 在多策略行情对象池中，考虑用 `weakref.WeakValueDictionary` 替代普通 `dict` 缓存活跃的 `OrderBook` 实例（希望只要外部不再引用某只退市/停订标的的
+    `OrderBook`，缓存条目就自动释放）。下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 若用普通 dict 缓存，即使所有策略都已取消订阅并删除了对某 OrderBook 的引用，该 dict 依然持有强引用导致对象永不释放，日积月累引发内存泄漏
+  - key: B
+    text: 使用 WeakValueDictionary 时，缓存对值仅持有弱引用（不增加值对象的引用计数）；当外部最后一个强引用消失、对象被销毁时，对应键值对会自动从 WeakValueDictionary
+      中移除
+  - key: C
+    text: 并非所有 Python 对象都支持弱引用：内置 list、dict、int、str、tuple 等无法直接作为 WeakValueDictionary 的值（插入会抛 TypeError），且定义了
+      __slots__ 的自定义类必须显式把 '__weakref__' 加入 __slots__ 才能支持弱引用
+  - key: D
+    text: 把一个临时构造且没有任何外部强引用的对象直接写入 cache['AAPL'] = OrderBook('AAPL') 后，WeakValueDictionary 会保证至少保留该对象 60 秒供后续命中
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（强引用缓存泄漏）**：普通字典是典型的无界强引用容器，若没有显式淘汰策略（LRU/TTL/手工 `pop`），历史对象会永远滞留内存直至 OOM。
+    - **B 正确（`WeakValueDictionary` 自动回收机制）**：弱引用不阻止垃圾回收，同时 `WeakValueDictionary` 会给每个值注册弱引用销毁回调，一旦该对象在外部无任何强引用而被回收，对应 key 会被自动清出缓存表。
+    - **C 正确（可弱引用边界）**：CPython 出于紧凑内存布局考量，基础内置类型如 `int`/`float`/`str`/`bytes`/`tuple`/`list`/`dict` 没有弱引用指针槽位，直接 `w['k'] = [1, 2]` 会抛出 **`TypeError: cannot create weak reference to 'list' object`**（可用自定义类或 `class MyDict(dict): pass` 子类绕过）；同理，自定义类加了 `__slots__` 后默认去掉了 `__weakref__` 槽位，需显式写 `__slots__ = (..., "__weakref__")`。
+    - **D 错误（无 TTL 保活，立即销毁！）**：`cache['AAPL'] = OrderBook('AAPL')` 语句执行完瞬间，临时 `OrderBook` 的强引用计数立刻归零被就地销毁，缓存条目当场自动消失！`WeakValueDictionary` 适合“共享当前仍在外部存活的对象”（如享元/实例注册表），而不是带 TTL 的热数据缓存。
+- id: python_040
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_runtime_gc
+  guide_refs: ["python#运行时与迭代"]
+  tags:
+  - python
+  - tracemalloc
+  - memory_profiling
+  - c_extension
+  - rss
+  difficulty: 3
+  title: tracemalloc 快照对比的适用范围与 C/C++/Rust 扩展盲区
+  prompt: 线上某量化回测进程 RSS 持续增长了 4 GB，但工程师启用 `tracemalloc.start()` 并对比两轮快照 `snap2.compare_to(snap1, 'lineno')`
+    后，发现 `tracemalloc` 统计到的净增量竟然只有 15 MB。关于 `tracemalloc` 的底层原理与局限性，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: tracemalloc 通过挂钩 CPython 的 PyMem_* 系列内存分配器域（Raw/Mem/Object）记录分配调用栈，能够精确定位纯 Python 对象（如 list/dict/str
+      增长）的代码行号
+  - key: B
+    text: 对于直接调用系统 malloc / mmap 或自定义分配器（如 jemalloc / Rust allocator / Arrow 内存池 / C++ SDK）而绕过 PyMem_* 的原生扩展内存，tracemalloc
+      无法追踪，这正是 RSS 暴涨而快照几乎无增量的常见根因
+  - key: C
+    text: tracemalloc 通过拦截操作系统内核态缺页中断来记录每一次堆页映射，不仅能覆盖 C/C++ 扩展的原生 malloc 与 mmap 分配，而且几乎不引入额外 CPU 或内存开销，适合在低延迟盘中常驻开启
+  - key: D
+    text: 遇到 RSS 增长但 tracemalloc 增量很小时，应结合 /proc/<pid>/smaps、glibc malloc_trim / MALLOC_ARENA_MAX 及原生采样器（memray、jemalloc
+      prof、eBPF/perf）联合定位
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（`PyMem_*` 挂钩定位纯 Python 泄漏）**：`tracemalloc` 是标准库内置的 Python 级分配追踪器，对忘记清理的 Python 字典、闭包引用、事件回调列表等泄漏，用 `snap2.compare_to(snap1, "lineno")` 能一秒抓到罪魁祸首行号。
+    - **B 正确（C/C++/Rust 扩展与原生分配盲区）**：`tracemalloc` 看不到任何不经过 CPython `PyMem_*` 接口的原生内存分配——比如 C++ 交易 SDK 内部 `std::vector` 缓冲、Polars/Arrow 的 Rust 内存池、NumPy 某些底层直接 `malloc`/BLAS 缓冲、以及 glibc allocator 释放后未归还 OS 的 arena 碎片！因此“RSS 飙升而 `tracemalloc` 平稳”几乎是“原生扩展泄漏或分配器碎片”的铁证。
+    - **C 错误**：`tracemalloc` 是用户态分配器钩子而非内核态中断监控，且记录每次分配的调用栈（尤其 `nframe > 1` 时）会带来显著的 CPU 减速（常达 2x+）与额外元数据内存占用，绝不可在超低延迟盘中热路径常驻开启。
+    - **D 正确（全栈内存排查闭环）**：纯 Python 层用 `tracemalloc` / `gc.get_objects()`，原生 C/C++/Rust 与 glibc 碎片层必须用 `memray`（可同时追踪 Python 栈与原生 C `malloc`/`mmap`）、`jemalloc` heap profiling 或 Linux `/proc/<pid>/smaps` + `pmap` 补齐盲区。
+- id: python_041
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - gather
+  - taskgroup
+  - structured_concurrency
+  difficulty: 3
+  title: asyncio.gather(return_exceptions=True) 与 asyncio.TaskGroup 结构化并发差异
+  prompt: |-
+    某异步风控校验同时并发查询 3 个上游数据源（持仓、资金、黑名单），其中“资金”协程在 10ms 后抛出 `ConnectionError`，另外 2 个协程正常需要 2 秒才能返回。对比以下三种并发编排方式：
+    1. `await asyncio.gather(c1, c2, c3)`（默认 `return_exceptions=False`）
+    2. `await asyncio.gather(c1, c2, c3, return_exceptions=True)`
+    3. `async with asyncio.TaskGroup() as tg:` 分别 `tg.create_task(...)`
+
+    关于三种方式在异常处理与剩余兄弟任务（sibling tasks）生命周期上的差异，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 方式 1 遇到首个异常时会立即取消其余 2 个未完成任务并等待清理后抛出 ConnectionError；方式 2 仅等待失败任务结束并跳过剩余任务；方式 3 行为与方式 1 一致，仅在语法上提供了上下文管理器封装
+  - key: B
+    text: 方式 1 会等全部 3 个任务结束后再抛出首个异常；方式 2 遇到首个异常时会立刻取消其余任务，并把已完成结果与该异常对象按原序组成列表返回；方式 3 会在退出时自动把所有异常合并为一个普通列表返回
+  - key: C
+    text: 方式 1 与方式 2 均会自动取消未完成的兄弟任务，区别仅在于是否捕获异常；方式 3 在某任务抛异常时允许其余兄弟任务继续在后台独立完成，并直接向外重抛第一个原始 ConnectionError
+      而不做包装
+  - key: D
+    text: 方式 1 立即抛首个 ConnectionError 但不取消其余 2 个后台任务（易留孤儿任务）；方式 2 等全部任务跑完并把异常对象作为普通元素按序放进结果列表；方式 3（TaskGroup）遇错自动取消全部兄弟任务、等待退出并统一抛出
+      ExceptionGroup
+  answer:
+  - D
+  explanation: |-
+    **原理解析（无结构化 `gather` vs 结构化 `TaskGroup`）**：
+    1. **`asyncio.gather(..., return_exceptions=False)`（默认）**：一旦第一个任务失败，`gather` 立刻把异常抛给调用方，但**其余仍在运行的任务不会被取消**！如果调用方捕获了异常继续往下走，那些变成“孤儿”的后台任务仍会继续发请求、写状态，甚至在完成后报出 `Task exception was never retrieved` 告警。
+    2. **`asyncio.gather(..., return_exceptions=True)`**：适合“尽力收集、容忍部分失败”的批处理场景（如并发拉取 50 只股票行情，缺 1 只不影响其余 49 只）。它不会取消兄弟任务，也不会抛异常，等全部任务结束后按输入顺序返回结果列表，失败位置放的是对应的 `Exception` 实例（调用方用 `isinstance(r, Exception)` 区分）。
+    3. **`asyncio.TaskGroup`（Python 3.11+ 结构化并发）**：确保“走出 `async with` 代码块时，所有子任务必已结束，绝无孤儿泄露”。只要任一子任务失败，`TaskGroup` 自动向其余全部未完成子任务发送 `.cancel()`，等待它们执行完 `finally` 清理，再将所有并发异常打包为 `ExceptionGroup` 抛出（配合 Python 3.11+ 的 `except* ConnectionError as eg:` 精准按异常类型分流处理）。
+
+    **错误选项排除**：
+    - A 错：方式 1（默认 `gather`）**不会**取消兄弟任务，与方式 3（`TaskGroup`）语义不同，且方式 2 会等待全部任务跑完而非跳过剩余任务。
+    - B 错：方式 1 遇到首个异常立刻上抛而非等全部结束；方式 2 同样不取消其他任务；方式 3 抛出的是 `ExceptionGroup` 而非返回列表。
+    - C 错：方式 1 和方式 2 均不会自动取消兄弟任务，且把 `TaskGroup` 两大核心特征（自动取消兄弟任务 + 打包抛出 `ExceptionGroup`）全说反了。
+- id: python_042
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - shield
+  - cancellation
+  - wait_for
+  difficulty: 3
+  title: asyncio.shield 保护关键操作免受外部超时取消及强引用收尾陷阱
+  prompt: |-
+    某异步订单系统在向交易所发送撤单请求后，允许前端接口 0.05 秒超时返回，但绝不希望外部超时把内部正在落库的事务协程 `commit_tx()` 半途取消。开发者写下：
+
+    ```python
+    import asyncio
+
+    async def commit_tx():
+        await asyncio.sleep(0.2)
+        return "committed"
+
+    async def handler():
+        task = asyncio.create_task(commit_tx())
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), timeout=0.05)
+        except TimeoutError:
+            return "timeout_but_running"
+    ```
+
+    当 0.05 秒超时触发时，关于 `task` 的状态、底层原理及使用 `asyncio.shield` 的工程注意事项，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: wait_for 超时会穿透 asyncio.shield 强行向内部 task 注入 CancelledError，但将 TimeoutError 吞掉并向调用方返回 None；因此 shield
+      仅用于外层手工调用 task.cancel()，无法屏蔽 wait_for 超时
+  - key: B
+    text: wait_for 超时仅取消 shield 的外层包装 Future 并抛 TimeoutError，内部 task 不被取消而继续在后台跑完；工程上须保留 task 强引用并处理其结果或异常（如
+      done_callback），防被 GC 或报未检索异常
+  - key: C
+    text: 经 asyncio.shield 包裹的 task 会屏蔽外层 wait_for 的超时计时器，使 wait_for 忽略 timeout=0.05 参数并继续等待满 0.2 秒，直至 commit_tx()
+      正常返回 'committed' 后再退出
+  - key: D
+    text: asyncio.shield 主要用于隔离后台线程中的同步阻塞调用而非保护 asyncio.Task；且在 handler() 捕获 TimeoutError 后，即使主协程立即退出 asyncio.run()，事件循环也会等待被
+      shield 的后台 task 跑完才关闭
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`asyncio.shield` 的双层 Future 隔离机制）**：
+    - `asyncio.shield(aw)` 内部做了两件事：① 若 `aw` 还是裸协程则封装为内部 `Task`（或直接使用传入的 `task`）；② 创建一个外层包装 `Future` 暴露给调用方，当内部 `task` 完成时把结果/异常拷贝到外层 `Future`。
+    - 当 `wait_for(..., timeout=0.05)` 超时时，`wait_for` 调用 `.cancel()` 取消的是**外层包装 `Future`**，随即向 `handler()` 抛出 `TimeoutError`；而**内部 `task` 根本没收到取消信号**，仍继续留在事件循环里把剩余 0.15 秒的 `commit_tx()` 跑完！
+    - **两个极易踩的工程坑**：
+      1. **强引用与异常回收**：如果直接写 `await asyncio.wait_for(asyncio.shield(commit_tx()), timeout=0.05)` 而不保存内部 `task` 引用，超时脱离后内部任务变成孤儿，不仅可能被 GC，且一旦 `commit_tx()` 后台抛异常无人 `await` 就会触发 `Task exception was never retrieved`；正确做法是先 `task = asyncio.create_task(...)` 存入跟踪集合并挂 `add_done_callback` 记录异常！
+      2. **事件循环关闭会取消所有残余任务**：若主协程立刻退出 `asyncio.run(...)`，事件循环清理阶段依然会取消所有未完成后台任务（`shield` 只屏蔽外部取消包装器，不阻止整个 loop 关闭）。
+
+    **错误选项排除**：
+    - A/C 错：`wait_for` 在 0.05s 时**照常**抛 `TimeoutError`（不会傻等 0.2s），同时又确实**保护**了内部 `task` 免受取消。
+    - D 错：`shield` 专用于 awaitable/Task，且 `asyncio.run` 退出时会取消所有残留后台任务。
+- id: python_043
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - lock
+  - threading
+  - deadlock
+  difficulty: 2
+  title: 在 asyncio 协程中误用 threading.Lock 跨 await 导致单线程永久死锁
+  prompt: |-
+    某异步策略服务使用同一个 `asyncio` 事件循环并发运行两个下单协程 `coro_1` 和 `coro_2`，开发者为了保护共享的账户资金余额临界区，误用了标准库的 `threading.Lock()`：
+
+    ```python
+    import asyncio, threading
+
+    balance_lock = threading.Lock()
+
+    async def transfer(amount):
+        with balance_lock:
+            await asyncio.sleep(0.05)  # 模拟异步落库/风控 RPC
+            # 更新余额...
+
+    async def main():
+        await asyncio.gather(transfer(100), transfer(200))
+    ```
+
+    执行 `asyncio.run(main())` 时会发生什么？正确修法是什么？
+  options:
+  - key: A
+    text: 发生单线程永久死锁：coro_1 持 threading.Lock 在 await 处交出控制权，同线程的 coro_2 随即阻塞在 balance_lock.acquire() 导致事件循环挂死，coro_1
+      无法唤醒解锁；应改用 asyncio.Lock
+  - key: B
+    text: 程序正常运行且总耗时约 0.10 秒：CPython 在检测到协程持 threading.Lock 进入 await 挂起点时，会自动临时释放底层互斥锁以供同线程其他协程使用，待恢复执行后再重新加锁
+  - key: C
+    text: 程序会在第一次进入 with balance_lock 时立即抛出 RuntimeError，因为 asyncio 事件循环在运行期禁止 async def 协程调用 threading 模块的同步阻塞锁，必须显式改用
+      asyncio.Lock
+  - key: D
+    text: 将 threading.Lock() 替换为可重入锁 threading.RLock() 即可解决阻塞并保证临界区互斥安全，因为两个协程运行在同一 OS 线程上，重入计数可依次串行协调余额更新
+  answer:
+  - A
+  explanation: |-
+    **原理解析（单线程事件循环 + 线程阻塞锁 = 经典自锁）**：
+    1. `coro_1` 在事件循环线程上执行 `with balance_lock:` 成功获得这把操作系统线程级互斥锁。
+    2. `coro_1` 执行 `await asyncio.sleep(0.05)`，**不释放 `balance_lock`**，将控制权交还给事件循环。
+    3. 事件循环在**同一条 OS 线程**上调度 `coro_2` 执行 `with balance_lock:`——由于是不可重入锁且锁已被占用，`balance_lock.acquire()` 在 OS 线程级陷入永久阻塞！
+    4. 唯一能把锁释放掉的 `coro_1` 必须等当前这同一条事件循环线程醒来调度它，但线程本身已经死死卡在 `coro_2` 的 `acquire()` 上——形成无解的**单线程永久死锁**！
+    5. **正确修法**：协程间互斥必须使用 **`asyncio.Lock()`** 配合 `async with lock:`；当 `coro_2` 发现锁被占用时，`await lock.acquire()` 会挂起协程把控制权交还给事件循环，等 `coro_1` 醒来退出临界区释放锁后再唤醒 `coro_2`。
+
+    **错误选项排除**：
+    - B 错：`threading.Lock` 对协程 `await` 一无所知，绝不会自动释放。
+    - C 错：Python 不会禁止在协程里调 `threading.Lock`（顺带一提，如果不跨 `await` 且只是极短纯内存操作与后台线程池同步，短临界区用 `threading.Lock` 合法，但绝不能持锁跨 `await`！）。
+    - D 错（超隐蔽陷阱！）：换成 `threading.RLock()` 后，因为两个协程在**同一个 OS 线程**上，`RLock` 认为“自己人重入”，直接放行 `coro_2` 闯进临界区，**彻底丧失互斥保护**引发严重数据竞争！
+- id: python_044
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - multiprocessing
+  - queue
+  - deadlock
+  - pipe
+  difficulty: 3
+  title: multiprocessing.Queue 管道缓冲满在 p.join() 前引发经典互等死锁
+  prompt: |-
+    某多进程因子计算脚本中，子进程把一块 5 MB 的结果写入 `multiprocessing.Queue`，主进程代码如下：
+
+    ```python
+    import multiprocessing as mp
+
+    def worker(q):
+        q.put(b"x" * (5 * 1024 * 1024))  # 5 MB
+
+    if __name__ == "__main__":
+        q = mp.Queue()
+        p = mp.Process(target=worker, args=(q,))
+        p.start()
+        p.join()           # <--- 先等子进程退出
+        data = q.get()     # <--- 再从队列取结果
+    ```
+
+    运行该脚本发现程序**永久卡死**在 `p.join()`（而当数据只有 100 字节时却能“侥幸”跑通）。其根本原因与正确修法是？
+  options:
+  - key: A
+    text: multiprocessing.Queue 底层基于固定 64 KB 的 POSIX 管道缓冲区，单条消息超过 64 KB 时 q.put() 无法完成序列化分片而被内核静默截断，导致主进程无法收到完整帧，大消息必须改用临时磁盘文件传递
+  - key: B
+    text: 子进程在 worker() 写入数据后未调用 q.task_done() 与 q.close()，主进程执行 p.join() 时会同步等待队列未完成任务计数归零，从而在进程退出阶段发生无限阻塞，需先调用
+      q.task_done() 再 join
+  - key: C
+    text: q.put() 经后台 feeder 线程写入底层 OS Pipe，5 MB 远超默认 Pipe 缓冲（常见 64 KB）导致未消费前写满阻塞；子进程退出须等 feeder 刷完，主进程却在 p.join()
+      等子进程退出形成互等死锁；须先 q.get() 消费完再 p.join()
+  - key: D
+    text: 未指定参数时 mp.Queue() 默认按单槽阻塞模式运行（等价于 maxsize=1），大消息写入会触发队列满等待；改为 mp.Queue(maxsize=100) 扩大队列容量上限后，即可安全保持先
+      p.join() 再 q.get() 的顺序
+  answer:
+  - C
+  explanation: |-
+    **原理解析（Python 官方 `multiprocessing` 文档头号警告死锁）**：
+    - `multiprocessing.Queue` 底层通过 **OS 匿名管道（Pipe）+ 后台 feeder 线程**传输序列化后的字节流。
+    - 当数据只有 100 字节时，一次性全塞进 64 KB 的内核 Pipe 缓冲，feeder 线程立刻刷完退出，子进程顺利结束，`p.join()` 返回后主进程再 `q.get()` 读走——所以小数据测试时完全暴露不出问题！
+    - 一旦数据超过内核 Pipe 缓冲（如 5 MB）：
+      1. 子进程函数体 `worker()` 返回后，Python 的 `atexit`/进程退出钩子会自动等待 Queue 的 **feeder 线程把本地缓冲全部写入 Pipe**（`join_thread()`）；
+      2. Pipe 已被前 64 KB 填满，feeder 线程在 `write(pipe_fd)` 上阻塞，等待**主进程调用 `q.get()` 读取腾空间**；
+      3. 主进程却卡在 **`p.join()`** 上，死等子进程先退出！
+      4. 主等子、子等 feeder、feeder 等主——标准**三方循环死锁**！
+    - **标准修法**：永远**先消费 `q.get()`**（或用哨兵值 `None` 标记所有 worker 输出结束，全部读完后再 `p.join()`）；对于多 MB 大数组跨进程传输，更推荐使用 `multiprocessing.shared_memory.SharedMemory` 零拷贝共享内存，仅在 `Queue` 里传轻量元数据句柄。
+
+    **错误选项排除**：
+    - A 错：`Queue` 没有 64 KB 单消息上限，只要读端在消费，5 MB 会分片流式通过管道。
+    - B 错：`mp.Queue` 甚至没有 `task_done()` 方法（那是 `mp.JoinableQueue` 的方法），且 `p.join()` 等的是进程退出而非 `task_done`。
+    - D 错：`maxsize` 限制的是消息条数（默认无上限），解决不了底层 OS Pipe 的字节缓冲上限；仍会死锁。
+- id: python_045
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - asyncio
+  - create_task
+  - gc
+  - background_task
+  difficulty: 2
+  title: 裸调 asyncio.create_task（Fire-and-Forget）的 GC 销毁隐患与官方托管范式
+  prompt: |-
+    在异步交易网关中，收到回报后希望在后台异步写审计日志，开发者随手写了一行：
+    ```python
+    asyncio.create_task(write_audit_log(fill))  # 未保存返回值
+    ```
+    关于这种“即发即忘（fire-and-forget）”写法的底层隐患与 Python 官方推荐模式，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: asyncio 事件循环内部对已调度任务仅维护弱引用（weak reference），若业务代码不保存 create_task() 返回的 Task 强引用，该任务在 await 挂起期间可能随时被垃圾回收器提前销毁，导致审计日志偶发神秘丢失
+  - key: B
+    text: asyncio 事件循环内部对所有尚未完成的活跃 Task 自动维护强引用集合，直到任务正常返回或取消才移出；因此丢弃 create_task() 的返回值不会导致任务被 GC 提前销毁，仅会丢失对异常结果的显式检索机会
+  - key: C
+    text: 官方推荐维护外部强引用集合 background_tasks = set()，创建后立即 add(task) 并注册 task.add_done_callback(background_tasks.discard)，同时在回调或协程内处理异常以避免
+      'Task exception was never retrieved'
+  - key: D
+    text: '在 write_audit_log 协程体内使用 try ... finally: 包裹挂起点后，Python 解释器会为该协程帧在当前事件循环中建立持久强引用直至 finally 执行完毕，从而避免任务在
+      await 期间被 GC 提前回收'
+  answer:
+  - A
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（官方文档醒目红框警告！）**：CPython `asyncio` 明确设计事件循环只保存对活跃 Task 的**弱引用**（以避免任务本身造成意外的循环滞留）。当一个没有外部强引用的 Task 挂起在某个 `await`（如等待某个 `Event`、`Future` 或回调尚未重新入队）时，只要没有任何强引用指向它，GC 一触发就可能直接把它回收蒸发，表现为线上极其诡异的“后台任务偶发执行一半就消失了”。
+    - **B 错误**：与 Python 官方文档事实截然相反。
+    - **C 正确（官方标准集合托管 + 异常收口范式）**：
+      ```python
+      background_tasks = set()
+      task = asyncio.create_task(write_audit_log(fill))
+      background_tasks.add(task)
+      task.add_done_callback(background_tasks.discard)
+      ```
+      既保证任务存活期间始终有强引用，又能在完成后自动移出集合防止集合无限膨胀；另外最好在 done callback 里检查 `if not t.cancelled() and t.exception(): logger.exception(...)` 防止静默吞异常（或者在结构化生命周期下直接交给 `asyncio.TaskGroup` 托管）。
+    - **D 错误**：`try ... finally:` 无法增加任何外部强引用，挡不住 GC 回收无人引用的挂起 Task 对象。
+- id: python_046
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - concurrent_futures
+  - processpool
+  - threadpool
+  - multiprocessing
+  difficulty: 2
+  title: ProcessPoolExecutor 与 ThreadPoolExecutor 选型、序列化边界与启动方式
+  prompt: 在 `concurrent.futures` 并发框架中对比 `ProcessPoolExecutor` 与 `ThreadPoolExecutor`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: ProcessPoolExecutor 适合纯 Python CPU 密集计算以绕过 GIL，但目标函数、实参与返回值须可被 pickle 序列化（直接提交 lambda 或局部闭包常抛 PicklingError/AttributeError），且大对象传参存在跨进程拷贝开销
+  - key: B
+    text: ThreadPoolExecutor 内所有工作线程共享同一进程地址空间（零 pickle 拷贝开销），适合阻塞网络/文件 I/O 以及底层释放 GIL 的 NumPy/C++/Rust 扩展并行，但对纯
+      Python 字节码密集计算受限于 GIL 无法多核加速
+  - key: C
+    text: concurrent.futures.as_completed(futures) 会严格按照 futures 提交时的输入顺序逐个产出已完成的 Future（与 executor.map 顺序语义一致），因此适合直接按原始标的列表顺序依次写入回测结果数组
+  - key: D
+    text: 在多线程或加载 OpenBLAS/SSL 等 C 库的 Linux 进程中，直接 fork 启动进程池易触发子进程锁死锁，可用 mp_context=multiprocessing.get_context('spawn')
+      或 'forkserver' 规避（Python 3.14 在 Linux 已默认改为 forkserver）
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（进程池的 pickle 与 IPC 成本）**：`ProcessPoolExecutor` 跨进程传递任务依赖 `pickle`（按模块名 + 顶层限定名查找函数），`lambda`、局部定义的函数或持有不可序列化锁/socket 的对象都会报序列化错误；而且把 500 MB DataFrame 直接作为参数传给 8 个 worker 会序列化拷贝 8 次导致巨大内存与延迟开销（应改用 `initializer` 一次性加载、共享内存或按路径/分区号传递）。
+    - **B 正确（线程池适用边界）**：零拷贝共享内存是线程池最大优势，只要核心计算在 C/Rust 侧释放了 GIL 或瓶颈在 I/O，线程池往往比进程池更轻更快。
+    - **C 错误（记反了 `map` 与 `as_completed`！）**：按**输入顺序**产出结果的是 `executor.map(fn, items)`；而 `concurrent.futures.as_completed(futures)` 按**完成先后顺序**（谁先算完谁先吐出）产出 `Future` 对象！
+    - **D 正确（`fork` 多线程死锁与 Python 3.14 默认变更）**：POSIX `fork()` 只复制调用线程，如果另一条线程正持有日志锁、malloc 锁或 OpenBLAS 内部锁，子进程会继承一把永远无人释放的锁进而死锁。工程上应显式指定 `mp_context=mp.get_context("spawn")` 或 `"forkserver"`（Python 3.14 在 Linux 上已将默认 `multiprocessing` 启动方式由历史上的 `fork` 切换为更安全的 `forkserver`）。
+- id: python_047
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_asyncio_mp
+  guide_refs: ["python#异步与并发"]
+  tags:
+  - python
+  - signal
+  - threading
+  - asyncio
+  - graceful_shutdown
+  difficulty: 2
+  title: Python 进程信号处理：主线程约束、asyncio 集成与不可捕获信号
+  prompt: 为实现交易执行服务的优雅停机（收到 `SIGTERM` / `SIGINT` 时停止新报单、撤掉在途挂单并落盘持仓），关于 Python `signal` 模块与并发环境的交互，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在 Python 中调用 signal.signal() 注册信号处理器只能在主解释器的主线程中执行，在子线程（threading.Thread）中调用会直接抛出 ValueError；且 Python
+      层的信号回调也总是在主线程的字节码边界上执行
+  - key: B
+    text: 在 Unix 平台上的 asyncio 应用中，应优先使用 loop.add_signal_handler(signal.SIGTERM, cb) 而非裸用 signal.signal()，因为前者借助
+      wakeup fd 将信号安全融入事件循环调度，可在回调中安全操作 asyncio.Event、取消任务或调度协程
+  - key: C
+    text: SIGKILL（kill -9）和 SIGSTOP 由内核强制执行，用户态进程无法对其进行捕获、阻塞或忽略；因此线上停机应先发送 SIGTERM 留出优雅撤单与落盘窗口，避免默认直接使用 kill
+      -9
+  - key: D
+    text: 通过 signal.pthread_sigmask() 在主线程屏蔽目标信号后，各子工作线程即可分别调用 signal.signal(signal.SIGTERM, ...) 注册独立的 Python
+      信号回调函数，实现按业务线程隔离的优雅停机通知
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（主线程铁律与字节码边界安全）**：CPython 底层 C 信号处理函数只设置一个原子标志位，真正执行用户的 Python 回调函数会被推迟到**主线程**的字节码评估循环检查点，且在非主线程调用 `signal.signal()` 会立刻抛 `ValueError: signal only works in main thread of the main interpreter`。但仍需保持信号回调尽量极简（如设置 `stop_event`），避免在回调里抢占主线程已持有的非可重入锁造成重入死锁。
+    - **B 正确（`asyncio` 标准信号接入方式）**：`loop.add_signal_handler()` 在底层把信号转换成事件循环可读事件（self-pipe / wakeup fd），避免同步 `signal.signal` 在任意时刻中断事件循环内部状态，适合直接 `stop_event.set()` 或 `loop.create_task(graceful_shutdown())`。
+    - **C 正确（`SIGKILL` 不可捕获）**：内核收到 `SIGKILL` 直接强制销毁进程，任何 `finally`、atexit、撤单逻辑全都不执行。线上发布/重启脚本标准流程是先发 `SIGTERM` 等待优雅退出超时后再视情况介入。
+    - **D 错误**：即便使用 `signal.pthread_sigmask()` 屏蔽了主线程信号，Python 仍严格禁止在非主线程调用 `signal.signal()`（直接抛 `ValueError`），且 POSIX 信号处置动作（disposition）本身就是**进程级共享**的而非每线程独立回调。
+- id: python_048
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - float
+  - ieee754
+  - math_isclose
+  - precision
+  difficulty: 2
+  title: 浮点相等陷阱 0.1 + 0.2 != 0.3 与 math.isclose 零值附近 abs_tol=0 坑
+  prompt: |-
+    在风控净敞口归零校验（判断 `net_exposure` 是否为 `0.0`）与价格比对中，执行如下 Python 代码：
+
+    ```python
+    import math
+
+    r1 = (0.1 + 0.2 == 0.3)
+    r2 = math.isclose(0.1 + 0.2, 0.3)
+    r3 = math.isclose(1e-12, 0.0)
+    r4 = math.isclose(1e-12, 0.0, abs_tol=1e-9)
+    ```
+
+    `r1`、`r2`、`r3`、`r4` 的布尔值分别是？
+  options:
+  - key: A
+    text: False、True、False、True；math.isclose 默认 rel_tol=1e-9、abs_tol=0.0，与 0.0 比较时容差退化为 1e-9 × |1e-12| = 1e-21
+      < 1e-12，零值附近须显式传 abs_tol
+  - key: B
+    text: False、True、True、True；因为 math.isclose 默认相对容差 rel_tol=1e-9 同时兼作 abs_tol 下界，1e-12 小于 1e-9 会直接判为近似相等，无需额外指定
+      abs_tol
+  - key: C
+    text: True、True、False、True；因为 Python 3.12+ 解释器对常见短十进制浮点字面量加法做了舍入优化使 0.1 + 0.2 等于 0.3，但 math.isclose 对比
+      0.0 时默认不启用 abs_tol 阈值
+  - key: D
+    text: False、False、False、True；因为 0.1 + 0.2 与 0.3 的二进制表示偏差约为 1e-8，超出了 math.isclose 默认的 rel_tol=1e-9 阈值，只有在指定
+      abs_tol 时才返回 True
+  answer:
+  - A
+  explanation: |-
+    **原理解析（PEP 485 `math.isclose` 精确判定公式）**：
+    `math.isclose(a, b, *, rel_tol=1e-9, abs_tol=0.0)` 的严格判定式为：
+    $$|a - b| \le \max\big(\text{rel\_tol} \cdot \max(|a|, |b|),\; \text{abs\_tol}\big)$$
+    1. `r1`：`0.1 + 0.2` 在 IEEE 754 `float64` 中为 `0.30000000000000004`，与 `0.3` 差约 `5.55e-17`，故 `==` 为 **`False`**。
+    2. `r2`：默认 `rel_tol=1e-9`，容差阈值 `1e-9 * 0.3 = 3e-10 >> 5.55e-17`，故为 **`True`**。
+    3. `r3`（**实战头号零值陷阱！**）：当一方为 `0.0` 且采用默认 **`abs_tol=0.0`** 时，右边阈值变成 `1e-9 * max(1e-12, 0.0) = 1e-21`，而左侧差值 `|1e-12 - 0.0| = 1e-12`，显然 `1e-12 <= 1e-21` 为 **`False`**！只要 `abs_tol=0.0`，**任何非零浮点数与 `0.0` 比较（无论多小，哪怕 `1e-300`）全都是 `False`**！
+    4. `r4`：显式传入 `abs_tol=1e-9` 后，`1e-12 <= 1e-9` 返回 **`True`**。
+
+    **错误选项排除**：
+    - B 错：把 `rel_tol=1e-9` 误当成绝对误差阈值，忽略了它要乘以 `max(|a|, |b|)`。
+    - C 错：Python `float` 始终遵循硬件 IEEE 754 双精度二进制浮点规范，`0.1 + 0.2 != 0.3` 恒成立。
+    - D 错：`0.1 + 0.2` 与 `0.3` 的误差是 $1\text{ ULP} \approx 5.55 \times 10^{-17}$，远小于 `1e-9`。
+- id: python_049
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - json
+  - nan
+  - serialization
+  - engineering
+  difficulty: 2
+  title: json.dumps 默认输出非标准 NaN/Infinity 导致跨语言下游解析崩溃
+  prompt: |-
+    某 Python 因子服务将算出的最新因子字典通过标准库 `json.dumps` 推送到 Kafka / Web 前端与 Rust 风控网关，其中某停牌标的得分为 `float("nan")`、某异常比值为 `float("inf")`：
+
+    ```python
+    import json
+    payload = json.dumps({"alpha": float("nan"), "ratio": float("inf")})
+    ```
+
+    关于上述代码在 Python 中的默认行为及跨系统联调风险，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 'json.dumps 默认会把 float(''nan'') 和 float(''inf'') 按 RFC 8259 规范自动序列化为 JSON null，并输出合法字符串 {"alpha":
+      null, "ratio": null}，下游 JavaScript 与 Rust 解析不会出错'
+  - key: B
+    text: 'json.dumps 默认 allow_nan=True，会直接输出违反 RFC 8259 的 {"alpha": NaN, "ratio": Infinity}，虽可被 Python json.loads
+      读回，但会导致前端 JSON.parse、Rust serde_json 等报错；应设 allow_nan=False 或先清洗为 None'
+  - key: C
+    text: json.dumps 默认采用严格 RFC 8259 模式（allow_nan=False），遇到 float('nan') 或 float('inf') 会直接抛出 ValueError 拦截脏数据，只有显式传入
+      allow_nan=True 才允许输出非标准字面量
+  - key: D
+    text: json.dumps 默认原生支持序列化 decimal.Decimal 与 numpy.float64 而无需自定义 default 钩子，但遇到 float('nan') 和 float('inf')
+      时会自动加引号转成字符串 'NaN' 与 'Infinity'
+  answer:
+  - B
+  explanation: |-
+    **原理解析（跨语言 JSON 联调高频事故）**：
+    - 严格 JSON 标准（RFC 8259）**根本不允许** `NaN`、`Infinity`、`-Infinity` 字面量！
+    - 但 Python 标准库 `json.dumps()` 出于历史兼容，默认参数是 **`allow_nan=True`**！于是 `json.dumps({"alpha": float("nan"), "ratio": float("inf")})` 静默产出非法 JSON 串 `{"alpha": NaN, "ratio": Infinity}`。
+    - 如果只在 Python 单测里用 `json.loads` 自测，完全发现不了问题（因为 Python `json.loads` 也默认容忍它们）；一旦发到前端浏览器 `JSON.parse()`、Go `encoding/json`、Rust `serde_json` 或关系型数据库 `JSONB` 列，立刻全线解析失败！
+    - **标准工程防线**：
+      1. 在对外接口或消息队列序列化处显式传 **`json.dumps(obj, allow_nan=False)`**，遇到 `NaN`/`±inf` 立刻抛出 `ValueError: Out of range float values are not JSON compliant` 暴露脏数据；
+      2. 在序列化前用 `math.isfinite(v)` 将非法浮点显式转为 `None`（序列化为合法 JSON `null`）；此外注意 `orjson` 默认就将 `NaN`/`Infinity` 转为合法 `null`（或报错），且对 `Decimal` 在标准 `json.dumps` 中会抛 `TypeError`（需自定义 `default=str` 防止精度损失）。
+
+    **错误选项排除**：
+    - A 错：标准库 `json.dumps` 不会自动转 `null`，输出的是裸 `NaN`/`Infinity`。
+    - C 错：恰好记反了 `allow_nan` 的默认值（默认 `True` 而非 `False`）。
+    - D 错：标准库 `json.dumps` 既不原生支持 `Decimal`（抛 `TypeError`），也不会自动把 `NaN` 加引号变成字符串 `'NaN'`。
+- id: python_050
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - logging
+  - performance
+  - lazy_formatting
+  difficulty: 2
+  title: logging 延迟 %s 格式化与 f-string 急切求值及高开销参数保护
+  prompt: |-
+    在每秒处理 50,000 笔 L2 盘口更新的交易服务中，生产环境日志级别固定设为 `logging.INFO`，某热路径循环内有以下三种 `DEBUG` 日志写法（其中 `dump_book(ob)` 每次调用耗时 200 微秒，且 `ob.__str__` 较重）：
+
+    ```python
+    # 写法 1
+    logger.debug(f"book={dump_book(ob)}")
+    # 写法 2
+    logger.debug("book=%s", ob)
+    # 写法 3
+    logger.debug("book=%s", dump_book(ob))
+    ```
+
+    在 `INFO` 级别下运行，关于三种写法的真实性能开销，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 三种写法在 INFO 级别下都会在 logger.debug() 入口处依据有效日志级别被提前短路跳过，不会触发 dump_book(ob) 调用与字符串拼接，因此在热路径上的执行耗时基本一致且接近于零
+  - key: B
+    text: 写法 1 与写法 3 在 INFO 级别下均不会调用 dump_book(ob)，因为 logging 模块通过字节码级延迟求值仅在日志级别命中时才计算实参表达式，但写法 2 仍会提前执行 ob.__str__()
+  - key: C
+    text: 写法 2 与写法 3 因为采用了老式 %s 格式化解析逻辑，在高频热路径上的吞吐量低于写法 1 基于 C 加速字节码的 f-string，因此在生产环境 INFO 级别下仍应统一改用 f-string
+  - key: D
+    text: 写法 1 急切调用 dump_book(ob) 并拼接 f-string 后丢弃；写法 3 虽跳过 %s 格式化但实参仍急切求值 dump_book(ob)；写法 2 跳过 ob.__str__()
+      开销最小；耗时实参须用 isEnabledFor(DEBUG) 守卫
+  answer:
+  - D
+  explanation: |-
+    **原理解析（急切实参求值 vs 延迟日志格式化）**：
+    Python 调用任何函数前都会**先急切求值所有实参表达式**，再进入函数体：
+    1. **写法 1（`logger.debug(f"book={dump_book(ob)}")`）**：进入 `debug()` 前既调用了 200 μs 的 `dump_book(ob)`，又完成了 f-string 内存分配与格式化，然后 `debug()` 一看当前级别是 `INFO`，直接把拼好的大字符串扔进垃圾桶！50,000 次/秒直接吃光 10 秒 CPU！
+    2. **写法 3（`logger.debug("book=%s", dump_book(ob))` — 常见半吊子陷阱！）**：很多同学以为换了 `%s` 占位就万事大吉，但 `dump_book(ob)` 是函数调用实参，Python 依然会在进入 `logger.debug` **之前**把它执行完！虽然省掉了最后的 `%` 拼接，却没省掉最贵的 200 μs 函数调用！
+    3. **写法 2（`logger.debug("book=%s", ob)`）**：只传对象引用 `ob`（纳秒级），`logger.debug` 内部先判断级别未启用便直接 `return`，**根本不触发 `ob.__str__()` 和字符串拼接**。
+    4. **调用重函数时的终极守卫**：
+       ```python
+       if logger.isEnabledFor(logging.DEBUG):
+           logger.debug("book=%s", dump_book(ob))
+       ```
+       这才是热路径中规避耗时日志参数构造的铁律。
+
+    **错误选项排除**：
+    - A/B 错：Python 函数调用不存在自动惰性实参求值。
+    - C 错：f-string 只在**真正需要格式化输出时**略快于 `%` 格式化，但在日志被级别过滤掉的 99.9% 热路径场景下，f-string 做了 100% 无用功！
+- id: python_051
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - deque
+  - collections
+  - complexity
+  - rolling_window
+  difficulty: 2
+  title: collections.deque(maxlen=k) O(1) 滑动窗口缓冲与随机访问/切片边界
+  prompt: 在实时行情流中需要维护最近 `k = 10_000` 笔成交的价格滑动窗口，开发者对比了普通 `list` 与 `dq = collections.deque(maxlen=10_000)` 的特性。下列关于
+    `deque(maxlen=k)` 的说法中，哪一项**完全正确**？
+  options:
+  - key: A
+    text: deque 底层基于连续环形动态数组实现，因此不仅两端 append/popleft 为 O(1)，随机访问中间索引 dq[k // 2] 也保持严格 O(1)，且支持标准切片语法 dq[10:20]
+      直接截取子窗口
+  - key: B
+    text: 设 maxlen=k 后，满容时 append(x) 自动从左端淘汰最老元素且两端操作均为 O(1)（避免 list.pop(0) 的 O(k) 搬移）；但其底层为定长块双向链表，访问中间索引
+      dq[k // 2] 为 O(k) 且不支持切片 dq[10:20]
+  - key: C
+    text: 当 deque 长度达到 maxlen=k 后继续调用 dq.append(x)，默认会抛出 IndexError（或静默丢弃新元素 x），因此在滚动窗口更新前必须先判断 len(dq) ==
+      k 并手动调用 dq.popleft()
+  - key: D
+    text: 使用初始化列表构造 dq = deque([1, 2, 3, 4], maxlen=3) 时会按截断前 k 项的语义保留 [1, 2, 3] 并舍弃末尾的 4；同时支持 dq[10:20] 切片返回新的定长
+      deque 视图
+  answer:
+  - B
+  explanation: |-
+    **原理解析（`collections.deque` 底层结构与工程取舍）**：
+    - **两端 O(1) 自动定长滑窗**：`list.pop(0)` 需要把剩余 $k - 1$ 个指针整体左移一位（$O(k)$），在高频流下极慢；`deque` 底层是由定长指针块（CPython 中每块 64 个元素）串成的**双向链表**，两端 `append`/`appendleft`/`pop`/`popleft` 均为 $O(1)$。设置 `maxlen=k` 后，满容时 `append(x)` 会自动挤掉最左端元素（同理 `appendleft(x)` 挤掉最右端），非常适合 O(1) 增量滑动窗口统计（配合 `rolling_sum += new_val - dq[0]` 在满容追加前扣除即将被挤掉的旧值！）。
+    - **中间随机访问 O(k) 与不支持切片**：访问 `dq[0]`、`dq[-1]` 是 $O(1)$，但访问中间位置 `dq[k // 2]` 必须沿链表逐块跳转，复杂度是 **$O(k)$**！而且 `dq[10:20]` 直接抛出 **`TypeError: sequence index must be integer, not 'slice'`**（需用 `itertools.islice(dq, 10, 20)`；若业务需要频繁随机下标访问或向量化切片计算，应改用定长 NumPy 环形数组 Ring Buffer）。
+
+    **错误选项排除**：
+    - A 错：把 `deque` 当成了连续数组，忽略了其 $O(k)$ 中间索引和不支持切片的限制。
+    - C 错：满容自动从对端淘汰正是 `maxlen` 的核心语义，不会报错也不会忽略新元素。
+    - D 错：`deque([1, 2, 3, 4], maxlen=3)` 等价于按顺序逐个 `append`，1 被 4 挤掉，保留的是**最新 3 个元素 `[2, 3, 4]`**！
+- id: python_052
+  type: single_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - bisect
+  - binary_search
+  - pit
+  - quant
+  difficulty: 2
+  title: bisect.bisect_left / bisect_right 时点（PIT）历史快照查询与负索引防泄漏
+  prompt: |-
+    某基本面回测模块维护着某只股票按公告发布时间戳严格升序排列的财报记录列表 `records`（每条记录含 `.pub_ts` 与 `.roe`）。已知各条记录的 `pub_ts` 列表为 `ts = [10, 20, 20, 30]`。现在时刻 `query_ts` 要查**不晚于 `query_ts`（`pub_ts <= query_ts`）的最新一条财报**（若有多条同时间戳取最后一条）。
+
+    下列关于 `bisect` 的查询结果与 PIT（Point-in-Time）边界防护写法，哪一项**完全正确**？
+  options:
+  - key: A
+    text: bisect_left(ts, 20)==1，bisect_right(ts, 20)==3；查 <= query_ts 最新记录须取 idx = bisect_right(ts, query_ts)
+      - 1 并校验 idx >= 0（防 -1 负索引静默读到未来末条财报）；Python 3.10+ 支持 key= 参数
+  - key: B
+    text: bisect_left(ts, 20)==1，bisect_right(ts, 20)==2；查 <= query_ts 最新记录可直接取 records[bisect_right(ts, query_ts)]，且当
+      query_ts 小于全部时间戳时 bisect 会返回 None 以防越界
+  - key: C
+    text: bisect_left(ts, 20)==1，bisect_right(ts, 20)==3；查 <= query_ts 最新记录应直接取 idx = bisect_left(ts, query_ts)，因为
+      bisect_left 保证定位到最后一个等于或紧邻 query_ts 的合法下标
+  - key: D
+    text: bisect_left(ts, 20)==1，bisect_right(ts, 20)==3；若在实时回测中不断补录历史财报，使用 bisect.insort(records, new_rec)
+      插入新记录的整体时间复杂度与 bisect_right 相同，均为 O(log N)
+  answer:
+  - A
+  explanation: |-
+    **原理解析（标准库 `bisect` 的 PIT 二分定位铁律）**：
+    - 对升序序列 `ts = [10, 20, 20, 30]`：
+      - `bisect_left(ts, 20)` 返回首个 `>= 20` 的插入点 **`1`**（左侧全 `< 20`，右侧全 `>= 20`）；
+      - `bisect_right(ts, 20)`（亦即 `bisect.bisect`）返回首个 `> 20` 的插入点 **`3`**（左侧全 `<= 20`，右侧全 `> 20`）。
+    - **PIT 查询公式与致命 `-1` 防线**：
+      - 查 `pub_ts <= query_ts` 最新记录：`idx = bisect_right(ts, query_ts) - 1`。当 `query_ts = 20` 时 `idx = 3 - 1 = 2`（正确命中第二条 `20`）；当 `query_ts = 25` 时 `idx = 3 - 1 = 2`；
+      - 当 `query_ts = 5`（早于首次公告）时，`bisect_right` 返回 `0`，减 1 得 **`idx = -1`**！Python 列表 `records[-1]` **不会越界报错**，而是静默返回**未来最新的那条财报**！这一行漏判 `if idx < 0: return None` 是量化回测里最隐蔽的未来函数事故之一。
+    - **Python 3.10+ `key=` 参数**：允许直接在对象列表上 `bisect_right(records, query_ts, key=lambda r: r.pub_ts)`，省去额外维护平行时间戳列表（注意：若对同一静态列表做百万次高频查询，提前抽好平行 `ts` 列表仍略快，因为避免每次比较都调 Python lambda）。
+
+    **错误选项排除**：
+    - B 错：`bisect_right` 返回的是插入点 `3` 而非最后一个匹配下标 `2`，且范围恒在 `[0, len(ts)]` 绝不返回 `None`。
+    - C 错：`bisect_left` 指向的是**第一个** `>= query_ts` 的位置，当 `query_ts=25` 时返回 `3`（指向未来的 `30`！）。
+    - D 错：`bisect.insort` 查找位置是 $O(\log N)$，但向 Python `list` 中间/头部插入元素搬移底层指针数组是 **$O(N)$**！
+- id: python_053
+  type: multi_choice
+  module: python
+  tracks:
+  - code
+  chapter: py_numerics_eng
+  guide_refs: ["python#数值精度"]
+  tags:
+  - python
+  - int
+  - memory
+  - numpy
+  - overflow
+  difficulty: 2
+  title: Python 任意精度 int 内存/性能代价与 NumPy int64 定宽溢出对比
+  prompt: 在高频逐笔订单序号与成交额累加处理中，对比纯 Python `int` 列表与 NumPy `int64` 数组，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: Python 内置 int 支持任意精度（例如 2**100 不会发生位宽溢出），但每个 int 都是完整的堆上 PyLongObject（64 位 CPython 中 sys.getsizeof(1)
+      约 28 字节，且外加 list 中每个元素 8 字节指针），百万级整数的内存占用远高于紧凑的 NumPy int64（每元素仅 8 字节）
+  - key: B
+    text: 在 64 位系统上，Python list[int] 会自动把小于 2^63 的整数直接内联存成连续的 8 字节 C int64 数组，因此内存布局和遍历速度与 NumPy int64 数组几乎无异
+  - key: C
+    text: NumPy int64 借助连续内存布局与 SIMD/C 循环实现极高吞吐与低内存占用，但固定 64 位有符号范围 [-2^63, 2^63 - 1]，数组算术越界后会静默按二补码回绕（而 Python
+      int 绝不静默溢出）
+  - key: D
+    text: 在需要精确累加超大整数（如计算跨年全市场以厘/微元为单位的累计成交额平方和）时，若可能突破 2^63 - 1，应警惕 int64 溢出，并在聚合阶段选用 float64/Decimal 或纯 Python
+      int 规避静默回绕
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（对象头 + 指针跳转开销）**：在 64 位 Python 3.14 中实测 `sys.getsizeof(0) == 28`、`sys.getsizeof(1) == 28`、`sys.getsizeof(2**100) == 40` 字节；再加上 `list` 数组中每个槽位占 8 字节指针，存 100 万个非缓存整数约需 `~36 MB` 且堆对象分散导致严重 CPU Cache Miss；而 NumPy `int64` 数组仅占精确 `8 MB` 连续内存。
+    - **B 错误**：CPython 的 `list` 永远是 `PyObject*` 指针数组，**不会**自动拆箱（unbox）成连续 `int64_t[]`。
+    - **C 正确（吞吐 vs 溢出的工程权衡）**：定宽机器整数换来了极致内存密度和 C/SIMD 算力，代价是必须由工程师守住值域边界（例如微元计价金额做平方和极易突破 $9.22 \times 10^{18}$ 触发静默回绕）。
+    - **D 正确（大整数聚合防溢出意识）**：涉及超高精度计数、纳秒时间戳差值平方或大额资金乘积累计时，事前评估位宽上限（是否逼近 $2^{63}-1$）是量化研发基本功。

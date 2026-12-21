@@ -1,0 +1,16 @@
+id: python_numerics
+course_unit: Python
+guide_ref: python#数值精度
+title: 浮点精度与在线方差
+description: 判断舍入误差，推导离差平方和的在线更新过程。
+track: code
+duration_minutes: 8
+sections:
+  - id: check
+    title: 精度判断
+    question_ids: [python_001, python_002]
+    points_per_question: 25
+  - id: explain
+    title: 在线更新
+    question_ids: [python_003]
+    points_per_question: 50

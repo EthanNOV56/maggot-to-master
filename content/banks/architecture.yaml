@@ -1,0 +1,1267 @@
+module: architecture
+version: 1
+questions:
+- id: architecture_001
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_false_sharing_soa
+  tags:
+  - aos
+  - soa
+  - cache-line
+  - locality
+  - architecture
+  difficulty: 2
+  title: AoS vs SoA 数据布局与缓存局部性权衡
+  prompt: 在量化行情处理中，每条记录包含 `{symbol, price, qty, timestamp, flags}` 多个字段。对比 **AoS（Array of Structures）** 与 **SoA（Structure
+    of Arrays）** 两种内存布局以及缓存访问特性，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 若批处理任务只需顺扫全部记录的 `price` 单列做统计过滤，SoA 布局通常比 AoS 更能把有用字节装满 cache line，减少无关字段搬运
+  - key: B
+    text: 在按记录索引随机点查整行全部字段的场景中，SoA 因为各列数组内部各自连续排列，触发的 cache line 加载与 TLB 查找次数仍少于 AoS
+  - key: C
+    text: 当随机访问的工作集仅有几 KB 且全部驻留在 L1 Cache 中时，由于硬件流式预取器无法预测地址，其访存延迟仍会接近主存随机访问量级
+  - key: D
+    text: 若热路径需要按某条记录索引一次性读取其全部字段（如单笔订单完整风控校验），AoS 往往能以更少的 cache line 访问取齐数据，具体选型应结合访问模式实测
+  answer:
+  - A
+  - D
+  explanation: |-
+    数据布局优化的本质是让**单次热路径真正需要的数据紧邻排列在同一条或尽可能少的 cache line 内**：
+
+    - **A 正确**：SoA 将同一列连续存放，扫单列 `price` 时每条 `64 B` cache line 几乎 100% 装满有效 `price` 数据，空间局部性和 SIMD 向量化友好度显著优于夹杂其他字段的 AoS。
+    - **B 错误**（忽略整行点查的跨列开销）：当按索引读取单条记录的全部字段时，SoA 需要同时触碰多个不同列数组的 cache line 与对应虚拟页，触发的 cache line 加载与 TLB 访问数往往多于把整行字段紧邻存放的 AoS。
+    - **C 错误**（忽略工作集与缓存容量边界）：随机访问之所以常很慢，是因为工作集远超 Cache 导致频繁 DRAM/TLB 未命中；当全部工作集稳居 L1 Cache 时，每次访问均可直接命中 L1（仅约 4 周期延迟），无需依赖预取器从主存拉取，远不会退化到主存随机访问量级。
+    - **D 正确**：点查整行记录时 AoS 往往局部性更好；工程上不应教条二选一，而应以实际读写比例和 benchmark 测量为准。
+- id: architecture_002
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - cache-line
+  - locality
+  - stride
+  - tlb
+  - matrix
+  difficulty: 2
+  title: 二维数组按行遍历 vs 按列遍历的 Cache Line 步长
+  prompt: |-
+    在 C++ 中定义行优先（row-major）二维数组 `double a[4096][4096]`（`sizeof(double) == 8`，CPU cache line 为 `64 B`，页大小为 `4 KiB`）。对比以下两段求和代码：
+
+    ```cpp
+    // 方案 1：外层 i，内层 j
+    double s1 = 0;
+    for (int i = 0; i < 4096; ++i)
+        for (int j = 0; j < 4096; ++j)
+            s1 += a[i][j];
+
+    // 方案 2：外层 j，内层 i
+    double s2 = 0;
+    for (int j = 0; j < 4096; ++j)
+        for (int i = 0; i < 4096; ++i)
+            s2 += a[i][j];
+    ```
+
+    关于两段代码的访存局部性与步长分析，下列哪项**正确**？
+  options:
+  - key: A
+    text: 两者执行的浮点加法总次数相同；在开启 `-O2` 后，编译器会借助浮点结合律自动把方案 2 改写为按行扫描，使两段代码访存延迟基本一致
+  - key: B
+    text: 方案 2 内层每次迭代跨越的字节步长为 `4096 B`（恰好等于 1 个 `4 KiB` 物理页），由于步长固定且对齐页边界，硬件流式预取器能保持较高命中率
+  - key: C
+    text: 方案 1 与方案 2 每次访存都按目标 `double` 宽度从主存仅搬运 `8 B` 有效数据进入缓存，因此两者的内存总线带宽利用率与 TLB 命中表现接近
+  - key: D
+    text: 方案 1 内层步长为 `8 B`，单条 `64 B` cache line 可复用 8 个元素；方案 2 步长为 `32 KiB`，严重降低 cache line 与 TLB 覆盖率
+  answer:
+  - D
+  explanation: |-
+    CPU 缓存以 **cache line**（常见 `64 B`）为基本搬运单元，而非按单个 `double`（`8 B`）按需搬运：
+
+    - 方案 1（按行扫描）：相邻访问地址差 `sizeof(double) = 8 B`，一条 `64 B` cache line 装入后可连续命中 8 次（空间局部性极佳），且顺行访问利于硬件预取与 TLB 覆盖。
+    - 方案 2（按列扫描）：每走一步跨过一整行，步长为 $4096 \times 8\text{ B} = 32768\text{ B} = 32\text{ KiB}$（跨越 512 条 cache line 与 8 个 `4 KiB` 页）。每次加载 `64 B` 仅使用其中 `8 B`（浪费 87.5% 带宽），不仅大幅增加 Cache miss 与 TLB miss，且 `32 KiB` 为 2 的幂次还极易引发组相联缓存的冲突失效（conflict miss）。
+
+    - **D 正确**：步长数值与局部性/TLB 分析完全准确。
+    - **A 错误**：算术次数相同不代表访存代价相同；浮点加法不满足结合律，编译器在无 `-ffast-math` 时一般不会擅自交换循环顺序改变累加次序，且性能瓶颈在内存层次而非加法指令。
+    - **B 错误**：漏乘了 `sizeof(double) = 8`，真实步长是 `32768 B` 而非 `4096 B`，且跨多页大步长对预取器极不友好。
+    - **C 错误**：CPU cache 与主存之间以整条 cache line（通常 `64 B`）为单位传输，不会只搬运 `8 B`。
+- id: architecture_003
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - floating-point
+  - ieee754
+  - associativity
+  - precision
+  difficulty: 2
+  title: IEEE-754 双精度浮点非结合律与精度损失
+  prompt: 在遵循 IEEE-754 标准的 64 位双精度浮点数（`double`）运算中，依次计算表达式 `x = (1e16 + 1.0) - 1e16` 与 `y = (1e16 - 1e16) +
+    1.0`，其结果以及背后工程启示**正确**的是：
+  options:
+  - key: A
+    text: '`x == 1.0` 且 `y == 1.0`；`double` 拥有 64 bit 有效尾数精度，在 $10^{16}$ 量级上仍能区分 `+1.0` 的变化，因此两组结合顺序结果一致'
+  - key: B
+    text: '`x == 0.0` 且 `y == 1.0`；`double` 仅具 53 bit 有效精度（$2^{53} \approx 9.0 \times 10^{15}$），浮点加法不满足结合律，细账核算宜用定点或整数最小刻度'
+  - key: C
+    text: '`x == 0.0` 且 `y == 0.0`；`1e16` 已超出 IEEE-754 `double` 正规数的表示上限并上溢为 `+inf`，后续减法与加法均丢失微小增量'
+  - key: D
+    text: '`x == 1.0` 且 `y == 0.0`；`1e16 - 1e16` 相减抵消后会产生指数下溢并丢失有效精度，而先加 `1.0` 可由硬件隐含保护位保留增量'
+  answer:
+  - B
+  explanation: |-
+    IEEE-754 `double`（binary64）由 1 位符号位 + 11 位指数位 + 52 位显式尾数位组成（含隐含前导 1，共 **53 bit 有效精度**）：
+
+    1. $2^{53} = 9,007,199,254,740,992 < 10^{16} < 2^{54}$，因此在 $[2^{53}, 2^{54})$ 区间内，相邻两个可表示 `double` 的间距（ULP）为 **$2.0$**。
+    2. 计算 `1e16 + 1.0` 时，`+1.0` 恰好处于 `1e16`（最低有效位为偶数 0）与 `1e16 + 2.0` 的正中点，按 IEEE-754 默认的“向偶数舍入（round-to-nearest-even）”会舍入回 `1e16`，故 `x = 1e16 - 1e16 = 0.0`。
+    3. 而 `y = (1e16 - 1e16) + 1.0 = 0.0 + 1.0 = 1.0`。
+
+    - **B 正确**：准确指出结果 `x == 0.0, y == 1.0`、浮点加法不满足结合律的根因，以及交易资金/价格细账采用整数最小刻度（如分或 tick 整数）或定点的工程实践。
+    - **A 错误**：`double` 总宽 64 bit，有效精度是 53 bit 而非 64 bit 尾数，无法在 $10^{16}$ 量级分辨 `+1`。
+    - **C 错误**：`double` 最大有限值约为 $1.797 \times 10^{308}$，`1e16` 远未溢出，问题出在**有效精度不足**而非指数溢出。
+    - **D 错误**：`1e16 - 1e16` 精确等于 `0.0` 而非下溢，随后 `+ 1.0` 得 `1.0`；而 `1e16 + 1.0` 写回 53-bit 尾数后增量即被舍入吞掉，保护位仅用于单步舍入判定。
+- id: architecture_004
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - twos-complement
+  - endianness
+  - binary
+  - architecture
+  difficulty: 1
+  title: 二补码数值解释与小端字节序（Endianness）
+  prompt: 关于二进制整数的二补码（Two's Complement）表示与多字节数据的字节序（Endianness），下列说法**正确**的是：
+  options:
+  - key: A
+    text: 8 位 `0xFF` 按无符号解释为 `255`，按二补码有符号解释为 `-1`；在小端序机器上，`uint32_t x = 0x12345678` 从低到高地址依次存放为 `78 56 34
+      12`
+  - key: B
+    text: 8 位二补码有符号整数的合法表示范围是 `[-127, 127]`，存在 `+0`（`0x00`）与 `-0`（`0x80`）两种编码；小端序机器存放 `0x12345678` 为 `12 34
+      56 78`
+  - key: C
+    text: 8 位 `0xFF` 按二补码解释为 `-1`；小端序是指将 `uint32_t` 的全部 32 个二进制 bit 逐位倒序存入内存，因此每个字节内部的高低 bit 也会同步反转
+  - key: D
+    text: 8 位 `0xFF` 按二补码有符号整数解释为 `-128`，而 `0x80` 解释为 `-1`；在小端序机器上，高位有效字节 `0x12` 应存放在最低内存地址处
+  answer:
+  - A
+  explanation: |-
+    跨语言读取二进制行情协议或做底层序列化时，必须严格分清位宽、符号解释与字节序：
+
+    - **A 正确**：
+      - $n$ 位无符号范围 $[0, 2^n - 1]$，$n$ 位二补码范围 $[-2^{n-1}, 2^{n-1} - 1]$。对 8 位二进制 `1111_1111`（`0xFF`），无符号为 $2^8 - 1 = 255$，二补码为 $-2^7 + 127 = -1$；
+      - 小端序将**最低有效字节（LSB，`0x78`）**放在最低内存地址，因此 `0x12345678` 按地址递增存放为 `78 56 34 12`。
+    - **B 错误**（混淆原码/反码与二补码，且混淆大小端）：二补码中 `0` 只有唯一编码 `0x00`，8 位二补码范围是 `[-128, 127]`，不存在 `-0`；且 `12 34 56 78` 是大端序布局而非小端序。
+    - **C 错误**（常见概念误区）：字节序改变的是**字节（byte）之间的排列顺序**，绝不是字节内部 bit 逐位反转。
+    - **D 错误**（记反了 `0x80`/`0xFF` 且记反了大小端）：在 8 位二补码中，`0x80`（`1000_0000`）才是最小负数 `-128`，而 `0xFF` 是 `-1`；高位有效字节放低地址是大端序特征。
+- id: architecture_005
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - branch-prediction
+  - pipeline
+  - branchless
+  - cmov
+  - architecture
+  difficulty: 2
+  title: 分支预测失败、流水线冲刷与有序/无序数组遍历提速
+  prompt: |-
+    某 C++ 基准测试对长度为 `32768`、元素均匀分布在 `[0, 255]` 的整型数组 `a` 执行如下统计循环：
+
+    ```cpp
+    long long sum = 0;
+    for (int i = 0; i < 32768; ++i) {
+        if (a[i] >= 128) sum += a[i];
+    }
+    ```
+
+    实验发现：如果预先对 `a` 做一次排序，后续执行**完全相同的求和循环**耗时竟缩短为未排序时的 `1/4` 左右。这一现象最核心的微架构原因及针对无序数据的常见优化手段是：
+  options:
+  - key: A
+    text: 未排序时分支真假近似随机（约 50% 误预测），深流水线频繁冲刷代价高昂；排序后分支高度可预测；无序数据可用 `CMOV` 或位掩码等无分支写法消除误预测惩罚
+  - key: B
+    text: 未排序数据使数组元素数值剧烈跳变，导致 CPU 硬件流式预取器无法识别固定步长而频繁触发 L1/L2 缓存失效；排序后数值单调递增即可恢复顺序预取，对无序数据宜开启软件预取
+  - key: C
+    text: 数组排序后连续满足 `a[i] >= 128` 的元素集中到后半段，使编译器自动把后半段改写为批量向量累加并跳过前半段数组访存；对无序数据应改用 `[[likely]]` 提示预测器
+  - key: D
+    text: 未排序时高频交替执行加法与跳过分支会导致 `sum` 寄存器反复写回主存破坏局部性；排序后减少了 `sum` 变量的脏缓存行写回次数，对无序数据可加大循环展开倍数缓解
+  answer:
+  - A
+  explanation: |-
+    这就是计算机体系结构最经典的 **“为什么处理有序数组比无序数组快得多”** 案例，核心在于现代 CPU 的**分支预测器（Branch Predictor）与推测执行流水线**：
+
+    - **正确说法（随机分支约 50% 误预测引发流水线冲刷，排序后近 100% 命中，可用 `CMOV`/位运算改写为无分支）**：现代高性能 x86-64/ARM CPU 流水线长达 15–20 级以上，遇到条件跳转时必须提前猜测分支方向并推测执行后续指令。数组无序时条件真假近似 50%/50% 随机，预测器几乎一半时间猜错，每次猜错都要丢弃已进入流水线的推测结果并重新取指译码（约 15–20 cycles 惩罚）；排序后前半段全为 `false`、后半段全为 `true`，整轮 32768 次迭代只在临界点猜错一两次！若数据不便排序，可将条件分支转化为数据依赖（如编译器生成 `CMOV` 条件移动或位掩码 `int t = (a[i] - 128) >> 31; sum += ~t & a[i];`），彻底消除分支预测惩罚。
+    - **错误说法（混淆元素数值单调性与内存地址步长）**：硬件流式预取器跟踪的是**访存地址序列**（`&a[0], &a[1], ...` 始终是固定 +4 B 顺序步长），与数组内部存储的数值大小是否有序毫无关系；有序与无序的缓存命中率基本一致。
+    - **错误说法（误以为编译器能感知运行时排序或 `[[likely]]` 能修正随机分支）**：执行同一段已编译好的循环机器码时，编译器无从得知数组是否排过序、也不会跳过前半段扫描；且 `[[likely]]` 只影响冷热基本块布局，无法降低 50%/50% 随机分支的误预测率。
+    - **错误说法（误以为标量累加器 `sum` 反复写回主存）**：局部变量 `sum` 在循环期间始终驻留在 CPU 寄存器中，不产生脏缓存行写回，且单纯循环展开无法消除不可预测条件跳转的误预测惩罚。
+- id: architecture_006
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - simd
+  - avx2
+  - avx512
+  - vectorization
+  - aliasing
+  - architecture
+  difficulty: 2
+  title: SIMD（AVX2/AVX-512）向量宽度与自动向量化常见障碍
+  prompt: 在量化因子研发中，工程师希望借助 x86-64 的 **AVX2（256-bit 向量寄存器）** 或 **AVX-512（512-bit 向量寄存器）** 加速 `double`（64-bit）数组计算。关于
+    SIMD 向量化能力及阻碍编译器自动向量化（auto-vectorization）的典型因素，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 单条 AVX2 256-bit 指令一次可并行处理 8 个 `double`（AVX-512 为 16 个），并通过硬件调度器将各通道自动拆发到多个物理核心执行；循环内联函数过多是阻碍自动向量化的主因
+  - key: B
+    text: 单条 AVX2 指令一次处理 4 个 `double`（AVX-512 为 8 个），在单核向量通道内并行计算；循环携带真数据依赖（如 `y[i]` 依赖 `y[i-1]`）或指针存在潜在别名重叠（aliasing）常会阻碍自动向量化
+  - key: C
+    text: 开启 `-O3` 后，编译器可将带前项递归依赖的指数移动平均 `ema[i] = alpha * x[i] + (1 - alpha) * ema[i-1]` 自动变换为逐元素独立并行向量指令，达到与普通数组加法相近的吞吐
+  - key: D
+    text: 借助 AVX2/AVX-512 提供的聚集加载指令（gather）向量化后，程序不再受内存带宽与缓存局部性约束，即便对大步长离散内存执行随机采样也接近连续扫描的 4 倍或 8 倍加速
+  answer:
+  - B
+  explanation: |-
+    SIMD（Single Instruction, Multiple Data）是单核内榨干算力吞吐的核心技术，也是量化因子 C++/NumPy 底层加速的关键：
+
+    - **正确说法（AVX2=4 个 `double`、AVX-512=8 个 `double`，单核数据级并行；循环携带依赖与 aliasing 阻碍向量化）**：
+      - 位宽计算：`double` 占 `64 bit`，因此 `256 / 64 = 4`（AVX2），`512 / 64 = 8`（AVX-512），属于**单核内的数据级并行（DLP）**，与多线程正交可叠加。
+      - 两大经典向量化障碍：① **循环携带真数据依赖（loop-carried true dependency）**，如 `y[i]` 依赖 `y[i-1]`，迭代之间不能简单同时打包进同一条向量指令；② **指针别名（pointer aliasing）**，当 `void f(double* y, const double* x)` 中编译器无法静态证明 `y` 与 `x` 内存区间不重叠时，要么生成额外的运行时重叠校验分支，要么直接放弃向量化（加 `__restrict__` 可告知编译器二者不重叠）。
+    - **错误说法（算错宽度且混淆 SIMD 与多核）**：`256 bit` 只能装 4 个 64-bit `double`（8 个是 32-bit `float` 的宽度，16 个对应 AVX-512 `float`），且 SIMD 在**单核内部**向量执行单元完成，不会把通道拆发到其他物理核；恰恰相反，适当内联反而常利于消除跨函数调用边界以促成自动向量化。
+    - **错误说法（忽视循环携带依赖）**：`ema[i]` 强依赖 `ema[i-1]`，常规自动向量化无法直接并行同一条序列的相邻步（需改写为跨多只股票/多条序列在横截面维度做 SIMD，或用前缀扫描算法变换）。
+    - **错误说法（认为 SIMD gather 可无视内存带宽与局部性）**：SIMD 拉高了计算吞吐，反而更容易让内核撞上内存带宽墙；非连续随机 `gather` 仍须逐一访问多条 cache line，吞吐通常远慢于连续打包向量 load。
+- id: architecture_007
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - page-table
+  - x86-64
+  - virtual-memory
+  - paging
+  - mmu
+  difficulty: 2
+  title: x86-64 四级页表（9+9+9+9+12 = 48-bit）结构与省内存原理
+  prompt: 在经典 x86-64 架构采用 `4 KiB` 页大小、每条页表项（PTE）占 `8 B` 的 **4 级页表**（`PML4 → PDPT → PD → PT`）体系下，关于虚拟地址位划分及为何采用多级页表而非单级扁平页表，下列计算与说明**正确**的是：
+  options:
+  - key: A
+    text: 每张 `4 KiB` 页表可存放 `1024` 个 `8 B` 表项，每级索引占 `10 bit`，加上 `12 bit` 页内偏移，4 级页表共覆盖 `52 bit` 虚拟地址空间，适合密集连续映射
+  - key: B
+    text: 采用 4 级页表旨在将每次 TLB miss 的页表遍历拆分到 4 级并行缓存以降低单次查表延迟，代价是单进程需要分配多张分级表，总体内存开销高于单级扁平页表
+  - key: C
+    text: 采用单级扁平页表映射 48-bit 虚拟地址空间（`4 KiB` 页、`8 B` 表项）时，每进程仅需 `512 MiB` 连续页表内存，因此 4 级页表主要用于隔离内核权限而非节省内存
+  - key: D
+    text: 每张 `4 KiB` 页表存 `512` 项（每级 `9 bit`），构成 `9+9+9+9+12 = 48 bit` 虚拟地址；相比单级扁平表每进程需预留 `512 GiB`，多级页表仅对稀疏映射区间按需分配下级表
+  answer:
+  - D
+  explanation: |-
+    把 x86-64 4 级页表的每个数字亲手推导一遍，就能彻底理解“用时间（稀疏树遍历 + TLB 加速）换空间（免去 512 GiB 单进程扁平表）”的核心权衡：
+
+    1. **每级页表容量与索引位数**：单张页表占 1 个物理页 `4096 B`，每项 PTE 占 `8 B`，因此每张页表含 $4096 / 8 = 512 = 2^9$ 个表项 → 每级需要 **`9 bit`** 索引。
+    2. **48-bit 虚拟地址划分**：`9 (PML4) + 9 (PDPT) + 9 (PD) + 9 (PT) + 12 (Offset) = 48 bit`（对应 $256\text{ TiB}$ 地址空间；高 16 位 `[63:48]` 必须是第 47 位的符号扩展，即 Canonical Address）。
+    3. **为什么必须用多级页表**：若使用扁平单级页表，48-bit 空间含 $2^{48 - 12} = 2^{36}$ 个虚拟页，单进程就得分配 $2^{36} \times 8\text{ B} = 2^{39}\text{ B} = 512\text{ GiB}$ 连续页表——现实中完全不可行！而绝大多数进程虚拟地址空间极其稀疏（仅代码段、堆、共享库、栈几块区域有映射），4 级页表只为真正用到的分支分配下级表，普通小进程仅需几十 KiB 页表内存。
+
+    - **正确说法（512 项/级、`9+9+9+9+12 = 48 bit`、扁平表需 `512 GiB` vs 多级稀疏按需分配）**：全部推导与权衡均准确无误。
+    - **错误说法（算错每表项数）**：$4096 / 8 = 512$（$2^9$），不是 `1024`（`1024` 是 32 位 x86 下 `4 B` PTE 时的情况）。
+    - **错误说法（把多级页表的时空权衡完全说反）**：多级页表是用**略增 TLB miss 时的页表遍历访存次数**（最多 4 次，靠 TLB 和页表结构缓存大幅摊薄）去换取**海量的页表内存节省**。
+    - **错误说法（数量级算错 1024 倍）**：$2^{36} \times 8\text{ B} = 512\text{ GiB}$，而不是 `512 MiB`。
+- id: architecture_008
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_false_sharing_soa
+  tags:
+  - false-sharing
+  - spatial-prefetcher
+  - ring-buffer
+  - cache-line
+  difficulty: 3
+  title: std::hardware_destructive_interference_size 与 128 B 相邻缓存行预取伪共享
+  prompt: 在 C++20 超低延迟 SPSC 环形队列实现中，工程师已将生产者写游标 `head` 与消费者读游标 `tail` 各自标记为 `alignas(64)`（并在 `tail` 之后紧接存放
+    `slots[0]`）。但在多核 Intel Xeon 服务器满载压测时，`perf c2c` 依然在 `head`、`tail` 以及 `slots[0]` 附近观测到显著的跨核 `HITM` 缓存行乒乓流量。关于
+    C++17 干扰尺寸常量与微架构根因，下列分析**正确**的是：
+  options:
+  - key: A
+    text: '`std::hardware_constructive_interference_size` 用于隔离跨核高频并发写的独立原子游标，将其按 64 B 施加于 `head` 与 `tail` 可阻止相邻行空间预取器同时拉取成对缓存行'
+  - key: B
+    text: '`std::hardware_destructive_interference_size` 给出避免伪共享的建议最小间隔；在启用 128 B 相邻行预取的 Xeon 或 128 B 行架构上，64
+      B 间隔仍易触发乒乓，且须同步隔离 `tail` 与首槽位'
+  - key: C
+    text: 对 `head` 与 `tail` 施加 `alignas(64)` 后，MESI 缓存一致性协议会转为按 8 字节原子成员粒度追踪修改态，此时残余的 `HITM` 事件主要源于乱序执行前端将游标误载入
+      L1i 指令缓存
+  - key: D
+    text: C++17 标准将 `std::hardware_destructive_interference_size` 规定为跨平台固定值 `64`，因此适合直接写入跨动态库共享的公共头文件结构体布局以保持不同微架构间的二进制
+      ABI 稳定
+  answer:
+  - B
+  explanation: |-
+    低延迟无锁队列里的伪共享治理不仅要懂 `64 B` 单条缓存行，更要看清**相邻缓存行空间预取器（Adjacent Cache Line Prefetcher）**、**结构体尾部边界**以及 **C++17 干扰常量的语义与 ABI 边界**：
+
+    - **B 正确**：
+      1. **`hardware_destructive_interference_size` vs `hardware_constructive_interference_size`**：前者是避免跨核并发写伪共享的最小建议间距（用于**分离**热点变量），后者是希望放进同一缓存行以促进局部性的最大建议体积（用于**聚拢**同线程热字段）；
+      2. **128 B 伪共享现象**：许多 Intel Xeon 服务器默认开启 L2 Adjacent Cache Line Spatial Prefetcher——当核心读取一条 `64 B` 缓存行时，硬件会顺带把同一 `128 B` 对齐对中的另一条 `64 B` 行一起拉入缓存；此外部分 ARM 处理器（如 Apple Silicon）物理 cache line 本身即 `128 B`。因此仅间隔 `64 B` 时，`head` 与 `tail` 仍可能因成对预取引发核间 `HITM`，工程上常使用 `alignas(128)`；
+      3. **首尾边界**：若只在 `head` 和 `tail` 间留填充却未在 `tail` 后留填充，`tail` 会与紧随其后的 `slots[0]` 共处同一缓存行（或 128 B 预取对），导致生产者写 `slots[0]` 时持续击穿消费者的 `tail` 缓存行！
+    - **A 错误**：混淆了 `constructive`（聚拢）与 `destructive`（隔离）两个常量的语义，且 64 B 间隔无法隔离 128 B 相邻行预取。
+    - **C 错误**：MESI 协议的硬件维护粒度始终是整条缓存行而非单个 8 字节变量，且数据游标走 L1d 而非 L1i。
+    - **D 错误**：`std::hardware_destructive_interference_size` 的具体数值取决于目标 `-march` 编译选项（GCC 甚至为此专门提供 `-Winterference-size` 警告），若直接放入跨编译单元/跨库 ABI 结构体中，不同编译参数会导致偏移不一致从而破坏 ABI。
+- id: architecture_009
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - hugepages
+  - tlb-reach
+  - page-table
+  - virtual-memory
+  - low-latency
+  difficulty: 3
+  title: 2 MiB HugePages vs 4 KiB 普通页的 TLB Reach 量化分析与页表遍历
+  prompt: |-
+    某低延迟撮合与风控引擎在内存中维护一张容量 **`256 MiB`**、高频随机点查的扁平哈希表。假定目标 x86-64 核心配备：
+    - L1 dTLB：支持 `64` 个 `4 KiB` 页表项，或 `32` 个 `2 MiB` 大页表项；
+    - 统一 L2 STLB：支持 `1536` 个表项（可同时缓存 `4 KiB` 或 `2 MiB` 映射）；
+    - 采用标准 x86-64 四级页表（`PML4 → PDPT → PD → PT`）。
+
+    若将该 `256 MiB` 哈希表从默认 `4 KiB` 页切换为显式 **`2 MiB HugePages`**，关于 TLB 覆盖范围（TLB Reach）与页表遍历深度的变化，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 切换为 `2 MiB` 大页后，L1 dTLB 覆盖范围由 `256 KiB` 增至 `64 MiB`（扩大 256 倍），L2 STLB 覆盖达 `3 GiB` 可完整装下该表，且发生 TLB
+      未命中时省去末级 PT 仅需 3 级遍历
+  - key: B
+    text: 切换为 `2 MiB` 大页后，L1 dTLB 覆盖范围由 `256 KiB` 增至 `128 MiB`，同时处理器会自动将底层 L1/L2 数据缓存行宽度放大至 `2 KiB`，以此减少每次随机哈希探测的主存读取次数
+  - key: C
+    text: 采用 `4 KiB` 普通页时，1536 项 L2 STLB 已可覆盖 `64 MiB` 地址空间；改用 `2 MiB` 大页虽扩大单页体积，但硬件页表遍历仍须完整走完 4 级页表且会使进程页表内存总占用成倍增加
+  - key: D
+    text: 在 `256 MiB` 随机点查负载下，启用 `2 MiB` 大页的主要收益来自消除 L1/L2 数据缓存本身的容量失效，而对 TLB 地址翻译命中率及页表遍历访存深度的改善相对有限
+  answer:
+  - A
+  explanation: |-
+    对于数百 MiB 至数 GiB 且随机访问密集的数据结构（订单簿哈希表、证券属性索引表），**TLB Reach 不足导致的高频 L2 STLB Miss + 4 级页表遍历** 往往比数据本身的 DRAM 延迟更隐蔽：
+
+    - **A 正确**：逐项手算即可验证：
+      1. **`4 KiB` 页下的 TLB Reach**：
+         - L1 dTLB：$64 \times 4\text{ KiB} = 256\text{ KiB}$；
+         - L2 STLB：$1536 \times 4\text{ KiB} = 6\text{ MiB}$（远小于 `256 MiB` 哈希表，导致超过 97% 的随机查询遭遇 L2 STLB Miss，每次都要额外做最多 4 次页表访存！）；
+      2. **`2 MiB` 大页下的 TLB Reach**：
+         - L1 dTLB：$32 \times 2\text{ MiB} = 64\text{ MiB}$（相比 `256 KiB` 直接放大 **256 倍**！）；
+         - L2 STLB：$1536 \times 2\text{ MiB} = 3\text{ GiB} \gg 256\text{ MiB}$（整张表仅需 $256 / 2 = 128$ 个大页表项，轻松常驻 STLB 实现近 100% TLB 命中！）；
+      3. **页表遍历深度与页表内存**：`2 MiB` 大页直接在第 3 级页目录 **PD（Page Directory）** 中置位 `PS`（Page Size）指向 2 MiB 物理块，彻底省掉第 4 级 **PT**，不仅将 TLB miss 遍历从 4 级缩减至 **3 级**，也省去数百 KiB 的末级页表内存占用（进而释放 L2/L3 缓存压力）。
+    - **B 错误**：$32 \times 2\text{ MiB} = 64\text{ MiB}$ 而非 `128 MiB`，且页大小与 CPU 缓存行宽度（固定 `64 B`）毫无关系。
+    - **C 错误**：$1536 \times 4\text{ KiB} = 6\text{ MiB}$ 而非 `64 MiB`，且 `2 MiB` 大页遍历深度减少为 3 级、页表总内存占用大幅下降而非增加。
+    - **D 错误**：大页改变的是**虚拟到物理地址翻译（TLB/页表）**的粒度，并不能扩大 L1/L2 数据缓存物理容量来消除容量失效。
+- id: architecture_010
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - branchless
+  - cmov
+  - branch-prediction
+  - pipeline
+  - order-flow
+  difficulty: 3
+  title: 50/50 随机订单方向下的无分支 CMOV 收益与反优化边界
+  prompt: |-
+    某高频订单流统计热循环包含两处条件判断：
+    - **代码段 1（买卖方向累加）**：逐笔订单的买卖方向 `is_buy` 呈近似 50%/50% 随机分布，需计算 `signed_qty = is_buy ? qty : -qty` 并累加；
+    - **代码段 2（极罕见熔断保护）**：盘中 99.9% 以上情况下正常，仅极端停牌时 `halt_info != nullptr && halt_info->is_halted` 为真。
+
+    关于在两处分别采用无分支条件传送指令（`CMOV`）还是保留条件跳转分支（`Jcc`）的微架构权衡，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 在两段代码中统一强行替换为 `CMOV` 均可获得更优性能，因为 `CMOV` 既能消除分支预测失败冲刷，也能按条件跳过未命中一侧的指针解引用以避免触发空指针崩溃
+  - key: B
+    text: 代码段 1 的 50/50 买卖方向因历史正负符号的长期统计均值接近零，现代动态分支预测器可据此稳定锁定跳转方向，因此保留条件跳转通常比 `CMOV` 具备更低循环延迟
+  - key: C
+    text: '`CMOV` 属于 CPU 前端的推测分支加速指令，在检测到条件结果难以预测时会将两条路径拆分为两路硬件微线程并行执行，仅在代码块超过单条缓存行宽度时略增前端译码压力'
+  - key: D
+    text: 代码段 1 分支近乎随机，改用 `CMOV` 可免去约 15–20 周期的流水线冲刷惩罚；代码段 2 高度可预测且涉及空指针判空解引用，强改 `CMOV` 既拉长数据依赖链还可能引发越界访问
+  answer:
+  - D
+  explanation: |-
+    “无分支（Branchless）是不是处处都比分支快？”——这是区分初学背诵与真正懂现代 CPU 微架构的试金石：
+
+    - **D 正确**：
+      1. **代码段 1（50/50 随机买卖方向）**：预测器约一半时间猜错，每次误预测冲刷深流水线付出 ~15–20 cycles，平均每次迭代白耗 8–10 cycles；改用 `CMOV`（或位掩码）将控制依赖转为 1–2 周期的数据依赖，延迟立竿见影下降数倍；
+      2. **代码段 2（99.9% 高度可预测 + 短路判空解引用）**：
+         - **性能反噬**：现代分支预测器在 99.9% 走同一路径时预测准确率近 100%（误预测均摊成本近 0 周期），且预测通过后后续指令可以打破数据依赖继续推测发射；而 `CMOV` 必须**同时算完两个分支的操作数**并形成串行 RAW 数据依赖链，在高可预测分支上反而往往**慢于**条件跳转！
+         - **安全性红线**：`CMOV` 是**无条件先求值两侧操作数、最后按标志位二选一**的指令；如果把 `halt_info != nullptr ? halt_info->is_halted : false` 强行变成对内存解引用结果的 `CMOV`，在 `halt_info == nullptr` 时仍会执行 `mov [halt_info]` 直接触发 `SIGSEGV`！
+    - **A 错误**：`CMOV` 不会短路跳过访存，也不能在高可预测分支上自动胜过分支预测。
+    - **B 错误**：50/50 独立随机流的信息熵最大（1 bit/次），统计均值为 0 丝毫不代表下一次方向可预测，预测准确率上限仅 ~50%。
+    - **C 错误**：`CMOV` 不是多微线程分支加速指令，而是单条普通数据流算术/传送指令（将控制依赖转为数据依赖）。
+- id: architecture_011
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - simd
+  - avx2
+  - fma
+  - unaligned-load
+  - split-load
+  difficulty: 3
+  title: AVX2 256-bit 双精度 FMA 峰值吞吐与跨缓存行非对齐加载惩罚
+  prompt: 某现代 x86-64 服务器核心配备 **2 个独立的 256-bit AVX2 FMA 向量执行单元**（每个单元每周期可发射 1 条 `vfmadd231pd` 融合乘加指令）。某因子计算内核对大数组
+    `double x[]` 执行密集 FMA 运算，循环中使用非对齐向量加载 `_mm256_loadu_pd`（`vmovupd`）。实测发现：数组 `x` 按 `64 B` 对齐时吞吐正常，而将起始指针向后平移
+    `48 B`（`addr % 64 == 48`，仍满足 8 字节对齐）后，循环吞吐出现明显下滑。关于该核理论双精度算力与性能下滑根因，下列分析**正确**的是：
+  options:
+  - key: A
+    text: 双 256-bit FMA 单元理论峰值达 `16 DP FLOPs/cycle`；起始偏移 `48 B` 时，每两次 32 B 连续向量加载即有一次横跨 `64 B` 缓存行触发 split-load，加重
+      L1d 加载端口压力并拉低吞吐
+  - key: B
+    text: 双 256-bit FMA 单元理论峰值达 `8 DP FLOPs/cycle`；由于 `vmovupd` 属于原生非对齐向量指令，即使单次 32 B 加载横跨 `64 B` 缓存行边界，硬件也仅消耗单次
+      L1d 加载端口微操作
+  - key: C
+    text: 起始指针偏移 `48 B` 后依然满足 `double` 类型的 8 字节自然对齐要求，因此后续所有 32 B 向量步进加载均落在各自单条 `64 B` 缓存行内部，性能下滑应归因于浮点指数域舍入差异
+  - key: D
+    text: 双 256-bit FMA 单元理论峰值达 `32 DP FLOPs/cycle`；而对偏移 `48 B` 的指针调用 `_mm256_loadu_pd` 会因违背 32 字节强制对齐检查而直接触发硬件
+      `#GP` 异常导致进程段错误
+  answer:
+  - A
+  explanation: |-
+    精确核算 AVX2 峰值算力与 `32 B` 向量跨 `64 B` 缓存行边界的 **Split-Load 比例**，是编写高性能数值内核的基本功：
+
+    - **A 正确**：
+      1. **峰值算力手算**：单条 AVX2 256-bit 向量装载 $256 / 64 = 4$ 个 `double`；一条 FMA 指令在每个通道同时完成 1 次乘法 + 1 次加法（共 **2 FLOPs/lane**），即 $4 \times 2 = 8\text{ DP FLOPs/指令}$；核内 2 个独立 FMA 端口并行发射，理论峰值高达 $2 \times 8 = \mathbf{16\text{ DP FLOPs/cycle}}$；
+      2. **偏移 `48 B` 引发 50% 缓存行拆分（Cache-Line Splits）**：
+         - 第 0 次加载读取 `[48, 80)` → 跨越 `64 B` 边界（前 16 B 在第 0 行，后 16 B 在第 1 行）→ **Split-Load**！
+         - 第 1 次加载读取 `[80, 112)` → 完整落在 `[64, 128)` 内 → 无拆分；
+         - 第 2 次加载读取 `[112, 144)` → 再次跨越 `128 B` 边界 → **Split-Load**！
+         每两次 `vmovupd` 就触发一次跨缓存行拆分加载，额外消耗 L1d 加载端口微操作与合并延迟，在受限于 L1d 吞吐（常见每周期 2 次 load）的 FMA 紧致循环中直接拖累整体吞吐！因此虽然现代 CPU 上对齐地址跑 `vmovupd` 零额外开销，仍应通过 `aligned_alloc(64, ...)` 或剥离前导标量（peeling loop）让主循环对齐 `32 B`/`64 B` 边界。
+    - **B 错误**：漏乘了 FMA 每通道含“乘 + 加 = 2 FLOPs”的系数（算成 8 而非 16），且跨缓存行加载必然触发两次缓存行访问与端口拆分开销。
+    - **C 错误**：`[48, 80)` 明显跨越 `64 B` 缓存行边界；8 字节自然对齐只保证单个 `double` 不跨行，不保证 `32 B` 向量不跨行。
+    - **D 错误**：`32 DP FLOPs/cycle` 对应的是双端口 **AVX-512**（512-bit），而非 AVX2；且触发 `#GP` 异常的是对齐加载指令 `_mm256_load_pd`（`vmovapd`），`_mm256_loadu_pd`（`vmovupd`）允许非对齐地址不会崩溃。
+- id: architecture_012
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - bitfield
+  - endianness
+  - wire-protocol
+  - ntohl
+  - binary-parsing
+  difficulty: 3
+  title: C++ 位域协议映射陷阱与网络字节序（ntohl/be64toh）行情解包
+  prompt: '某交易所二进制行情协议头采用**网络字节序（Big-Endian）**：前 4 字节为打包字段（最高位 bit 31 为买卖方向 `side`，低 31 位为委托量 `qty`），紧随其后为
+    8 字节大端无符号序列号 `seq`。工程师甲在结构体中直接定义 C++ 位域 `uint32_t side : 1; uint32_t qty : 31;` 覆盖报文缓冲；工程师乙则先 `std::memcpy`
+    到 `uint32_t`/`uint64_t`，再用 `ntohl`/`be64toh`（或 C++23 `std::byteswap`）转为主机序后通过位移和掩码提取字段。下列评价**正确**的是：'
+  options:
+  - key: A
+    text: C++ 标准严格规定结构体位域按从高位到低位的大端顺序紧缩排列，因此在 x86-64 与 ARM64 之间直接覆盖位域结构体可跳过 `ntohl` 端序转换并保持跨编译器布局一致
+  - key: B
+    text: 调用 `ntohl`/`be64toh` 在运行时需经过系统网络库函数跳转并陷入内核校验端序配置，在高频行情解包中开销偏高；采用 C++ 位域结构体覆盖则可由硬件零开销直读网络大端字段
+  - key: C
+    text: 在小端 x86-64 主机上，对含位域的 4 字节整型先执行一次 `ntohl` 字节序反转后，C++ 标准保障先声明的位域成员应固定映射至最高有效位（bit 31），由此免去显式位移与掩码
+  - key: D
+    text: C++ 位域的位分配方向、填充及跨单元排布均属实现定义（随 ABI 与主机端序变化），直接覆盖网络报文极易错位；`memcpy` 配合 `ntohl`/`be64toh`（优化为单条 `bswap`）加位移掩码才稳健高效
+  answer:
+  - D
+  explanation: |-
+    解析 ITCH / SBE / 交易所自定义二进制协议时，**绝不要拿 C++ Struct Bit-field 直接映射网络字节流**：
+
+    - **D 正确**：
+      1. **C++ 位域（Bit-field）的三大不可移植陷阱**：ISO C++ 标准明确将位域的**位分配顺序（LSB-first 还是 MSB-first）**、**是否跨底层存储单元边界**以及**不同基类型间的填充对齐**全部定义为**实现定义（implementation-defined）**！例如在 x86-64 System V ABI（小端）上，先声明的 `side : 1` 通常被分配到**最低位（bit 0）**而非协议规定的最高位（bit 31），直接覆盖或即便先 `ntohl` 都会把 `side` 与 `qty` 读错位；
+      2. **`memcpy` + 字节序转换 + 位移掩码的零开销优势**：
+         ```cpp
+         uint32_t raw_word;
+         std::memcpy(&raw_word, buf, sizeof(raw_word));
+         uint32_t host_word = ntohl(raw_word); // -O2 下内联为单条 bswap eax 指令
+         uint32_t side = host_word >> 31;
+         uint32_t qty  = host_word & 0x7FFFFFFFu;
+         ```
+         该写法无 Strict Aliasing UB、无未对齐 UB、跨编译器/大小端 100% 确定，且在 `-O2` 下被 GCC/Clang 直接编译为 `mov` + `bswap` + `shr`/`and` 几条寄存器指令！
+    - **A 错误**：C++ 标准**并未**规定位域按 MSB-first 排列，x86-64 常见 ABI 恰恰相反是 LSB-first，且无法自动处理网络大端字节序。
+    - **B 错误**：`ntohl`/`be64toh`/`std::byteswap` 均是编译器内置宏/内联原语，直接生成单条 CPU `bswap` 指令，零系统调用且零函数调用开销。
+    - **C 错误**：即便先 `ntohl` 转为主机序，在小端 System V ABI 上先声明的 `side : 1` 依然落在最低位 bit 0 而非 bit 31，必须依赖显式位移与掩码才能精准提取。
+- id: architecture_013
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_false_sharing_soa
+  tags:
+  - aosoa
+  - data-layout
+  - simd
+  - tlb
+  - cache-locality
+  difficulty: 3
+  title: 混合布局 AoSoA（Array of Structures of Arrays）的 SIMD 与缓存权衡
+  prompt: |-
+    某横截面盘中风控与定价引擎需顺扫 `4096` 只标的，每轮同时读取每只标的的 `6` 个关联 `double` 字段（`bid, ask, mid, pos, beta, limit`），并利用 AVX2 一次并行计算 4 只标的。团队对比了三种内存布局：
+    - 纯 AoS：`struct Inst { double bid, ask, mid, pos, beta, limit; } a[4096];`
+    - 纯 SoA：`double bid[4096], ask[4096], ..., limit[4096];`
+    - 混合 **AoSoA**：`struct Tile { double bid[8], ask[8], ..., limit[8]; } tiles[512];`
+
+    关于 **AoSoA** 在该场景下的微架构优势，下列判断**正确**的是：
+  options:
+  - key: A
+    text: AoSoA 通过为每只标的分配独立 4 KiB 虚拟页并在页内做列转置，主要用更高空间冗余换取单标的随机点查时的零 TLB 失效，对 AVX2 顺序向量化吞吐增益甚微
+  - key: B
+    text: 相比纯 SoA，AoSoA 把每列截断为长度 8 的短数组会破坏 AVX2 256-bit 向量寄存器的连续装载前提，每次计算前须先借由 `vgatherdpd` 间接聚集指令拼装 4 个 `double`
+  - key: C
+    text: AoSoA 按 SIMD 宽度整数倍（8 个 `double` 恰好满 1 条 `64 B` 缓存行）打块，既支持无 gather 的连续 AVX2 加载，又将 6 个关联字段聚拢在相近页内减少并发流与
+      TLB 压力
+  - key: D
+    text: 当热循环读取全部 6 个字段时，纯 AoS 已把单标的 6 字段紧邻排入一条缓存行并可直接送入同一 AVX2 向量通道做跨标的并行运算，因此 AoSoA 仅在字段数超百个时有收益
+  answer:
+  - C
+  explanation: |-
+    **AoSoA（Array of Structures of Arrays，又称 Tiled SoA）** 是 HPC、物理引擎与量化高性能横截面计算中集 AoS 与 SoA 双方之长的旗舰布局：
+
+    - **C 正确**：
+      1. **满载连续 SIMD（免 Gather/Shuffle）**：每个 `Tile` 内各字段长度为 `8` 个 `double`（恰好 $8 \times 8\text{ B} = 64\text{ B} = 1$ 条完整 cache line = 2 个连续 256-bit AVX2 向量或 1 个 512-bit AVX-512 向量），可直接 `vmovapd` 连续装载 4 只标的的同名字段并行计算，彻底规避纯 AoS 下 48 B 步长带来的跨元素 `gather` 或昂贵矩阵转置 shuffle；
+      2. **收敛 TLB 与预取流（克制纯 SoA 弊端）**：在纯 SoA 下，6 个长度 4096 的 `double` 数组各自跨度 `32 KiB`（每数组 8 页，彼此相距 2 的幂次步长还极易触发 L1d 组相联冲突失效！），每步要同时追踪 6 条独立远距内存流与 6 个虚拟页；而在 AoSoA 下，一个 `Tile` 总长仅 $6 \times 64\text{ B} = 384\text{ B}$，8 只标的的全部 6 个关联字段紧挨着落进同一虚拟页和相邻 6 条缓存行，单条顺序流即可同时喂饱全部 6 个字段，对 **TLB、硬件预取器以及跨核分片并行** 均极为友好！
+    - **A 错误**：AoSoA 恰恰是为了把多个标的打包进紧凑块以提升缓存/TLB 密度与 SIMD 连续吞吐，绝非一标的一页。
+    - **B 错误**：8 个 `double` 连续存放（64 B），正适合做 2 次连续 32 B AVX2 打包加载，无需任何 `vgatherdpd`。
+    - **D 错误**：纯 AoS 中一条缓存行里放的是同一标的的不同字段（`bid, ask, mid...`），无法直接用单条向量指令同时对 4 只标的的 `bid` 做同构计算，仍需昂贵的跨记录转置或 gather。
+- id: architecture_014
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - mlockall
+  - stack-prefault
+  - page-fault
+  - allocator
+  - low-latency
+  difficulty: 3
+  title: mlockall、热路径栈预缺页（Stack Pre-faulting）与分配器页回收治理
+  prompt: 某 C++ 低延迟做市引擎要求在盘中交易时段实现**零缺页中断（`minflt == 0`、`majflt == 0`）**。进程在启动初始化时调用了 `mlockall(MCL_CURRENT
+    | MCL_FUTURE)` 并预创建了订单对象池。关于物理页锁定、线程栈预缺页、内存分配器行为及系统限额边界，以下判断**正确**的有：
+  options:
+  - key: A
+    text: 仅在启动时调用 `mlockall(MCL_CURRENT | MCL_FUTURE)` 尚未触发未展开的线程栈深处页面映射，盘中首次进入较深函数栈帧仍会引发次缺页；热线程进入主循环前应逐页写入栈缓冲完成预缺页
+  - key: B
+    text: 若运行期间释放大块堆内存，glibc `ptmalloc2` 可能通过 `munmap` 或 `madvise(MADV_DONTNEED)` 归还物理页，下次再分配时会重走缺页清零路径；宜配合热路径零分配或调高
+      `M_TRIM_THRESHOLD`
+  - key: C
+    text: 成功调用 `mlockall(MCL_CURRENT | MCL_FUTURE)` 后，内核会将进程所有锁定页固定在 CPU 的 L1/L2/L3 硬件高速缓存中禁止替换驱逐，从而同步消除缺页中断与
+      LLC 缓存未命中
+  - key: D
+    text: 非特权进程调用 `mlockall` 受限于 `RLIMIT_MEMLOCK`（`ulimit -l`）配额；若过度锁定接近宿主机物理总容量的匿名工作集而未留内核余量，会大幅削减可回收页并加剧系统
+      OOM 风险
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    在实盘低延迟 C++ 进程中，想把运行期 `minflt` 与 `majflt` 真正压到 **`0`**，仅写一行 `mlockall` 远远不够，必须配合**栈/堆预缺页**与**分配器管控**：
+
+    - **A 正确**：`MCL_FUTURE` 保证未来新映射的虚拟页被锁定在物理内存中不换出，但线程栈通常是按需扩展分配（on-demand growth）的！在热线程进入事件循环前，标准低延迟实践（亦见 Linux RT-Preempt Wiki）是在该线程内开辟一个涵盖最大调用深度的栈数组（如 `volatile unsigned char buf[MAX_SAFE_STACK]`）按 `4096 B` 步长逐页写入触碰（Stack Pre-faulting），提前建好全部栈页表项并锁定物理页。
+    - **B 正确**：glibc 堆分配器在空闲堆顶超过 `M_TRIM_THRESHOLD` 或独立 `mmap` 大块释放时，会将物理页交还内核；若盘中再次 `malloc`，新申请页又会触发次缺页中断和内核零页填充。工程上除严禁热路径动态分配外，还常设置 `mallopt(M_MMAP_MAX, 0)` 与 `mallopt(M_TRIM_THRESHOLD, -1)` 阻止堆收缩，并预热堆池。
+    - **D 正确**：`mlockall` 锁定页成为不可回收的 wired/unevictable 物理内存，受 `RLIMIT_MEMLOCK`（需在 `/etc/security/limits.conf` 或 systemd `LimitMEMLOCK=` 显式放开）与 `CAP_IPC_LOCK` 管控；若锁死过多内存导致宿主机无可用空闲页给内核/页缓存，反而诱发全局 OOM。
+    - **C 错误**：`mlockall` 锁定的是**物理内存（DRAM）驻留**（防止被换出到 Swap 或回收文件页），对 **CPU 硬件 Cache（L1/L2/L3）的替换策略**毫无直接控制能力！
+- id: architecture_015
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - l1i
+  - l1d
+  - cache
+  - harvard-architecture
+  - icache
+  difficulty: 2
+  title: L1i 与 L1d 哈佛分裂缓存的设计动机及代码膨胀代价
+  prompt: 现代高性能 CPU 通常在 L1 级采用分裂缓存（Split Cache：独立的 **L1i 指令缓存** 与 **L1d 数据缓存**），而 L2/L3 多为统一缓存（Unified Cache）。某低延迟
+    C++ 交易策略引擎将大量模板函数强制 `always_inline` 并过度展开循环后，通过 `perf stat` 发现指令缓存未命中率显著上升。关于 L1i 与 L1d 的微架构特性，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 分裂 L1i 与 L1d 便于在指令占用较低时把行情数据数组动态借存进 L1i 扩大可用缓存容量，因此在密集数值计算中 `L1i + L1d` 的合并空间可用于缓存矩阵元素
+  - key: B
+    text: 独立 L1i 与 L1d 可让取指与访存同周期并发而避免端口冲突（且 L1i 按只读优化）；但过度内联会撑爆 L1i 容量，引发 I-cache miss 反而变慢
+  - key: C
+    text: 由于 L2 与 L3 采用统一缓存架构，现代 x86-64 CPU 的 L1i 与 L1d 在物理上也共用同一套地址译码与读写端口，同周期取指与数据读写须经端口仲裁串行调度
+  - key: D
+    text: L1i 指令缓存仅在解释执行 Python 或 JVM 字节码时才会启用；对于提前编译为原生 x86-64 本地机器码的 C++ 二进制程序，所有指令均直接由前端译码器从 DRAM 顺序拉取而不经过
+      L1i
+  answer:
+  - B
+  explanation: |-
+    理解 L1 分裂缓存（修正哈佛结构）与 L2/L3 统一缓存的层次分工，有助于避免盲目内联导致的“负优化”：
+
+    - **B 正确**：现代超标量流水线每个周期既要从指令流取指（Fetch），又要执行 `load`/`store` 访存（Memory）。将 L1 拆分为独立的 L1i（常为 32–64 KiB）与 L1d（常为 32–48 KiB），可以消除取指与数据读写之间的端口结构冒险（structural hazard），并且由于指令流极少被自修改，L1i 硬件可省略写回逻辑与脏位管理以降低延迟。但如果盲目强制内联或重度模板展开，导致热路径机器码体积超过 L1i 容量，就会引发高频 L1i miss，抵消甚至反超减少函数调用的收益。
+    - **A 错误**：L1i 只缓存指令字节，普通数据数组只能进入 L1d，无法借用 L1i 的空间来扩大数据缓存容量。
+    - **C 错误**：L1i 与 L1d 拥有各自独立的物理端口与访问路径，正是为了支持同周期并行取指与数据读写。
+    - **D 错误**：C++ 编译产物是本地机器指令，取指阶段正是重度依赖 L1i 缓存（Python 解释器本身也是 C 编译的本地指令，同样经过 L1i）。
+- id: architecture_016
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - set-associative
+  - conflict-miss
+  - cache-thrashing
+  - power-of-two-stride
+  - locality
+  difficulty: 3
+  title: 组相联缓存冲突失效（Conflict Miss）与 2 的幂次步长抖动
+  prompt: 某 CPU 核心的 L1d 缓存容量为 **`32 KiB`**、**8 路组相联（8-way set-associative）**、每条 cache line 为 **`64 B`**。某因子计算内核在紧致循环内同时顺扫
+    `16` 个独立且均按 `4096 B` 对齐的大数组同一偏移元素：`sum += a0[i] + a1[i] + ... + a15[i]`。虽然单次迭代只用到 16 个 `double`（远小于 32
+    KiB），但实测 L1d miss 率却暴涨。最准确的根因分析与工程缓解手段是：
+  options:
+  - key: A
+    text: 这是典型的容量失效（capacity miss），因为 16 个不同数组在一次循环内同时打开了 16 条独立硬件预取流，其瞬时活跃数据总量已经超过了 `32 KiB` L1d 的物理总容量，只能换用更大
+      L1d 的处理器
+  - key: B
+    text: '`32 KiB` 8 路组相联缓存按 `64 B` 行切分共有 512 个独立缓存组（set），相距 `4096 B` 的数组元素会哈希分散到不同缓存组，此次 L1d miss 飙升主要由 16
+      路并发循环边界分支预测失败引起'
+  - key: C
+    text: 现代处理器 L1d 采用 8 路组相联配合伪 LRU 替换策略，可在硬件层面化解常见 2 的幂次步长冲突，16 个 `4096 B` 对齐数组的活跃行会经硬件哈希重映射到空闲组而避免互相驱逐
+  - key: D
+    text: 该 L1d 仅含 64 个组（组索引占 bit `[11:6]`、周期 `4096 B`），16 个相距 `4096 B` 整数倍的地址全挤进同一 8 路组引发冲突失效；可错开起始偏移（如加 `64
+      B` 奇数倍填充）缓解
+  answer:
+  - D
+  explanation: |-
+    组相联缓存的**索引周期（way size = Cache 容量 / 路数）**是高性能数值计算中极易踩中的“2 的幂次步长悬崖”：
+
+    1. **组数与地址位划分**：
+       - 每条 cache line `64 B` → 块内偏移占低 **6 bit**（`[5:0]`）；
+       - 组数 $S = \frac{32768}{64 \times 8} = 64 = 2^6$ → 组索引（Set Index）占 **6 bit**（`[11:6]`）；
+       - 索引加偏移共 `12 bit`，对应周期 $2^{12} = 4096\text{ B} = 4\text{ KiB}$！
+    2. **冲突失效成因**：16 个数组起始地址相距 `4096 B` 整数倍，意味着对同一 `i`，`&a0[i], ..., &a15[i]` 的 `[11:6]` 完全相同，16 条 cache line 挤进同一个只有 **8 路** 的缓存组，其余 63 个组却完全闲置，引发持续抖动（thrashing）。
+    3. **工程解法**：错开各数组或二维矩阵行宽（例如行宽不为 2 的大幂次，而是额外填充 1–2 条 cache line），或改用融合结构体 / 分块减少单循环并发流数。
+
+    - **D 正确**：组数、地址位 `[11:6]`、4 KiB 混叠周期与缓解手段全部准确。
+    - **A 错误**：单轮活跃数据仅 $16 \times 64\text{ B} = 1\text{ KiB} \ll 32\text{ KiB}$，属于冲突失效而非容量失效。
+    - **B 错误**：512 是总 cache line 数（$32768 / 64$），除以 8 路后组数只有 **64** 个。
+    - **C 错误**：常规 L1d 为保证极低访问延迟（VIPT 直接按地址位 `[11:6]` 切片寻址），并不会把冲突行动态哈希重映射到其他空闲组；8 路组相联在同一组内活跃行超过 8 条时即发生冲突驱逐。
+- id: architecture_017
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - write-back
+  - write-through
+  - write-allocate
+  - rfo
+  - cache
+  difficulty: 2
+  title: Write-Back vs Write-Through 与 Write-Allocate（RFO）带宽开销
+  prompt: 现代通用 x86-64 CPU 的数据缓存普遍采用 **Write-Back（写回）+ Write-Allocate（写分配）** 策略。当量化回测程序连续清零或初始化一块 `2 GiB` 的全新大数组
+    `out[i] = 0.0`（远大于 L3 Cache）时，实测消耗的总主存（DRAM）带宽竟接近 **`4 GiB`** 而非直觉中的 `2 GiB`。对此现象及缓存写策略的解释，下列哪项**正确**？
+  options:
+  - key: A
+    text: Write-Allocate 在写未命中时须先从 DRAM 读入旧 `64 B` 缓存行（RFO），置脏驱逐时再写回 DRAM，造成“1 读 + 1 写”双倍流量；纯顺序大块初始化可用非临时流写（如
+      `movntpd`）绕过 RFO
+  - key: B
+    text: 这是因为现代 x86-64 CPU 的 L1/L2 数据缓存默认采用 Write-Through（写直达）策略，每次向数组写入 `8 B` 都会把整条 `64 B` 同步直刷进 L3 与 DRAM
+      两次，因此总带宽恰好翻倍
+  - key: C
+    text: Write-Back 策略在每次写入单个 `double` 元素后都会将修改立刻同步刷新到主存以保持多核可见性，不会在本地缓存行中合并对同一行的连续写入
+  - key: D
+    text: Write-Allocate 的含义是写未命中时直接将新数据旁路写入主存而不加载旧缓存行，不会引发从主存读取旧行的流量，实测带宽翻倍主要源于主存 ECC 校验与刷新周期开销
+  answer:
+  - A
+  explanation: |-
+    **Write-Allocate（写分配）引发的 RFO（Read For Ownership）读取流量**是内存带宽受限型（memory-bound）计算中经典的“写流量翻倍”现象：
+
+    - **A 正确**：现代 CPU 数据缓存默认是 **Write-Back + Write-Allocate**：
+      1. 写未命中时，缓存必须先把整条 `64 B` 从 DRAM 读入缓存（RFO），即使程序接下来马上要覆盖全部 64 字节！
+      2. 写入仅修改缓存行并标记为脏（Dirty），同一缓存行上的多次写入在缓存内合并；
+      3. 当该行被后续新数据驱逐时，再将脏行写回 DRAM。因此顺序初始化 `2 GiB` 往往消耗 `2 GiB 读 + 2 GiB 写 = 4 GiB` DRAM 带宽。使用 SIMD 非临时流写指令（Non-Temporal Store，如 `_mm256_stream_pd` / `movntpd`）可走写合并缓冲（Write-Combining Buffer）直接写回主存，跳过 RFO 读取且不污染缓存。
+    - **B 错误**：现代通用 CPU L1/L2/L3 普遍采用 **Write-Back** 而非 Write-Through，因为 Write-Through 会让高频局部写持续打满下级总线带宽。
+    - **C 错误**：这描述的是 Write-Through 的特征；Write-Back 恰恰会把对同一缓存行的多次修改合并在缓存中，延迟到替换或显式刷出时才写回。
+    - **D 错误**：写未命中时跳过缓存直接写主存的是 **No-Write-Allocate（非写分配）**，与 Write-Allocate 定义正好相反。
+- id: architecture_018
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - prefetcher
+  - pointer-chasing
+  - linked-list
+  - mlp
+  - cache
+  difficulty: 2
+  title: 硬件预取器、顺序扫描与链表指针追踪（Pointer Chasing）的 MLP 差异
+  prompt: 在订单簿或因子元数据遍历场景中，分别用连续数组 `std::vector<Node>` 与堆上随机分散分配的链表 `std::list<Node>` 存储 `100 万` 个节点（总体积远超 L3
+    Cache），均只执行一次顺序遍历求和。实测 `std::list` 慢了 10 倍以上。从 CPU 硬件预取器与内存级并行（MLP）视角来看，最核心的底层原因是：
+  options:
+  - key: A
+    text: '`std::list` 遍历时由于节点分布在堆上不连续的虚拟页中，每访问一个链表节点都要触发一次操作系统内核系统调用来重新解析物理指针地址，因此陷入内核态的开销占了总耗时的 90% 以上'
+  - key: B
+    text: 现代 CPU 的硬件流式预取器仅在识别连续整数数组时才会激活，一旦结构体内部包含 `double` 浮点字段或 `next`/`prev` 指针成员，硬件预取器会自动退化并降级关闭
+  - key: C
+    text: 连续数组步长规则，利于硬件预取且支持多路并发访存（高 MLP）；而链表 `p = p->next` 存在串行指针追踪依赖，硬件预取器无法预测下一跳，每次未命中只能串行承担完整 DRAM 延迟
+  - key: D
+    text: 连续数组之所以快一个数量级以上，是因为 `std::vector` 全部连续存放在 CPU 寄存器堆和 L1 静态区内部，而 `std::list` 的动态堆节点被操作系统强制存放在磁盘虚拟交换区中
+  answer:
+  - C
+  explanation: |-
+    理解 **Pointer Chasing（指针追踪）如何扼杀硬件预取与 MLP（Memory-Level Parallelism）**，就能明白为什么高性能 C++/高频交易极度厌恶 `std::list`、`std::map` 等基于分散节点的容器：
+
+    - **C 正确**：
+      1. **硬件预取器（Hardware Prefetcher）**：顺序扫描连续数组时，地址呈固定步长递增，L1/L2 流式预取器（stream/stride prefetcher）能准确提前将后续多条 cache line 拉入缓存，大部分访问在到达执行单元前就已命中；
+      2. **内存级并行（MLP）**：在连续数组中，循环可同时发射多个独立的缓存未命中请求并行填满 LFB（Line Fill Buffer）；而在链表 `p = p->next` 中，第 $k+1$ 个节点的地址必须等第 $k$ 个节点真正从 DRAM 返回（~60–100 ns）后才能算出，强串行依赖把并发在途访存数压成 **1**，吞吐直接暴跌一个数量级以上。
+    - **A 错误**：普通用户态解引用指针完全在硬件 MMU/Cache 中完成，不触发系统调用。
+    - **B 错误**：硬件预取器观测的是访存地址序列模式，不关心语言层面的字段类型。
+    - **D 错误**：100 万个节点远大于几十个物理寄存器，两者都存于内存（DRAM），差距源于空间局部性、硬件预取与 MLP。
+- id: architecture_019
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - loop-tiling
+  - cache-blocking
+  - cache-oblivious
+  - matrix-multiply
+  - locality
+  difficulty: 2
+  title: 循环分块（Loop Tiling）与缓存无关（Cache-Oblivious）算法原理
+  prompt: 在密集矩阵乘法 `C = A * B`（$N = 2048$，`double`）或大矩阵转置优化中，工程上广泛采用**循环分块（Loop Tiling / Blocking）**，学术与高性能库中也常采用递归分治的**缓存无关（Cache-Oblivious）**算法。关于这两种技术的核心原理，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 循环分块把活跃 $B \times B$ 子块留在 L1/L2 中充分复用，将主存流量由 $O(N^3)$ 降至 $O(N^3/\sqrt{M})$；缓存无关算法借递归分治无需硬编码缓存大小即可在各级缓存渐近最优
+  - key: B
+    text: 循环分块的核心提速来源是通过矩阵块重组把密集矩阵乘法的标量浮点乘加总运算次数从 $O(N^3)$ 数学化简为 $O(N^2)$，从而直接减少了近千倍的算术执行指令数
+  - key: C
+    text: 缓存无关（Cache-Oblivious）算法的设计哲学是故意绕开 L1/L2/L3 全部硬件缓存层次、强制所有读写直达 DRAM 主存，以此避免跨级缓存替换与多核一致性协议带来的额外复杂度
+  - key: D
+    text: 实施循环分块时，增大分块边长 $B$ 可扩大单块覆盖的数据范围并减少外层循环控制开销，因此将分块边长 $B$ 设为接近完整矩阵边长 $N$ 时，L1 Cache 时间局部性复用率最高
+  answer:
+  - A
+  explanation: |-
+    **Loop Tiling（Cache Blocking）** 与 **Cache-Oblivious（缓存无关）** 均以提升**时间局部性（Temporal Locality）**与**数据复用率**为核心：
+
+    - **A 正确**：
+      - **循环分块（Cache-Aware）**：挑选合适块大小 $B$（例如满足 $3 B^2 \cdot \text{sizeof(double)} \le \text{L1/L2 容量}$），使活跃子块稳居快速缓存中并被复用 $B$ 次，显著降低主存带宽压力（访存复杂度降为 $O(N^3 / \sqrt{M})$，$M$ 为缓存容量）；
+      - **缓存无关（Cache-Oblivious）**：通过递归切分矩阵（如递归四分块矩阵转置或递归矩阵乘），无论机器的 L1/L2/L3 具体多大，递归树总会在某一层自然落入该级缓存容量内并完整复用，无需针对每种 CPU 手动写死块尺寸（实际工程常在递归基例结合微小固定分块消减递归开销）。
+    - **B 错误**：分块只是重排访存与累加顺序，总乘加运算量依然是 $O(N^3)$（改变算术复杂度的是 Strassen 等代数算法）。
+    - **C 错误**（望文生义）：Cache-Oblivious 指的是“算法参数不显式依赖缓存大小 $M$ 与行长 $L$”，而非“不使用缓存”。
+    - **D 错误**：$B = N$ 就退化回未分块的原始循环；若 $B$ 过大导致活跃子块装不进 L1/L2 Cache，缓存复用率反而会断崖式下跌。
+- id: architecture_020
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_false_sharing_soa
+  tags:
+  - hot-cold-splitting
+  - aosoa
+  - data-layout
+  - cache-line
+  - locality
+  difficulty: 2
+  title: 热冷字段分离（Hot/Cold Splitting）与混合布局 AoSoA
+  prompt: 某风控撮合系统的标的配置表 `Instrument` 包含 5000 只标的，每条结构体总长 `512 B`：其中盘中每笔订单必查的仅 3 个热字段（`limit_up_px`、`limit_down_px`、`lot_size`，共
+    `24 B`），其余 `488 B` 均为盘后日志用的冷字段（如中文全称、发行日期、备注字符串等）。盘中热路径需高频按标的索引随机查询这 3 个热字段。下列优化方案中对 L1/L2 Cache 收益最大的是：
+  options:
+  - key: A
+    text: 实施热冷字段分离：将 `24 B` 热字段抽出为紧凑的 `InstrumentHot` 数组（总重约 `120 KiB` 可稳居 L2 且单次点查仅需 1 条 cache line），冷字段另存
+      `InstrumentCold` 数组
+  - key: B
+    text: 将结构体中所有冷热字段按字段名字母顺序重新排列并保持 `512 B` 完整结构体不变，编译器就能自动把 5000 只标的的热工作集压缩到 `120 KiB` 以内并装入 L2 Cache
+  - key: C
+    text: 给整个 `512 B` 结构体加上 `alignas(4096)` 让每只标的独占一个 `4 KiB` 虚拟内存页，使不同标的在硬件层面各自独占页表映射与缓存行空间，避免彼此发生缓存行污染
+  - key: D
+    text: 把连续数组重构为堆上按需分配的双向链表 `std::list<Instrument>`，因为链表遍历节点时硬件只在真正需要时才把结构体中的冷字段从磁盘动态加载进 L1 Cache
+  answer:
+  - A
+  explanation: |-
+    除了纯 AoS 与纯 SoA 之外，生产级 C++ 高频系统最常用的两招是 **热冷字段分离（Hot/Cold Splitting）** 与 **AoSoA（Array of Structures of Arrays）**：
+
+    - **A 正确**：原表总大小为 $5000 \times 512\text{ B} \approx 2.56\text{ MiB}$，每次随机访问一条记录虽只用 `24 B`，却把同行的冷字节拖进缓存并迅速撑爆 L1d（32–48 KiB）与 L2（256 KiB–1 MiB）。将热字段剥离成紧凑的 `InstrumentHot`（24 B 或 32 B 对齐），总热工作集瞬间缩小 **16–21 倍** 至约 `120–160 KiB`，轻松稳居 L2 Cache，且单次点查 3 个热字段仍只需 1 条 cache line（避免纯 SoA 点查 3 个独立数组拖入 3 条 cache line 与额外 TLB 项）！
+    - **B 错误**：字段仍留在同一 `512 B` 结构体里，5000 条记录跨越的地址空间仍是 `2.56 MiB`，大量 cache line 空间依旧被冷字段占据。
+    - **C 错误**：每只标的独占 `4 KiB` 页会让总工作集暴涨到 `20 MiB` 且消耗 5000 个 TLB 表项，引发严重的 TLB thrashing。
+    - **D 错误**：链表节点仍含完整 `512 B` 结构体，且增加了指针追踪和堆碎片，只会更慢。
+- id: architecture_021
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - branch-prediction
+  - pipeline
+  - likely-unlikely
+  - btb
+  - architecture
+  difficulty: 2
+  title: 分支误预测惩罚周期、间接跳转与 [[likely]] 提示的真实作用
+  prompt: 在现代超标量乱序 CPU 上调优 C++ 低延迟订单解析路径时，工程师使用 C++20 的 `[[likely]]` / `[[unlikely]]`（或 GCC `__builtin_expect`）标注条件分支，并注意到虚函数多态分派偶尔出现较高分支误预测率。关于分支预测惩罚、`[[likely]]`
+    及间接分支，下列判断**正确**的是：
+  options:
+  - key: A
+    text: '`[[likely]]` 会在机器码层面动态改写 CPU 硬件分支预测器（TAGE/PHT）的内部状态机权重，使得原本 50%/50% 随机分布的条件判断也能迅速收敛到 99% 以上的硬件预测准确率'
+  - key: B
+    text: 现代超标量乱序 CPU 发生一次分支预测失败仅额外损耗 1 个时钟周期，因此即便热循环内部的条件分支预测失败率高达 40%，也几乎不会对总执行耗时产生可观测影响
+  - key: C
+    text: 一次分支误预测约耗 15–20 周期；`[[likely]]` 主要优化冷热基本块布局以利 L1i 而非修正随机分支；且虚函数等间接跳转依赖 BTB 预测目标，多类型随机交替调用时同样易误预测
+  - key: D
+    text: 虚函数多态分派通过虚表（vtable）间接取出函数指针后执行非条件跳转，由于不涉及真假条件判断，CPU 前端无需动用分支预测器，也不会发生间接目标误预测冲刷惩罚
+  answer:
+  - C
+  explanation: |-
+    理清**编译期静态提示（`[[likely]]`）**与**运行期硬件动态分支预测（PHT/TAGE/BTB）**的边界，避免常见误用：
+
+    - **C 正确**：
+      1. **惩罚量级**：现代深流水线乱序 CPU（14–20+ 级）一次误预测需丢弃 ROB 中所有推测指令并重取指，典型代价约 **15–20 cycles**（若误预测路径还触发了无关数据预取/缓存污染，代价更高）；
+      2. **`[[likely]]` 的真相**：主流 x86-64/ARM64 CPU 基本忽略静态预测提示位，由硬件动态预测器（如 TAGE）自主学习；`[[likely]]`/`[[unlikely]]` 的真正价值在于**基本块代码排布（Code Layout）**——让热路径直线 fall-through 执行、把极罕见的错误处理分支挪到函数末尾，从而避免热路径发生 taken branch 并显著提升 **L1i 指令缓存密度**；
+      3. **间接分支（虚函数/函数指针）**：目标地址在运行期才确定，若数组里随机混杂多种派生类对象，硬件间接分支预测器（Indirect Branch Predictor / BTB）频繁猜错目标地址，同样付出 15–20 周期冲刷代价（低延迟常用 CRTP 静态多态或按类型分组批处理规避）。
+    - **A 错误**：`[[likely]]` 改变不了随机输入的熵，50% 随机分支照样高误预测，须改无分支（`CMOV`/位运算）。
+    - **B 错误**：误预测惩罚约 15–20 周期，远非 1 周期，在每迭代仅数周期的紧致循环里可令耗时膨胀数倍。
+    - **D 错误**：虚函数属于**间接分支（indirect jump/call）**，目标地址不固定，比直接条件分支更依赖动态目标预测，随机多态时极易误预测。
+- id: architecture_022
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - simd
+  - avx2
+  - horizontal-reduction
+  - alignment
+  - intrinsics
+  difficulty: 3
+  title: SIMD 水平归约（Horizontal Reduction）与对齐/非对齐向量加载
+  prompt: 工程师使用 AVX2 Intrinsics 手写长度为 `N = 100000` 的 `double` 数组点积 `dot(a, b)`。关于向量累加与水平归约（horizontal reduction）写法以及
+    `_mm256_load_pd`（对齐加载）与 `_mm256_loadu_pd`（非对齐加载）的差异，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 应在每次循环迭代内部调用 `_mm256_hadd_pd` 把 4 个 `double` 通道实时归约并累加到标量 `sum`，因为跨通道水平归约指令可减少向量寄存器占用，延迟与吞吐优于竖直向量加
+      `_mm256_add_pd`
+  - key: B
+    text: 在 x86-64 架构上，对仅 8 字节对齐（非 32 字节对齐）的指针调用 `_mm256_load_pd` 时，微架构解码器会自动将其透明降级为 `vmovupd` 非对齐读取，仅略增延迟而不会触发硬件异常
+  - key: C
+    text: 使用非对齐加载指令 `_mm256_loadu_pd` 时，即便运行时传入的地址恰好满足 32 字节对齐，现代 Intel/AMD CPU 仍会按保守非对齐路径将其拆分为两次 128-bit 加载，导致向量吞吐减半
+  - key: D
+    text: 应在循环内保持 4 通道竖直向量累加，仅在循环外执行一次水平归约；且 `_mm256_load_pd` 强制要求 32 字节对齐（否则触发异常），而现代 CPU 上 `_mm256_loadu_pd`
+      未跨缓存行时几乎零额外开销
+  answer:
+  - D
+  explanation: |-
+    手写或评审 AVX2/AVX-512 向量化核心代码的两条黄金准则：**“循环内全竖直、循环外一次性水平归约”** 与 **“认清对齐指令陷阱”**：
+
+    - **D 正确**：
+      1. **竖直累加 + 尾部单次水平归约**：SIMD 最擅长跨通道独立的竖直运算（`vfmadd231pd` / `vaddpd`，吞吐可达每周期 2 条）；而跨通道水平操作（`vhaddpd`、跨 128-bit lane 的 `vextractf128`）延迟高、端口受限且在循环内引入标量依赖链。正确姿势是在循环内用 1 个或多个 `__m256d` 向量累加器并行累加，跳出主循环后再做一次跨 lane 水平求和；
+      2. **对齐 vs 非对齐加载**：`_mm256_load_pd` 对应 `vmovapd`，若地址非 32 字节对齐会直接触发 `#GP` 通用保护异常（Linux 下表现为 `SIGSEGV`）；而 `_mm256_loadu_pd`（`vmovupd`）在现代微架构（Haswell/Zen 以后）上，只要实际地址对齐或未跨越 `64 B` cache line 边界，延迟和吞吐与 `vmovapd` 几乎完全一致，仅在跨 cache line 时多出 split-load 代价。
+    - **A 错误**：循环内反复做水平归约彻底破坏了 SIMD 并行吞吐并拉长循环依赖链，是最典型的初学者反模式。
+    - **B 错误**：`vmovapd`（`_mm256_load_pd`）硬件强制检查 32 字节对齐，传入 8 字节对齐地址直接崩溃。
+    - **C 错误**：这是十余年前老架构（Nehalem/Penryn 时代）的过时认知；现代 x86 上 `vmovupd` 访问对齐地址时与 `vmovapd` 同速。
+- id: architecture_023
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - out-of-order
+  - ilp
+  - register-renaming
+  - latency-hiding
+  - rob
+  difficulty: 3
+  title: CPU 乱序执行（OoO）、寄存器重命名与多累加器突破浮点延迟链
+  prompt: 假设某乱序执行（Out-of-Order）CPU 上双精度浮点加法指令 `vaddsd` 的**延迟（Latency）为 4 个周期**，但**吞吐（Throughput）为每周期可发射 2 条独立加法**。对纯标量数组求和循环
+    `for (i) s += a[i];`，即使所有数据均已常驻 L1 Cache 且无分支误预测，单累加器写法每 4 个周期也只能完成 1 次加法；将其改为 4 个独立累加器 `s0, s1, s2, s3`
+    展开累加后，速度竟立刻翻了近 4 倍。这一现象的底层微架构机理是：
+  options:
+  - key: A
+    text: 改为 4 个累加器后，CPU 硬件调度前端会自动把单线程循环拆分并透明分发到 4 个独立的物理 CPU 核心上同步并行执行，从而直接获得接近 4 倍的多核并行加速
+  - key: B
+    text: 乱序 CPU 可用寄存器重命名消除假依赖，但无法突破单变量 `s` 的 4 周期 RAW 真依赖链；拆成 4 条独立累加链后可同时填满多条流水化加法单元，充分释放单核 ILP
+  - key: C
+    text: 单累加器之所以慢了近 4 倍，是因为 x86-64 架构只提供 1 个通用标量浮点寄存器，必须每次循环把 `s` 写回 DRAM 主存再重新载入，拆成 4 个变量反而绕开了该寄存器数量限制
+  - key: D
+    text: 现代乱序执行 CPU 的重排序缓冲（ROB）只对普通整数算术指令生效，所有双精度浮点指令都必须严格按程序顺序逐条等待前一条完成退休（retire）后才能开始发射下一条
+  answer:
+  - B
+  explanation: |-
+    区分执行单元的 **延迟（Latency）** 与 **吞吐（Reciprocal Throughput）**，并用多累加器打破 **RAW 循环携带真依赖链**，是榨干现代乱序超标量 CPU 性能的核心技巧：
+
+    - **B 正确**：
+      - 现代 OoO CPU 内部拥有**寄存器重命名（Register Renaming）**（消除写后读/写后写假依赖 WAR/WAW）、**保留站/调度器（Scheduler）**与 **重排序缓冲（ROB，维护按序提交退休）**，能够从指令窗口里挑出彼此独立的指令并行发射给多个流水化执行端口；
+      - 但单累加器 `s = s + a[i]` 构成长度为 $N$ 的**真数据依赖（RAW）链**，前一次 `vaddsd` 4 个周期后才产出新 `s`，后续加法只能干等，吞吐被死死卡在 `0.25 ops/cycle`（尽管硬件峰值吞吐是 `2 ops/cycle`，浪费了 7/8 算力！）；
+      - 拆成 `s0..s3`（或 8 个累加器，匹配 `Latency × Throughput = 4 × 2 = 8`）后，多条独立依赖链在单核多条流水线内重叠推进，充分隐藏加法延迟！
+    - **A 错误**：指令级并行（ILP）全部发生在**单个 CPU 核心内部**的多个执行端口，不涉及多核线程分发。
+    - **C 错误**：x86-64 拥有 16 个（AVX-512 为 32 个）架构 XMM/YMM 寄存器以及上百个底层物理重命名寄存器，`s` 始终留在寄存器中。
+    - **D 错误**：现代 OoO CPU 同样对浮点与 SIMD 指令执行乱序发射与流水化执行，只需指令间无真依赖即可并行飞行。
+- id: architecture_024
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - ieee754
+  - subnormal
+  - denormal
+  - ftz
+  - daz
+  - floating-point
+  difficulty: 3
+  title: IEEE-754 次正规数（Subnormal / Denormal）性能悬崖与 FTZ/DAZ
+  prompt: 某量化高频信号模块对全市场数千只股票维护一个实时指数衰减因子 `state = 0.95 * state + signal`。盘中某些长时间无新信号（`signal == 0.0`）的停牌标的在运行一段时间后，整个循环的单次耗时突然**暴涨
+    20 倍以上**，但 CPU 缓存命中率、内存占用和循环次数均无任何变化。这一极具迷惑性的性能悬崖最可能的根因及典型工程对策是：
+  options:
+  - key: A
+    text: '`state` 不断乘以 `0.95` 后最终向上溢出为 `+inf`，而 IEEE-754 标准强制规定处理器遇到 `+inf` 参与乘法时必须立刻触发硬件陷阱陷入操作系统内核用软件模拟执行'
+  - key: B
+    text: '`state` 衰减跌入 IEEE-754 次正规数（Subnormal / Denormal）区间，许多 CPU 触发耗时数十至上百周期的微码辅助；可通过极小值归零或审慎开启 MXCSR 的
+      FTZ/DAZ 缓解'
+  - key: C
+    text: 当 `double` 数值幅值持续缩小跌破 $10^{-300}$ 时，x86-64 浮点单元会将其动态提升至 80 位扩展精度（x87）并触发频繁的寄存器栈溢出换出，导致计算延迟陡增
+  - key: D
+    text: 在循环内更新前调用 `std::abs(state)` 会触发浮点流水线隐式规格化以避免进入次正规数区间；若改用 MXCSR 开启 FTZ/DAZ 位，则可将 `double` 的有效尾数精度扩展至
+      64 bit
+  answer:
+  - B
+  explanation: |-
+    **Denormal / Subnormal Slowdown（次正规数性能断崖）**是音频 DSP、数值仿真与量化高频信号衰减（EWMA / IIR 滤波器）中最著名的隐藏延迟地雷：
+
+    - **B 正确**：
+      - IEEE-754 binary64 正规数最小正值为 $2^{-1022} \approx 2.225 \times 10^{-308}$。当 `state` 不断乘 `0.95` 跌入 $(0, 2^{-1022})$ 时，为实现“渐进下溢（gradual underflow）”，其指数域变为全 `0`、尾数不再带隐含前导 `1`，成为**次正规数（Subnormal / Denormal）**；
+      - 许多主流 x86 处理器为简化常规快速浮点执行单元，遇到次正规输入或输出时会触发 **FP Assist（微码陷入/流水线冲刷）**，单条乘加指令延迟可从 3–4 周期暴涨至 100+ 周期！
+      - **工程对策**：① 在业务层对极小值做阈值归零（如 `if (std::abs(state) < 1e-30) state = 0.0;`），语义透明且无全局副作用；② 在可控的数值计算线程内通过设置 x86 MXCSR 寄存器的 **FTZ（Flush-To-Zero）** 与 **DAZ（Denormals-Are-Zero）** 位将次正规数直接视为 `0.0`（注意：这会略微偏离严格 IEEE-754 渐进下溢标准，且在共享库加载时需小心不要误污染其他模块）。
+    - **A 错误**：乘以 `0.95` 是向 `0` 下溢（underflow）而非向 `+inf` 上溢，且 `+inf` 运算通常不需陷入 OS 内核。
+    - **C 错误**：x86-64 标量 `double` 运算在 SSE/AVX 单元内执行，硬件不会因数值极小自动切换回 x87 80 位扩展精度；性能断崖源于跌破 $2^{-1022}$ 进入次正规数触发的微码辅助。
+    - **D 错误**：`std::abs` 只清除符号位，既不会规格化指数也不会消除次正规数；且 FTZ/DAZ 是以**牺牲极小范围渐进下溢精度**（直接刷零）换取确定性硬件全速，而非扩展尾数精度。
+- id: architecture_025
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - ieee754
+  - nan
+  - signed-zero
+  - floating-point
+  - sorting
+  difficulty: 2
+  title: IEEE-754 的 NaN 比较语义、Payload 与有符号零（-0.0 == +0.0）
+  prompt: 在量化因子清洗和跨语言二进制序列化中，IEEE-754 浮点特殊值 **`NaN`** 与 **`-0.0` / `+0.0`** 经常引发隐蔽 Bug。关于它们的标准行为，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 在 IEEE-754 标准中，任意两个 `NaN` 使用 `==` 比较均返回 `true` 且在偏序关系中小于所有有限浮点数，因此包含 `NaN` 的因子数组可直接传给默认 `std::sort`
+      按升序安全归类到数组头部
+  - key: B
+    text: '`-0.0` 与 `+0.0` 在内存中对应的 64 位 IEEE-754 比特编码均为全零，两者除数值相等比较返回 `true` 外，计算 `1.0 / -0.0` 与 `1.0 / +0.0`
+      的结果也均为 `+inf`'
+  - key: C
+    text: IEEE-754 标准只定义了一种固定的 `NaN` 比特模式（64 位全 `1`），因此无法区分 quiet/signaling NaN，也不可能在 `NaN` 的尾数位中携带任何自定义 payload（如
+      NaN-boxing 标签）
+  - key: D
+    text: '`-0.0 == +0.0` 为 `true` 但符号位不同（`1.0 / -0.0 == -inf`）；含 `NaN` 的有序/相等比较皆为 `false`（直接 `std::sort` 破坏严格弱序致
+      UB），且 `NaN` 非零尾数可承载 payload'
+  answer:
+  - D
+  explanation: |-
+    精准掌握 IEEE-754 特殊值（`±0.0`、`±inf`、`qNaN`/`sNaN`）的比特与运算语义：
+
+    - **D 正确**：
+      1. **有符号零**：`+0.0`（`0x0000...0000`）与 `-0.0`（`0x8000...0000`）在数值比较上 `==` 返回 **`true`**，但在按位哈希（如 `std::bit_cast` 做 key）、`std::signbit()` 以及 `1.0 / x`（分别得到 `+inf` 与 `-inf`）时行为截然不同！
+      2. **`NaN` 语义与 Payload**：指数全 `1` 且尾数**非全 `0`** 即为 `NaN`（尾数最高位通常区分 quiet NaN 与 signaling NaN，其余尾数位可存储自定义 payload，LuaJIT / JS 引擎的 NaN-boxing 正利用此特性）。标准规定 `NaN` 与一切值（包括自身）做 `==`、`<`、`>`、`<=`、`>=` 均返回 **`false`**（唯 `!=` 返回 `true`）。若把含 `NaN` 的数组直接传给 `std::sort`，由于 `!(nan < x)` 且 `!(x < nan)` 破坏了严格弱序的等价传递性，极易引发越界崩溃（UB）！
+    - **A 错误**：`NaN == NaN` 为 `false`，且 `NaN` 破坏 `std::sort` 的严格弱序前提。
+    - **B 错误**：`-0.0` 符号位为 `1`，`+0.0` 符号位为 `0`，二进制编码不同，且 `1.0 / -0.0 = -inf`。
+    - **C 错误**：binary64 中 `NaN` 有多达 $2^{53} - 2$ 种合法比特编码（含符号位与 52 位非零尾数），广泛用于 payload 编码。
+- id: architecture_026
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - kahan-summation
+  - floating-point
+  - numerical-stability
+  - rounding-error
+  - fast-math
+  difficulty: 2
+  title: Kahan 补偿求和算法消除长序列浮点累加漂移
+  prompt: |-
+    某回测引擎需对 `1000 万` 笔微小单笔收益率（量级约 $10^{-6}$）进行累计求和。直接用单精度 `float`（或在大基数下用 `double`）逐项累加 `sum += x[i]` 时，由于舍入误差不断堆积，结果相对误差随项数 $N$ 线性增长。采用 **Kahan 补偿求和（Kahan Compensated Summation）**：
+
+    ```cpp
+    double sum = 0.0, c = 0.0;
+    for (double x : xs) {
+        double y = x - c;
+        double t = sum + y;
+        c = (t - sum) - y;
+        sum = t;
+    }
+    ```
+
+    关于该算法的原理与编译选项注意事项，下列说法**正确**的是：
+  options:
+  - key: A
+    text: 该算法在运行时动态维护扩展尾数数组保存每步低位进位残差，把浮点串行累加转为高精度分块累加，代价是引入 $O(N)$ 额外堆内存分配与显著的缓存带宽开销
+  - key: B
+    text: 由于表达式 `((sum + y) - sum) - y` 在代数化简后等于 `0`，在严格遵循 IEEE-754 舍入规则的硬件执行下变量 `c` 同样保持为 `0.0`，该算法仅通过增加依赖链防止编译器重排而起效
+  - key: C
+    text: 利用 `(t - sum) - y` 捕获本轮舍入丢失的低位残差存于 `c` 供下轮补偿，仅用 $O(1)$ 空间把最坏误差界从 $O(N\varepsilon)$ 压至约 $O(\varepsilon)$，但需禁用
+      `-ffast-math`
+  - key: D
+    text: Kahan 补偿求和仅适用于各项严格为正且预先按幅值降序排列的输入序列，一旦数组中出现正负收益率交替抵消，变量 `c` 的符号翻转会导致补偿项失真并引发 `NaN` 或误差发散
+  answer:
+  - C
+  explanation: |-
+    **Kahan 补偿求和**（以及改良版 Neumaier 求和、成对求和 Pairwise Summation）是量化数值计算与科学计算库（如 NumPy 的成对求和）中抑制大数吃小数漂移的经典利器：
+
+    - **C 正确**：
+      1. **工作原理**：当 `sum` 很大而 `y` 很小时，`t = sum + y` 会把 `y` 的低位截断舍入；紧接着 `(t - sum)` 精确算出了刚才真正被吸收进 `sum` 的那部分高位值，于是 `c = (t - sum) - y` 就拿到了被吞掉的负低位残差（仅占 1 个额外标量 `O(1)` 空间），下一轮 `y = x - c` 把欠下的低位补回来！这使相对误差上界从普通串行累加的 $O(N \varepsilon)$ 骤降至近似与 $N$ 无关的 $O(2\varepsilon + O(N\varepsilon^2))$；
+      2. **编译优化大坑**：如果在 GCC/Clang 开启 **`-ffast-math`**（包含 `-fassociative-math`），编译器会按实数结合律把 `((sum + y) - sum) - y` 直接代数化简成 `0.0`，悄悄把整个 Kahan 补偿删光！必须避免在 Kahan 求和编译单元开启破坏结合律的激进浮点优化。
+    - **A 错误**：Kahan 求和仅使用常数个局部浮点变量（`sum, c, y, t`，空间复杂度 $O(1)$），不分配扩展尾数缓冲数组或 $O(N)$ 堆内存。
+    - **B 错误**：实数域上为 0，但在有限精度 IEEE-754 浮点下 `(t - sum) - y` 恰恰是非零的舍入残差本身，这正是补偿精度的核心来源。
+    - **D 错误**：Kahan 求和完全支持正负数混合输入且不会因此产生 `NaN`（当新加项绝对值可能远大于当前 `sum` 时，Neumaier 变体表现更稳健）。
+- id: architecture_027
+  type: single_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - alignment
+  - packed-struct
+  - strict-aliasing
+  - memcpy
+  - binary-protocol
+  difficulty: 2
+  title: 二进制行情解包中的结构体对齐、packed 陷阱与 memcpy 规范写法
+  prompt: 某交易所 UDP 原始二进制行情包存放在字节数组 `const uint8_t* buf` 中，偏移 `3` 字节处紧接着一个 8 字节小端无符号时间戳 `uint64_t`。工程师甲直接写 `auto
+    ts = *reinterpret_cast<const uint64_t*>(buf + 3);`，工程师乙使用 `uint64_t ts; std::memcpy(&ts, buf + 3, sizeof(ts));`。关于这两种解包方式及
+    `__attribute__((packed))` 的工程陷阱，下列判断**正确**的是：
+  options:
+  - key: A
+    text: 强转解引用同时违反 C++ 严格别名与 8 字节对齐（属 UB，优化后可崩）；`std::memcpy` 完全合标且在 `-O2` 下被内联为单条加载指令，零调用开销
+  - key: B
+    text: 工程师乙调用 `std::memcpy` 在运行时需跳转至外部 libc 共享库例程并逐字节执行通用拷贝循环，因此在高频 UDP 解包热路径中比指针强转解引用多出显著函数调用与栈帧开销
+  - key: C
+    text: 为外层协议结构体标注 `__attribute__((packed))` 后，取其内部未对齐成员地址 `&pkt->ts` 并传给接收普通 `uint64_t*` 的函数，编译器会自动传播非对齐属性从而规避未对齐解引用
+      UB
+  - key: D
+    text: 在 x86-64 平台上，由于 CPU 原生支持非对齐标量加载，通过 `reinterpret_cast` 解引用未对齐 `uint64_t*` 在 C++ 标准下属于良定义行为，编译器也不会将其合并优化为要求
+      16 字节对齐的向量加载指令
+  answer:
+  - A
+  explanation: |-
+    在低延迟二进制协议解析（UDP 行情、pcap、文件头）中，**`std::memcpy`（或 C++20 `std::bit_cast`）** 才是既零开销又零 UB 的黄金范式：
+
+    - **A 正确**：
+      - 直接 `reinterpret_cast<const uint64_t*>(buf + 3)` 并解引用踩中两大 C++ UB：① 违反 **Strict Aliasing**（通过非 `char`/`std::byte` 的无关类型指针访问对象）；② 违反 **Alignment**（`uint64_t` 通常要求 8 字节对齐，若编译器假定该指针已对齐而自动合成为要求 16 字节对齐的 SSE `movdqa` 指令，甚至在 x86-64 上都会直接 `SIGSEGV`！）；
+      - 而 `std::memcpy(&ts, buf + 3, sizeof(ts))` 合法按字节拷贝进自然对齐的局部变量 `ts`，GCC/Clang/MSVC 在 `-O2` 下会把定长 8 字节 `memcpy` 优化成单条寄存器加载指令（无任何函数调用），同时可配合 `std::byteswap` / `be64toh` 安全处理字节序。
+    - **B 错误**：现代编译器把定长小 `memcpy` 视为内置原语（intrinsic），直接降级为单条 CPU 加载/存储指令，绝不会产生库函数调用或内核校验。
+    - **C 错误**：取出 `packed` 结构体成员的地址 `&pkt->ts` 会丢失 `packed` 对齐属性（GCC/Clang 对此会报 `-Waddress-of-packed-member` 警告），传给普通 `uint64_t*` 函数后解引用同样是未对齐访问 UB！
+    - **D 错误**：硬件宽容不等于 C++ 编译器不按标准做优化假设！GCC/Clang 常利用“未发生未对齐 UB”的假设生成对齐 SIMD 加载（如 `movaps`/`movdqa`），导致 x86-64 线上一样崩成 `SIGSEGV`。
+- id: architecture_028
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - cache
+  - set-associative
+  - address-bits
+  - architecture
+  difficulty: 3
+  title: CPU 缓存 3C 失效模型与组相联地址位拆解
+  prompt: 考虑一块采用物理索引/物理标记、总容量 `64 KiB`、**8 路组相联**、每条 cache line `64 B` 的缓存（48-bit 物理地址空间）。关于其地址位切分以及缓存失效的经典
+    **3C 模型（Compulsory / Capacity / Conflict）**，以下说法**正确**的有：
+  options:
+  - key: A
+    text: 该缓存共有 $64\text{ KiB} / (64\text{ B} \times 8) = 128$ 个组（Set），因此地址中块内偏移占低 `6 bit`（`[5:0]`），组索引占 `7
+      bit`（`[12:6]`），标记位（Tag）占高 `35 bit`（`[47:13]`）
+  - key: B
+    text: 强制失效（Compulsory / Cold Miss）指程序首次访问从未加载过的缓存行时必然发生的失效，即便缓存容量无限大也无法凭空消除（但可通过预取提前掩盖延迟）
+  - key: C
+    text: 在保持缓存总容量 `64 KiB` 与行长 `64 B` 不变的前提下，把 8 路组相联改为直接映射（1 路）可使组数增至 1024 组，从而减少地址冲突失效（Conflict Miss）并降低容量失效
+  - key: D
+    text: 当程序活跃工作集小于 `64 KiB`，但多个高频访问地址因组索引位相同反复挤占同一组导致驱逐，属于冲突失效（Conflict Miss），增大相联度或调整数据步长填充均可缓解
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    将组相联缓存的地址切分公式与 3C 失效分类精准对应起来：
+
+    - **A 正确**：行长 `64 B` = $2^6$ → Offset 占 **6 bit**；组数 $S = \frac{65536}{64 \times 8} = 128 = 2^7$ → Set Index 占 **7 bit**；48 位物理地址减去 $6 + 7 = 13$ 位，剩余 **35 bit** 全部为 Tag（同时说明索引周期为 $2^{13} = 8\text{ KiB}$）。
+    - **B 正确**：强制失效（冷失效）是数据第一次进入缓存时的必经过程，增大容量或相联度都不能减少首次访问的冷失效次数，工程上只能靠顺序局部性（增大行内有效元素复用）和硬件/软件预取来隐藏其延迟。
+    - **D 正确**：工作集未超总容量却因哈希映射到同一组而互相踢出，正是冲突失效；提高路数（相联度）或错开 2 的幂次对齐步长都是标准对策。
+    - **C 错误**：方向说反了！虽然改为直接映射（1 路）确实让组数增至 1024，但每组仅剩 1 个槽位，只要两个热地址落到同组就会立刻互相驱逐，**冲突失效反而显著加剧**；且总容量不变无法减少容量失效（Capacity Miss）。
+- id: architecture_029
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_cache_locality
+  tags:
+  - write-back
+  - non-temporal
+  - prefetch
+  - cache-pollution
+  - locality
+  difficulty: 3
+  title: 缓存写策略、非临时流写（Non-Temporal Store）与软件预取权衡
+  prompt: 在调优大规模量化历史数据批处理与高吞吐内存拷贝内核时，关于缓存写策略、非临时写指令（如 x86 `_mm256_stream_pd`）以及软件预取（如 `__builtin_prefetch`），以下判断**正确**的有：
+  options:
+  - key: A
+    text: 当程序需要顺序写满一块远大于 L3 Cache、且写入后短期内不会再读回的超大输出数组时，采用非临时写指令（Non-Temporal Store）可绕过缓存写分配（避免 RFO 读主存流量）并防止冲刷掉
+      L1/L2/L3 中宝贵的热缓存数据
+  - key: B
+    text: 若刚写入的输出数组紧接着在下一阶段就会被高频读取，采用非临时流写指令仍优于普通写回缓存，因为它能借由写合并缓冲区将数据预装入 L1d 并避免 RFO 读流量
+  - key: C
+    text: 在循环中插入软件预取（`__builtin_prefetch`）时，将预取提前量 `k` 设得尽可能大（如提前数千步）有助于充分掩盖 DRAM 延迟，因为预取提示指令不占用缓存容量与发射端口
+  - key: D
+    text: 使用非临时流写指令向共享内存写入数据后，若另一核心准备读取该结果，通常需要插入 `sfence`（或更强同步原语）确保弱序写合并缓冲区中的流写操作全局可见
+  answer:
+  - A
+  - D
+  explanation: |-
+    非临时写（Non-Temporal Store）与软件预取都是“精准外科手术式”的缓存调优工具，用对了显著提速，用错了反致性能倒退：
+
+    - **A 正确**：常规 Write-Allocate 写超大数组既产生双倍 DRAM 流量（先 RFO 读再写回），又把整个 L3 Cache 洗成一次性脏数据；非临时写经由 Write-Combining Buffer 攒满一整条 cache line 后直接写回主存，一举两得（省一半 DRAM 带宽 + 零缓存污染）。
+    - **D 正确**：x86 的 `movnt*` 属于弱序（weakly-ordered）写操作，不在普通 TSO `StoreStore` 强序保护范围内，跨核发布结果前必须配合 `sfence` 刷出写合并缓冲。
+    - **B 错误**：非临时写恰恰**绕过了 L1/L2/L3 缓存**直接落往 DRAM；如果数据随后马上要被读回，立刻就会遭遇代价高昂的 DRAM 读取未命中，性能远差于留在 L1/L2 的普通 Write-Back 写！
+    - **C 错误**：软件预取仅在间接跳转等硬件预取器失效的场景有价值，且提前量 `k` 必须恰当：过小来不及隐藏 DRAM 延迟，**过大（如 10000 步）会把尚在使用的热缓存行提前踢出，严重污染 L1d/L2 并浪费取指与访存端口**！
+- id: architecture_030
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - out-of-order
+  - rdtsc
+  - lfence
+  - speculative-execution
+  - microbenchmark
+  difficulty: 3
+  title: 乱序执行、推测执行副作用与 rdtsc 精准微基准计时
+  prompt: 在现代超标量乱序执行（OoO）与推测执行（Speculative Execution）处理器上开展纳秒级微基准测试与底层安全评估时，下列判断**正确**的有：
+  options:
+  - key: A
+    text: 在 x86-64 上直接用两次裸 `rdtsc` 包裹一段极短待测代码测量纳秒级周期数时，由于乱序执行引擎可能把 `rdtsc` 提前或推迟到待测指令内部执行导致计时失真，规范做法是在起始处配合
+      `lfence; rdtsc`、结束处配合 `rdtscp; lfence` 序列化指令流
+  - key: B
+    text: 乱序执行处理器虽然在内部乱序发射与执行独立指令，但通过重排序缓冲（ROB）保证最终对架构寄存器和内存可见状态的提交（Commit / Retire）以及精确异常处理仍严格维持程序逻辑顺序
+  - key: C
+    text: 当推测执行走入错误分支时，CPU 会丢弃所有错误的架构寄存器和内存写入结果，但推测期间已经触发的数据加载可能仍残留在 CPU 缓存状态中，这正是 Spectre 等微架构侧信道攻击的物理基础
+  - key: D
+    text: 借助乱序执行引擎中的寄存器重命名机制，处理器可将存在写后读依赖的 `r2 = r1 + 1; r3 = r2 * 2;` 重命名为两个不同物理寄存器并在同一周期并行发射执行
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    深入理解现代 CPU 的 **“外部按序（In-Order Commit）、内部乱序（Out-of-Order Execution）、跨分支推测（Speculative Execution）”** 三重机制：
+
+    - **A 正确**：裸 `rdtsc` 不是序列化指令，OoO 引擎可能提前执行第二个 `rdtsc` 或把第一个 `rdtsc` 拖后，测出偏小甚至失真的周期数；Intel 官方计时白皮书推荐使用 `lfence` + `rdtsc`（起点）与 `rdtscp` + `lfence`（终点）严格框定被测代码窗口。
+    - **B 正确**：ROB（Reorder Buffer）像传送带一样按原始程序顺序退休指令；即使后面乱序执行的代码先触发了异常（如除零），也必须等到它排到 ROB 队头确认没有被前面分支取消时才真正抛出，从而维持“精确异常”语义。
+    - **C 正确**：推测执行失败后虽回滚了架构可见状态（寄存器/内存），却不会回滚微架构副作用（如 L1d Cache 驻留行、分支预测表状态），攻击者可通过探测缓存访问延迟（Flush+Reload）旁路还原受保护内存字节。
+    - **D 错误**：寄存器重命名只能消除假依赖（WAR/WAW），无法绕开真数据依赖（RAW：`r3` 依赖 `r2` 算出的值），因此在 `r2` 产出前无法并行计算 `r3`。
+- id: architecture_031
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_branch_simd
+  tags:
+  - simd
+  - avx2
+  - avx512
+  - fast-math
+  - gather
+  difficulty: 3
+  title: SIMD 向量化工程实战：掩码无分支、浮点重结合约束与 Gather 代价
+  prompt: 在将量化因子横截面统计与条件过滤逻辑向量化（AVX2 / AVX-512）的过程中，关于编译器自动向量化约束与 SIMD 指令性能特征，以下说法**正确**的有：
+  options:
+  - key: A
+    text: 在默认严格遵守 IEEE-754（未开启 `-ffast-math` 或 `#pragma omp simd reduction`）的情况下，编译器通常拒绝把串行浮点求和 `for (i) sum
+      += a[i];` 自动向量化为多通道累加，因为改变浮点加法结合顺序会改变舍入结果
+  - key: B
+    text: SIMD 向量指令天然支持让同一条 256-bit 向量里的 4 个 `double` 元素各自跳转到 4 个各自独立的函数地址分别执行控制流
+  - key: C
+    text: '对于循环体内简单的 `if/else` 赋值（如截断极值 `x = x > cap ? cap : x`），SIMD 可通过向量比较生成掩码再配合条件混合指令（`vblendvpd` / `vminpd`）实现纯无分支的整向量并行处理'
+  - key: D
+    text: 虽然 AVX2 提供了间接聚集加载指令（`vgatherdpd`）支持按非连续索引装载多个离散元素，但其往往仍需触发多次独立 cache line 访存，吞吐通常远低于连续内存的打包加载（`vmovupd`）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    把 SIMD 自动向量化失败的头号元凶（浮点非结合律）以及条件掩码/Gather 特性一网打尽：
+
+    - **A 正确**：将串行累加 `(((a0+a1)+a2)+a3)...` 改写为 4 通道 SIMD 累加再合并，实质上重排了浮点加法的结合顺序！由于 IEEE-754 浮点加法不满足结合律，编译器在无 `-ffast-math` / `-fassociative-math` 或显式 `#pragma omp simd reduction(+:sum)` 授权时，为了保证比特级一致而放弃自动向量化（整数组求和因整数加法满足结合律反而更容易被自动向量化）。
+    - **C 正确**：SIMD 处理条件分支的标准范式是**谓词/掩码化（Predication / Masking）**——同时算出两边结果或利用 `vminpd`/`vmaxpd`/`vblendvpd` 按比较掩码挑选通道值，彻底消除控制流分叉。
+    - **D 正确**：`gather` 指令只是把多次离散地址访存打包进一条机器指令，底层缓存端口依然要逐一查找各自所在的 cache line 与 TLB，因此让热数据按 SoA 连续排列才是吃满 SIMD 带宽的根本前提。
+    - **B 错误**：SIMD 是 **Single Instruction**, Multiple Data，所有通道共享同一条指令流，不支持各通道自由跳转至不同函数控制流（只能通过掩码执行两条分支再合并结果）。
+- id: architecture_032
+  type: multi_choice
+  module: architecture
+  tracks:
+  - systems
+  chapter: arch_num_repr
+  tags:
+  - ieee754
+  - catastrophic-cancellation
+  - welford
+  - ulp
+  - precision
+  difficulty: 2
+  title: IEEE-754 有效精度边界、灾难性抵消（Catastrophic Cancellation）与 Welford 方差
+  prompt: 在量化研究与实盘风控中，使用 IEEE-754 `float`（binary32）与 `double`（binary64）进行统计量计算时，以下分析**正确**的有：
+  options:
+  - key: A
+    text: '`float`（24 bit 有效精度）可精确表示的最大连续整数区间到 $2^{24} = 16,777,216$（此后如 `16777217` 无法精确表示）；`double`（53 bit
+      有效精度）可精确表示的最大连续整数到 $2^{53} \approx 9.0 \times 10^{15}$，因此超过 53 位的纳秒级整型时间戳或 64 位订单 ID 绝不能用 `double` 精确存储'
+  - key: B
+    text: 当股票价格均围绕 `10000.0` 仅波动 `0.01` 时，用单趟教科书公式 $\frac{1}{N}\sum x_i^2 - (\frac{1}{N}\sum x_i)^2$ 计算样本方差会遭遇严重的灾难性抵消（Catastrophic
+      Cancellation），甚至可能算出负数方差；应改用 Welford 在线算法或先减去基准偏移量再算方差
+  - key: C
+    text: 在 IEEE-754 binary64 中，指数位全 `1` 且尾数位全 `0` 表示 `±inf`（由符号位区分正负无穷），而指数位全 `1` 且尾数位非全 `0` 表示 `NaN`
+  - key: D
+    text: 若要判定两个浮点计算结果 `a` 与 `b` 是否“近似相等”，工程上不应把固定绝对误差（如 `1e-9`）一刀切地用于从 $10^{-12}$ 到 $10^{12}$ 的所有量级，而应结合相对误差（或
+      ULP 间距）与绝对容差联合判定
+  answer:
+  - A
+  - B
+  - C
+  - D
+  explanation: |-
+    本题四个选项全部正确，对应量化数值计算与 IEEE-754 标准的四条核心底层规范：
+
+    - **A 正确**：`float` 有 23 位显式尾数 + 1 位隐含前导 1 = **24 bit**，超过 $2^{24} = 16,777,216$ 后相邻间距 ULP 变为 2（奇数丢失！）；`double` 为 **53 bit**，将 Unix 纳秒时间戳（约 $1.7 \times 10^{18} > 2^{53}$）或 64 位整型雪花订单 ID 转成 `double` 会立刻截断低位导致 ID 冲突！
+    - **B 正确**：两个极大且几乎相等的数相减（$\sum x_i^2 / N \approx 10^8$ 减去 $\bar{x}^2 \approx 10^8$）会令绝大多数高位有效数字相互抵消，剩下的全是放大的舍入噪声，甚至得出负方差导致 `sqrt` 变成 `NaN`；**Welford 单趟在线递推算法**始终围绕动态均值作差，数值极其稳健。
+    - **C 正确**：IEEE-754 明确规定指数全 `1` + 尾数全 `0` 为 **`±inf`**，指数全 `1` + 尾数非 `0` 为 **`NaN`**（而指数全 `0` + 尾数非 `0` 为次正规数，全 `0` 为 `±0.0`）。
+    - **D 正确**：在 $10^{12}$ 量级上 `double` 的 1 ULP 就已约为 $1.2 \times 10^{-4} \gg 10^{-9}$，固定 `1e-9` 绝对阈值会误判；工程上常用 `std::abs(a - b) <= atol + rtol * std::max(|a|, |b|)`（如 `np.isclose`）。

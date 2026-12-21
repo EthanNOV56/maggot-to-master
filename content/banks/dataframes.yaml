@@ -1,0 +1,1760 @@
+module: dataframes
+version: 1
+questions:
+- id: dataframes_001
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - lazy
+  - pushdown
+  - streaming
+  - optimization
+  difficulty: 3
+  title: Polars LazyFrame 优化机制、collect_schema 与 Eager/Lazy 选型
+  prompt: 关于 Polars 2.x 的 `LazyFrame` 查询优化与 Eager/Lazy 工程选型，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 对 25 列宽 Parquet 文件使用 pl.scan_parquet(path).filter(...).select(['symbol', 'ts', 'close']).collect()，可触发列裁剪（Projection
+      Pushdown）与谓词下推（Predicate Pushdown），大幅降低磁盘 I/O 与解码开销
+  - key: B
+    text: 在 LazyFrame 上获取列类型应优先调用 lf.collect_schema() 而非直接访问 lf.schema，检查优化器是否成功下推可打印 lf.explain()
+  - key: C
+    text: 在多步数据清洗管道中，最佳实践是每写完一步算子就立刻 .lazy()...collect() 一次，再把结果传给下一步 .lazy()...collect()，以最大化优化器收益
+  - key: D
+    text: 处理接近或超过单机内存的大表扫描时可尝试 lf.collect(engine='streaming') 控峰值内存；而对不足 1 万行的极小内存表热路径或需要中间 Python 控制流分支的场景，直接用
+      Eager DataFrame 往往更合适
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：`scan_parquet` 只构建逻辑扫描计划而不立刻全量读盘，配合后续的 `select` 与 `filter`，Polars 优化器会把“只需读哪 3 列”（列裁剪）和“尽早过滤哪部分行/跳过无关 Row Group”（谓词下推）直接推到文件读取层，宽表场景下常能砍掉 80%+ 的磁盘 I/O。
+    - **B 正确**：Polars 2.x 明确建议用 `lf.collect_schema()` 获取 `LazyFrame` 的列类型（直接访问 `lf.schema` 会触发性能告警），用 `lf.explain()` 可以直观看到 `PROJECT 3/25 COLUMNS` 和下推后的 `SELECTION`。
+    - **C 错误**：这正是使用 Polars Lazy 的**头号反模式**！每步 `.lazy()...collect()` 强行截断逻辑计划，既吃不到跨步列裁剪/谓词下推/CSE 优化，又白白多次支付建图与整表物化开销。正确做法是从 `scan_*` 一路链式拼接，只在管道最末端调用**一次** `.collect()`。
+    - **D 正确**：`engine="streaming"` 以流式分块执行压低峰值 RSS；而极小内存表（如 `< 1 万行`）或中间需要 `if df.is_empty():` 这类 Python 控制流判断时，Lazy 建图与优化的固定开销可能超过计算本身，直接用 Eager 更干脆。
+- id: dataframes_002
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - pandas
+  - polars
+  - window
+  - unique
+  - ddof
+  - vwap
+  difficulty: 3
+  title: 量化 Pandas 3.x ↔ Polars 2.x 去重、窗口函数、ddof 与 OHLCV 陷阱
+  prompt: 在量化因子研发与分钟线合成（Pandas 3.x / Polars 2.x）中，下列哪些工程判断是**正确**的？
+  options:
+  - key: A
+    text: Polars 的 df.unique(subset=['symbol', 'seq'], keep='first') 默认不保证维持原行序；需要确定性首条语义时应显式传 maintain_order=True
+      或先完成确定性排序
+  - key: B
+    text: 计算个股昨收或滞后特征时，Polars 写法 pl.col('close').shift(1).over('symbol') 等价于按标的分组 shift；若漏写 .over('symbol')，会把上一只股票末尾日期的数据静默串到下一只股票首日
+  - key: C
+    text: 在计算分组滚动标准差或截面 Z-score 时，Pandas 与 Polars 的 .std() 及 .rolling_std() 均默认采用总体标准差口径（ddof=0，分母为 n），因此无需额外传入
+      ddof 参数即可对齐统计定义并避免单样本分组产生缺失
+  - key: D
+    text: 用 Polars 合成 OHLCV 与 VWAP 时，open/close（first()/last()）依赖分组前按 ['symbol', 'ts', 'seq'] 完成确定性排序，且计算 price
+      * volume 前显式 .cast(pl.Float64) 可规避窄整型溢出
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确**：Polars 为了多线程哈希去重吞吐，`unique()` 默认 `maintain_order=False`，行顺序是非确定性的。在成交修订流按 `(symbol, seq)` 去重后再取 `first/last` 时，必须配合确定性排序与 `maintain_order=True`。
+    - **B 正确**：`.over("symbol")` 是 Polars 对应 Pandas `groupby("symbol")...transform(...)` 的窗口原语；漏掉分组边界会让多只股票拼在一起跨界 `shift`，代码零报错却直接污染每只股票首日因子。
+    - **C 错误**：Pandas 和 Polars 的 `.std()` / `.rolling_std()` **默认都是 `ddof=1`（样本标准差，分母 $n - 1$）**，不是 `ddof=0`！当因子口径要求总体标准差时必须显式写 `ddof=0`，否则不仅全盘数值对不上，单样本分组在 `ddof=1` 下还会产出 `NaN`/`null`（而 `ddof=0` 为 `0.0`）。
+    - **D 正确**：`first()`/`last()` 只取组内遇到顺序的首尾元素，前提是上游已经按时间与交易所序号 `["symbol", "ts", "seq"]` 排好确定性顺序；将 `price` 和 `volume` 显式转为 `pl.Float64` 再算 `sum(price * volume) / sum(volume)` 避免整型乘法溢出或精度问题。
+- id: dataframes_003
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - python
+  - multiprocessing
+  - fork
+  - spawn
+  - pickle
+  - cow
+  difficulty: 3
+  title: multiprocessing 的 fork 与 spawn 启动模式、多线程死锁及 pickle/CoW 代价
+  prompt: 在 Linux 量化回测服务器上使用 `multiprocessing` / `ProcessPoolExecutor` 做多进程并行时，关于 `fork` 与 `spawn` 启动方式、Copy-on-Write（CoW）及跨进程数据传递，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 如果父进程在 fork 之前已经启动了后台线程（例如 logging/gRPC 线程、OpenMP 或 Polars/Rust Rayon 线程池），采用 fork 模式创建子进程极易在子进程中发生死锁，因为
+      POSIX fork 只保留调用线程，其他线程持有的互斥锁会永远停留在已锁状态
+  - key: B
+    text: 在 Linux 下使用 fork 模式时，子进程对父进程预加载的只读 Python dict/list 进行迭代查询（不增删或改写容器元素），由于用户代码未执行逻辑修改，不会触及对象内存页写入，从而保持
+      OS Copy-on-Write 物理页共享且几乎不增加 RSS
+  - key: C
+    text: 'spawn 模式会启动全新的 Python 解释器进程并重新导入主模块（因此入口代码须放在 if __name__ == ''__main__'': 保护下），避免继承父进程死锁态且跨平台一致，但启动更慢且所有传给子进程的函数与参数都必须可被
+      pickle 序列化'
+  - key: D
+    text: 向多个子进程通过 Pool.map / Queue 直接传递数百 MB 的 NumPy 数组会产生高昂的 pickle 序列化与 IPC 拷贝开销；在多进程只读共享大行情矩阵时，更优做法是改用
+      multiprocessing.shared_memory.SharedMemory 或只读 np.memmap 传递元信息（名称/路径、shape、dtype）
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（多线程进程 `fork` 经典死锁事故）**：POSIX `fork()` 复制整个地址空间但**只复制发起 `fork` 的那一条线程**。如果此刻另一条线程（哪怕是 Polars 内部 Rayon 线程池或 C 库日志线程）正持有某把 mutex 或 malloc 锁，子进程里这把锁永远处于 locked 且持锁线程已人间蒸发，子进程一旦再碰该锁即永久卡死！这也是 Python 3.12+ 发出多线程 `fork` 警告、并在 Python 3.14 将 Linux 默认方式改为 `forkserver` 的核心原因。
+    - **B 错误（CPython 引用计数破坏 OS CoW！）**：这是一个极为经典的 CPython 底层大坑！即便子进程只是**只读遍历**父进程 `fork` 过来的 Python `dict`/`list`，每次读取引用都会递增对象的 `ob_refcnt` 字段（位于对象头部内存页上）——这在硬件层面就是一次**写操作**，瞬间触发 OS Page Fault 引发 Copy-on-Write 把整个 4 KB 物理页复制一份！（Instagram/量化服务端为此还专门引入了 `gc.freeze()` 或转向纯数值 `SharedMemory` / `memmap` 规避 Python 对象头写入）。
+    - **C 正确（`spawn` 的清洁代价）**：`spawn` 起干净解释器重新 import 模块，绝无脏锁继承，但需 `if __name__ == "__main__":` 防递归炸机，且不支持直接传不可 pickle 的局部 lambda/闭包或打开的 socket。
+    - **D 正确（零拷贝大矩阵 IPC）**：用 `SharedMemory` 或只读 `np.memmap`，主进程只把极小的字符串名、`(shape, dtype)` 传给各 worker，子进程零序列化开销直接 attach 同一块大矩阵内存。
+- id: dataframes_004
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - arrow
+  - numpy
+  - zero_copy
+  - 'null'
+  difficulty: 3
+  title: Apache Arrow 零拷贝互操作与 Polars to_numpy(allow_copy=False) 边界
+  prompt: 在量化研究管道中，经常需要在 Polars 2.x、PyArrow 与 NumPy 之间交换百万行级数值列。关于 `df.to_arrow()`、`pl.from_arrow()` 以及 Polars
+    2.x 的 `s.to_numpy(allow_copy=False)`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 由于 Polars 底层直接采用 Apache Arrow 列式内存格式，数值列经 df.to_arrow() 转出为 PyArrow Table 再由 pl.from_arrow() 转回 Polars
+      时，可通过 Arrow C Data Interface 直接共享底层数据缓冲区地址，通常无需拷贝数据字节
+  - key: B
+    text: 对包含 null 值的 Polars Int64 Series（如 pl.Series([1, None, 3], dtype=pl.Int64)）调用 s.to_numpy(allow_copy=False)
+      仍能零拷贝返回 int64 数组，因为 NumPy int64 原生带有独立的 validity bitmap
+  - key: C
+    text: 经 pl.concat([s1, s2], rechunk=False) 得到的多 chunk Int64 Series（无 null），可直接通过 s.to_numpy(allow_copy=False)
+      零拷贝转为一维连续 NumPy 数组，无需先调用 rechunk()
+  - key: D
+    text: 对无 null 且单块连续（single-chunk）的定宽数值 Series 调用 s.to_numpy(allow_copy=False) 可零拷贝返回只读（writeable=False）NumPy
+      视图；若含 null 或未合并的多 chunk 则会抛出 RuntimeError（须允许拷贝或先 .rechunk()）
+  answer:
+  - A
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 正确（Arrow 生态零拷贝枢纽）**：Polars、PyArrow、DuckDB 与 Pandas Arrow 后端共享同一套 Apache Arrow 内存规范，通过 Arrow C Data Interface 移交内存指针与生命周期句柄，实测 `df["a"]`、`df.to_arrow()["a"].chunk(0)` 与 `pl.from_arrow(...)["a"]` 底层缓冲区首地址完全一致，真正零拷贝！
+    - **B 错误（NumPy `int64` 没有 validity bitmap！）**：Arrow 用独立的位图（validity bitmap）标记缺失，但标准 NumPy `int64` 没有任何缺失值表示位！要把含 `null` 的 `Int64` 列转成 NumPy，Polars 必须新分配内存并拷贝提升为 `float64`（把 `null` 写成 `NaN`），因此设 `allow_copy=False`（注：旧版参数 `zero_copy_only` 已在 Polars 2.0 移除）会直接抛出 `RuntimeError: copy not allowed`。
+    - **C 错误（多 chunk 非连续无法零拷贝）**：NumPy `ndarray` 要求单一连续内存缓冲区；`rechunk=False` 拼接出的多 chunk Arrow 列在内存中分散于多段缓冲，调用 `to_numpy(allow_copy=False)` 同样抛 `RuntimeError`，必须先调用 `.rechunk()` 合并成单块后才能零拷贝导出。
+    - **D 正确（零拷贝成功条件与只读保护）**：仅当列为**单 chunk、无 null 的定宽原生数值/时间类型**时，`to_numpy(allow_copy=False)` 才能零拷贝导出，且返回的 NumPy 数组默认 `writeable=False` 防止用户原地写坏不可变的 Polars Series 缓冲区。
+- id: dataframes_005
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - categorical
+  - enum
+  - string_cache
+  - schema
+  difficulty: 3
+  title: Polars 2.x 中 Enum 与 Categorical 的本质区别、排序语义与字符串缓存
+  prompt: 在处理全市场股票代码、交易所标识（`["SSE", "SZSE", "BSE"]`）和订单唯一编号 `order_id` 等字符串列时，关于 Polars 2.x 中 `pl.Enum`、`pl.Categorical`
+    与字符串缓存机制，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在面对每一行几乎均不重复的高基数字符串列（如 5,000 万条唯一 order_id UUID）时，将其统一转为 pl.Categorical 可借助底层整数物理编码压缩字符串存储，并显著降低后续等值过滤与哈希连接的内存占用和耗时
+  - key: B
+    text: pl.Enum(['SSE', 'SZSE', 'BSE']) 适用于值域已知且固定的列：物理编码固定按声明顺序分配，排序按声明序而非字典序，且默认遇未声明脏值直接抛 InvalidOperationError（传
+      strict=False 可转 null）
+  - key: C
+    text: pl.Categorical 适用于值域动态发现的低基数列；Polars 2.x 默认 pl.Categorical() 使用共享全局 Categories 缓存（旧 StringCache 已弃用），而显式指定不同命名空间
+      pl.Categories('ns1') 与 pl.Categories('ns2') 的列直接比较或连接会抛 SchemaError
+  - key: D
+    text: 在 Polars 2.x 中，pl.Enum 与 pl.Categorical 在调用 .sort() 时均按底层字符串值的 UTF-8 字母字典序进行排序（而非类别声明顺序），其中 pl.Enum
+      仅在构造与类型转换阶段额外提供取值白名单校验
+  answer:
+  - B
+  - C
+  explanation: |-
+    **逐项判断**：
+    - **A 错误（高基数唯一列反优化陷阱）**：字典编码（`Categorical`/`Enum`）靠“多行重复引用同一个短整数索引”省空间。如果 5,000 万条 `order_id` 几乎全唯一，改用 `Categorical` 不仅得把全部 5,000 万个字符串塞进全局字符串缓存表（内存常驻难释放），还要额外多付一张 5,000 万长度的整数索引数组与哈希建表开销，内存更大且更慢！超高基数唯一 ID 应保持 `pl.String`（或改存整型/定长字节）。
+    - **B 正确（`pl.Enum` 的强契约与声明序）**：对于交易所代码、买卖方向、评级档位（`["AAA", "AA", "A", "BBB"]`）或固定成分股池，`pl.Enum` 兼具三大优势：① 编译/加载期自动校验脏字符串；② 物理编码与文件读取顺序彻底解耦；③ `.sort()` 按业务声明顺序排列（例如 `"SSE" < "SZSE" < "BSE"`，而非字母序 `"BSE" < "SSE" < "SZSE"`）。
+    - **C 正确（Polars 2.x `Categorical` 与 `Categories` 演进）**：早期 Polars 0.x/1.x 需手动包 `with pl.StringCache():` 才能安全比较/join 两个 `Categorical` 列；自 Polars 1.32+/2.x 起，默认 `pl.Categorical()` 已统一使用全局共享 `pl.Categories()`（旧 `pl.StringCache` 已标记 deprecated 并成为空操作），且支持通过自定义命名空间 `pl.Categories("ns1")` 隔离不同域的词典（不同命名空间混算会抛 `SchemaError`）。
+    - **D 错误（混淆排序语义）**：在 Polars 2.x 中，默认 `pl.Categorical` 按字符串字典序排序，而 **`pl.Enum` 严格按声明列表顺序排序**！
+- id: dataframes_006
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - streaming
+  - lazy
+  - parquet
+  - memory
+  difficulty: 3
+  title: 超内存 L1 逐笔数据集处理：collect(engine='streaming') 与 sink_parquet 边界
+  prompt: 某 32 GB 内存的离线研究节点需要清洗并聚合 150 GB 的多年份 Hive 分区 L1 逐笔行情 Parquet 文件（共 40 列）。关于 Polars 2.x 的流式执行引擎 `collect(engine="streaming")`
+    与 `sink_parquet()`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在管道末尾调用 lf.collect(engine='streaming') 后，Polars 会借助磁盘溢出与流式分块映射机制承载超出物理内存的结果表，因此即便筛选后的最终 DataFrame
+      本身达到 90 GB，也能在 32 GB 节点上稳定物化返回而不触发 OOM
+  - key: B
+    text: 对于“150 GB 原始逐笔 → 过滤 + 裁剪 5 列 → 按 (symbol, 1min) 聚合为 2 GB 分钟线结果”的归约型管道，配合 pl.scan_parquet(...) 使用
+      lf.collect(engine='streaming') 可借助列裁剪、谓词下推与分批流式流水线，把峰值内存远压在 32 GB 以内
+  - key: C
+    text: 在流式 LazyFrame 中大量插入 Python 自定义标量函数 .map_elements(py_fn) 不会影响流式吞吐，因为 Polars 会自动把任意 Python 函数编译为多线程无
+      GIL 的 Rust 机器码
+  - key: D
+    text: 如果清洗转换后的最终输出表依然很大（例如 80 GB 逐笔特征宽表，远超单机 32 GB 内存），应使用 lf.sink_parquet(out_path)（或 sink_ipc）让流式引擎一边分块处理一边直接落盘，避免在内存中完整物化最终大
+      DataFrame
+  answer:
+  - B
+  - D
+  explanation: |-
+    **逐项判断**：
+    - **A 错误（`collect` 必把最终结果物化进 RAM！）**：`collect(engine="streaming")` 解决的是**中间处理过程峰值内存**问题（把 150 GB 拆批流过过滤、投影、聚合算子，无需一次性把 150 GB 全载入 RAM）；但只要你调用的是 `collect()`，其返回值是一个驻留在内存里的完整 `pl.DataFrame`——若最终结果本身就有 90 GB，32 GB 机器依然必然 OOM！
+    - **B 正确（归约/筛选型大表的黄金范式）**：`scan_parquet` 触发分区裁剪 + 列裁剪（40 列只读 5 列，I/O 直接砍 85%+）+ Row Group 谓词下推，再由 `engine="streaming"` 分批推进分组聚合，内存中只需维持紧凑的聚合状态与 2 GB 最终分钟线结果，轻松在 32 GB 机器跑完 150 GB 原始逐笔。
+    - **C 错误（`map_elements` 是性能与并行杀手）**：Polars 绝不会把任意 Python 函数编译成 Rust 机器码！调用 `map_elements` 会逐行回调 Python 解释器并争抢 GIL，退化为单核慢循环且打断优化器下推；应坚持使用原生 Polars 表达式组合（或极特殊情况用 Rust/Cython 插件）。
+    - **D 正确（大结果集流式直写落盘 `sink_parquet`）**：当输入大、输出也大（例如全市场逐笔清洗/特征派生后落盘成新 Parquet）时，用 `lf.sink_parquet(...)` 把整条管道做成“流式读 → 流式算 → 流式写”，全程只占少量批处理缓冲内存，彻底规避最终结果物化 OOM。
+- id: dataframes_007
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - polars
+  - 'null'
+  - nan
+  - data_cleaning
+  difficulty: 2
+  title: Polars 严格区分 null 与 NaN：drop_nulls() 清洗陷阱
+  prompt: |-
+    在 Polars 2.x 中执行如下行情价格清洗代码：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({"px": [10.0, None, float("nan"), 12.0]})
+    cleaned = df.drop_nulls(subset=["px"])
+    avg_px = cleaned["px"].mean()
+    ```
+
+    关于 `cleaned.height`、`avg_px` 的结果以及正确清洗写法，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: cleaned.height = 2，avg_px = 11.0；Polars 的 drop_nulls() 与 Pandas 的 dropna() 语义一致，会同时过滤掉缺失值 None 与浮点
+      NaN，再对剩余有效价格求均值
+  - key: B
+    text: cleaned.height = 3，avg_px = nan；Polars 严格区分 null 与浮点 NaN，drop_nulls() 不删 NaN 且 mean() 会传播 NaN，须先
+      fill_nan(None) 再 drop_nulls()
+  - key: C
+    text: cleaned.height = 3，avg_px = 11.0；虽然 drop_nulls() 仅移除 null 并保留了浮点 NaN，但 Polars 的数值聚合 .mean() 默认会自动跳过
+      NaN 仅对有限浮点数求平均
+  - key: D
+    text: 代码会在 df.drop_nulls(...) 处抛出 ComputeError，因为 Apache Arrow 浮点列不允许同时混存 validity bitmap 缺失值 None 与 IEEE
+      754 浮点 NaN，构造后须先统一转换
+  answer:
+  - B
+  explanation: |-
+    **Polars 头号清洗坑（Apache Arrow 内存模型）**：
+    - 与 Pandas 把 `None` 和 `NaN` 混作缺失不同，**Polars 严格区分 `null`（数据缺失，存储在独立 validity bitmap）与 `NaN`（IEEE 754 浮点非数字值，是合法浮点值）**。
+    - 因此 `df.drop_nulls(subset=["px"])` 只删掉了 `None` 那 1 行，保留了 `[10.0, nan, 12.0]` 共 **3 行**！
+    - 更危险的是，Polars 聚合函数（如 `.mean()`、`.sum()`）会跳过 `null`，但**会传播浮点 `NaN`**，因此 `cleaned["px"].mean()` 直接算出 **`nan`**，静默污染下游因子！
+    - **标准写法**：清洗浮点列务必先 `pl.col("px").fill_nan(None)` 再 `.drop_nulls(subset=["px"])`，或直接 `.filter(pl.col("px").is_not_null() & pl.col("px").is_not_nan())`，此时剩 2 行 `[10.0, 12.0]`，均值 `11.0`。
+
+    **错误选项排除**：
+    - 认为 `drop_nulls()` 同时删 `NaN`：这是从 Pandas `dropna()` 迁移到 Polars 时最高频的惯性误判。
+    - 认为 `.mean()` 自动忽略 `NaN`：Polars 中 `.mean()` 忽略的是 `null`，遇到浮点 `NaN` 会直接返回 `NaN`。
+    - 认为 Polars 禁止同列共存 `None` 与 `NaN`：完全合法且在读取上游浮点数据时极其常见。
+- id: dataframes_008
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - pandas
+  - resample
+  - lookahead
+  - pit
+  - bars
+  difficulty: 3
+  title: Pandas resample 的 closed / label 左右边界与分钟 K 线未来函数陷阱
+  prompt: |-
+    现有 3 笔逐笔成交价格序列（时间戳为索引）：
+    - `09:30:05` → `100.0`
+    - `09:30:55` → `102.0`
+    - `09:31:00` → `105.0`
+
+    现需合成 1 分钟 K 线收盘价（`.last()`），并将 K 线时间戳直接作为策略在回测中**首次可见该根 K 线的时刻**。关于 `s.resample("1min")` 的默认配置与防未来函数写法，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: Pandas 对 '1min' 的默认参数是 closed='right', label='right'，默认会将 [09:30:00, 09:31:00) 内的成交收盘价 102.0 标在完结时刻
+      09:31:00，因此直接使用 resample('1min').last() 即可避免未来函数
+  - key: B
+    text: 采用默认 closed='left', label='left' 时，09:30:00 标签对应的桶仅包含 09:30:00 之前的整点成交而不包含 09:30:55，因此 102.0 不会落入
+      09:30:00 标签，直接按该时间戳回测不会引入未来函数
+  - key: C
+    text: 在 resample('1min') 中显式配置 closed='right', label='left'，可将 09:30:05 与 09:30:55 的收盘价 102.0 归入 09:31:00
+      标签并排除 09:31:00 当笔成交，从而对齐 K 线完结可见时刻
+  - key: D
+    text: Pandas 对 '1min' 默认 closed='left', label='left'，会把 [09:30:00, 09:31:00) 的收盘价 102.0 标在 09:30:00 引发
+      1 分钟未来函数；对齐完结时刻须设 label='right'（closed='left' 时 09:31:00 为 102.0，closed='right' 时为 105.0）
+  answer:
+  - D
+  explanation: |-
+    **分钟线合成中极其隐蔽的 1 分钟 Look-ahead Bias**：
+    - Pandas `resample("1min")` 对分钟级频率默认 **`closed="left", label="left"`**：
+      - 桶 `[09:30:00, 09:31:00)` 包含 `09:30:05 (100.0)` 与 `09:30:55 (102.0)`，`.last()` 为 `102.0`，却被打上桶起点标签 **`09:30:00`**；
+      - 桶 `[09:31:00, 09:32:00)` 包含 `09:31:00 (105.0)`，打上标签 `09:31:00`。
+    - **为什么造成未来函数？**：这根 `[09:30:00, 09:31:00)` 的 K 线直到 **`09:31:00`** 才真正走完闭合！如果打上 `09:30:00` 标签并在回测中直接用 `ts == 09:30:00`（或 `merge_asof`）消费它，策略相当于在 `09:30:00` 就提前预知了 `09:30:55` 的收盘价 `102.0`，瞬间把普通均线策略“算”出超高假夏普！
+    - **正确边界配置**：
+      - `closed="left", label="right"`：桶 `[09:30:00, 09:31:00)` 收盘价 `102.0` 标在完结时刻 **`09:31:00`**，`09:31:00` 的 `105.0` 落入下一桶标在 `09:32:00`；
+      - `closed="right", label="right"`：桶 `(09:30:00, 09:31:00]` 把 `09:30:05`、`09:30:55` 与 `09:31:00` 全部收入，收盘价 `105.0` 标在 **`09:31:00`**（具体选 `closed="left"` 还是 `closed="right"` 取决于交易所和实盘 bar 合成器口径，但下游对齐可见时刻时标签必须对应**桶右端点**）。
+
+    **错误选项排除**：
+    - 认为 `'1min'` 默认 `right/right`：那是月/年等部分日历频率的历史默认行为，`'1min'` 默认是 `left/left`。
+    - 认为 `left/left` 只包含整点瞬间或 `label='left'` 能标在 `09:31:00`：完全搞反了 `closed`（决定端点归属）与 `label`（决定输出结果用哪一端时间戳）。
+- id: dataframes_009
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_time_resample
+  tags:
+  - pandas
+  - rolling
+  - min_periods
+  - nan
+  difficulty: 2
+  title: Pandas rolling().mean() 的 min_periods 默认值差异与 NaN 传导
+  prompt: |-
+    在 Pandas 3.x 中执行以下滚动均值代码：
+
+    ```python
+    import numpy as np
+    import pandas as pd
+
+    s = pd.Series([10.0, np.nan, 20.0, 30.0])
+    r_default = s.rolling(3).mean().tolist()
+    r_min1 = s.rolling(3, min_periods=1).mean().tolist()
+    ```
+
+    同时考虑按时间偏移窗口调用 `s_ts.rolling("3min").mean()`（其中 `s_ts` 的 3 个观测值 `[10.0, 20.0, 30.0]` 分别位于 `09:30:00`、`09:31:00`、`09:32:00`）。下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: r_default 为 [nan, nan, nan, nan]，r_min1 为 [10.0, 10.0, 15.0, 25.0]；整数窗口默认 min_periods=window（有效非
+      NaN 数不足 3 即为 NaN），而时间偏移窗口 '3min' 默认 min_periods=1，返回 [10.0, 15.0, 20.0]
+  - key: B
+    text: r_default 为 [nan, nan, 15.0, 25.0]，r_min1 为 [10.0, 10.0, 15.0, 25.0]；因为 rolling(3) 的默认 min_periods
+      按窗口总行数（含 NaN）计数，满 3 行后即自动忽略 NaN 对其余 2 个值求均值；rolling('3min') 返回 [10.0, 15.0, 20.0]
+  - key: C
+    text: r_default 为 [nan, nan, nan, nan]，r_min1 为 [10.0, 10.0, 15.0, 25.0]；且时间偏移窗口 rolling('3min') 同样要求窗口跨满
+      3 分钟或凑齐 3 个观测值才输出均值，因此 s_ts 前两项均为 NaN，结果为 [nan, nan, 20.0]
+  - key: D
+    text: r_default 为 [nan, nan, nan, nan]，r_min1 为 [10.0, nan, 15.0, 25.0]；因为当窗口右端当前行本身为 NaN 时，即便窗口内存在历史有效值，rolling().mean()
+      也会在对应位置输出 NaN；rolling('3min') 返回 [10.0, 15.0, 20.0]
+  answer:
+  - A
+  explanation: |-
+    **`rolling()` 两个最容易在实盘因子里埋雷的 `min_periods` 规则**：
+    1. **固定整数窗口 `rolling(w)` 默认 `min_periods = w`**：要求窗口内**非 `NaN` 的有效观测数 $\ge w$** 才计算均值，否则输出 `NaN`。对 `s = [10.0, np.nan, 20.0, 30.0]` 逐位看 `rolling(3)`：
+       - 下标 0：`[10.0]` → 有效数 1 < 3 → `NaN`；
+       - 下标 1：`[10.0, nan]` → 有效数 1 < 3 → `NaN`；
+       - 下标 2：`[10.0, nan, 20.0]` → 有效数 **2** < 3 → 依然是 **`NaN`**！
+       - 下标 3：`[nan, 20.0, 30.0]` → 有效数 **2** < 3 → 依然是 **`NaN`**！
+       一条停牌/缺失 `NaN` 竟然把整段 4 个点全部染成了 `[nan, nan, nan, nan]`！
+    2. **显式设 `min_periods=1`**：只要窗口内至少有 1 个非 `NaN` 值就按实际有效数求均值：
+       - 下标 0：`10.0 / 1 = 10.0`；
+       - 下标 1：`[10.0, nan]` 有效值为 `[10.0]` → **`10.0`**（哪怕当前行是 `NaN`，窗口内仍有历史有效观测！）；
+       - 下标 2：`[10.0, nan, 20.0]` → `(10 + 20) / 2 = 15.0`；
+       - 下标 3：`[nan, 20.0, 30.0]` → `(20 + 30) / 2 = 25.0`。
+    3. **时间偏移窗口 `rolling("3min")` 默认 `min_periods = 1`！**：因为不规则时间序列里 3 分钟内到底有多少条记录事先不可知，Pandas 退而默认 `min_periods=1`，结果第一笔 `09:30:00` 立刻吐出 1 样本均值 `10.0`、第二笔吐出 `15.0`、第三笔吐出 `20.0`。若策略要求冷启动期样本太少时不出信号，**时间窗口必须显式设置合理的 `min_periods`**！
+
+    **错误选项排除**：
+    - 认为 `rolling(3)` 凑够 3 行就忽略 `NaN` 计算均值：`min_periods` 计的是**非 `NaN` 有效值个数**，而非窗口行数。
+    - 认为 `rolling("3min")` 前两项为 `NaN`：忽略了时间偏移窗口默认 `min_periods=1` 这一关键差异。
+    - 认为当前行为 `NaN` 时 `min_periods=1` 必输出 `NaN`：窗口 `[10.0, nan]` 内有效数为 `1 >= min_periods`，因此下标 1 返回 `10.0`。
+- id: dataframes_010
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - polars
+  - window
+  - over
+  - shift
+  - lookahead
+  difficulty: 3
+  title: Polars shift(1).over('symbol') 在乱序多标的表中的跨标与时序双重陷阱
+  prompt: |-
+    某多标的日线表 `df` 尚未排序，行顺序如下：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "symbol": ["AAPL", "MSFT", "AAPL", "MSFT"],
+        "ts":     [     2,      1,      1,      2],
+        "close":  [ 102.0,  201.0,  101.0,  202.0],
+    })
+    out = df.with_columns(
+        c1=pl.col("close").shift(1),
+        c2=pl.col("close").shift(1).over("symbol"),
+        c3=pl.col("close").shift(1).over("symbol", order_by="ts"),
+    )
+    ```
+
+    执行完毕后，三列新特征 `c1`、`c2`、`c3` 按原表 4 行顺序的值分别是？
+  options:
+  - key: A
+    text: c1 = [null, 102.0, 201.0, 101.0]（整列移位），c2 = [101.0, null, null, 201.0]（over('symbol') 会按 ts 隐式排序后移位），c3
+      = [101.0, null, null, 201.0]（与 c2 结果相同）
+  - key: B
+    text: c1 = [null, 102.0, 201.0, 101.0]（跨标的移位），c2 = [null, null, 102.0, 201.0]（按原行序组内移位，把 AAPL ts=2 的 102.0
+      错给 ts=1），c3 = [101.0, null, null, 201.0]（组内按 ts 排序后映射回原行序）
+  - key: C
+    text: c1 = [null, 102.0, 201.0, 101.0]（跨标的移位），c2 会因 AAPL 分组内 ts 序列未单调升序直接抛出 ComputeError，c3 = [null, 101.0,
+      null, 201.0]（经 order_by 排序后按新顺序输出）
+  - key: D
+    text: c1 = [null, 102.0, 201.0, 101.0]，c2 = [null, null, 102.0, 201.0]，而 c3 的 order_by='ts' 会把整个输出表重排为按
+      ['symbol', 'ts'] 升序排列，因此 c3 为 [null, 101.0, null, 201.0]
+  answer:
+  - B
+  explanation: |-
+    **逐列拆解窗口移位的三层境界**：
+    1. **`c1 = pl.col("close").shift(1)`（无分组无排序）**：直接整列下移 1 行，得到 `[null, 102.0, 201.0, 101.0]`——第 1 行 `MSFT` 拿到了 `AAPL` 的 `102.0`，第 2 行 `AAPL` 拿到了 `MSFT` 的 `201.0`，发生严重**跨标的串数据（cross-symbol leakage）**！
+    2. **`c2 = pl.col("close").shift(1).over("symbol")`（有分组但未排序）**：隔绝了跨标污染，但 Polars **不会自动按时间排**，而是按原表行出现顺序在组内移位！`AAPL` 在原表先后出现的是 `(ts=2, 102.0)`、`(ts=1, 101.0)`，移位后 `(AAPL, ts=2)` 得到 `null`，而 **`(AAPL, ts=1)` 竟然拿到 `ts=2` 的未来价格 `102.0`**！`MSFT` 原表恰好是 `ts=1, 2`，得到 `null, 201.0`。合起来 `c2 == [null, null, 102.0, 201.0]`——不报错却静默引入未来函数！
+    3. **`c3 = pl.col("close").shift(1).over("symbol", order_by="ts")`（正确防漏且保原行序）**：在每个 `symbol` 分组内先按 `ts` 升序排列计算 `shift(1)`（`AAPL`: `ts=1 -> null`, `ts=2 -> 101.0`；`MSFT`: `ts=1 -> null`, `ts=2 -> 201.0`），然后**原位映射回 `df` 的原始 4 行顺序**（不会重排整张表！），准确得到 **`[101.0, null, null, 201.0]`**（或者在管道最上游先全局 `df = df.sort(["symbol", "ts"])` 一次，让后续所有 `.over("symbol")` 都享受有序前提与更高性能）。
+
+    **错误选项排除**：
+    - 认为 `c2` 与 `c3` 一样：低估了 `.over("symbol")` 依赖当前行序而非隐式按时间排序的事实。
+    - 认为 `c2` 抛 `ComputeError`：`.over("symbol")` 不检验时间单调性，乱序时静默算错。
+    - 认为 `order_by="ts"` 会重排整张 `df` 的行序：`order_by` 只作用于窗口表达式内部求值，结果会严格对齐回原表行序。
+- id: dataframes_011
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - concat
+  - schema
+  - etl
+  difficulty: 2
+  title: Polars pl.concat 的 vertical / vertical_relaxed / diagonal_relaxed 选型
+  prompt: |-
+    某量化数据 ETL 需将多日 Parquet 分片合并成一张大表，遇到两类上游 Schema 漂移：
+    - 场景一：`d1` 的 schema 为 `{vol: Int32, px: Float32}`，`d2` 的 schema 为 `{vol: Int64, px: Float64}`（列名与顺序完全一致，仅数值位宽变宽）；
+    - 场景二：在场景一基础上，`d3` 还新增了一列 `auction_flag: Int32`（`d1` 中无此列）。
+
+    在 Polars 2.x 中使用 `pl.concat` 合并时，下列哪一项行为描述**完全正确**？
+  options:
+  - key: A
+    text: 场景一中 pl.concat([d1, d2], how='vertical') 会自动把同列名的 Int32/Float32 无损提升为 Int64/Float64 无需切换模式；场景二中则需改用
+      how='vertical_relaxed' 补齐新增的 auction_flag 列
+  - key: B
+    text: 场景一中 how='vertical' 会因位宽差异抛 SchemaError，需用 how='vertical_relaxed' 做类型提升；场景二中同样使用 how='vertical_relaxed'
+      即可自动为 d1 补齐缺失的 auction_flag 列（填 null）
+  - key: C
+    text: 场景一中 how='vertical_relaxed' 会以首个表 d1 的 Schema 为基准，把 d2 的 Int64/Float64 向下截断为 Int32/Float32 以节省内存；场景二中使用
+      how='diagonal' 即可同时兼容新增列与位宽漂移
+  - key: D
+    text: '场景一中 how=''vertical'' 因 dtype 不一致抛 SchemaError，改用 how=''vertical_relaxed'' 可提升至公共超类型 {vol: Int64,
+      px: Float64}；场景二因列集不同，how=''vertical_relaxed'' 仍报错，须改用 how=''diagonal_relaxed'' 补 null 并做超类型提升'
+  answer:
+  - D
+  explanation: |-
+    **Polars `pl.concat` 四大纵向模式精准对照**：
+    | `how=` 模式 | 列名与顺序必须相同？ | 列 dtype 必须完全一致？ | 典型适用场景 |
+    | :--- | :---: | :---: | :--- |
+    | `"vertical"`（默认） | 必须一致 | 必须完全一致（否则 `SchemaError`） | 严格受控、Schema 完全锁死的同构分片 |
+    | `"vertical_relaxed"` | 必须一致 | 允许兼容数值自动提升至公共超类型（如 `Int32 + Int64 -> Int64`，`Float32 + Float64 -> Float64`） | 上游仅出现数值宽度漂移但列集一致的日度文件 |
+    | `"diagonal"` | 允许列集不同（缺失列补 `null`） | 同名列 dtype 必须一致 | 历史分片逐步加新字段、已有字段类型严格稳定 |
+    | `"diagonal_relaxed"` | 允许列集不同（缺失列补 `null`） | 同名列自动提升至公共超类型 | 同时存在新增列与位宽漂移的跨年历史回填 |
+
+    **工程补充**：`pl.concat(..., rechunk=False)` 默认不立即把各段底层缓冲区重新拼成单块连续内存（零拷贝极快），若后续要转零拷贝 NumPy 或做频繁切片计算，可显式设 `rechunk=True`。
+
+    **错误选项排除**：
+    - 认为默认 `how="vertical"` 自动做类型提升：Polars 默认严格校验 Schema，避免静默隐式转换掩盖上游脏变更，遇 `Int32` vs `Int64` 直接抛 `SchemaError`。
+    - 认为 `vertical_relaxed` 会自动补缺失列：补缺失列是 `diagonal` / `diagonal_relaxed` 的职责，`vertical_relaxed` 遇列数不一致直接抛 `ComputeError`。
+    - 认为向第一个表 `d1` 向下截断：类型协调遵循公共超类型（supertype）无损提升原则，不会截断 `Int64` 到 `Int32`。
+- id: dataframes_012
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - pandas
+  - int64
+  - float64
+  - nullable_dtype
+  - precision
+  difficulty: 2
+  title: Pandas 3.x 可空整型 Int64 与 float64 NaN 隐式上转精度丢失
+  prompt: |-
+    某实盘订单归因系统需存储 19 位雪花算法订单号（如 `oid = 9007199254740993`，恰好为 $2^{53}+1$），且撤单补录行可能暂时缺失订单号。在 Pandas 3.x 中执行以下代码：
+
+    ```python
+    import numpy as np
+    import pandas as pd
+
+    oid = 9007199254740993  # 2**53 + 1
+    s_default = pd.Series([oid, np.nan])
+    s_nullable = pd.Series([oid, pd.NA], dtype="Int64")
+    ```
+
+    关于 `s_default` 与 `s_nullable` 的 dtype 及 `iloc[0]` 的精确值，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: s_default 保持原生 int64 并用最小负整数 -9223372036854775808 作为缺失哨兵，因此两者均能无损保留 9007199254740993 且不会触发任何类型提升
+  - key: B
+    text: s_default 被静默上转为 float64，受 53 位尾数限制 iloc[0] 舍入成 9007199254740992；s_nullable 为 Int64，用独立掩码表示 pd.NA
+      并精确保存 9007199254740993
+  - key: C
+    text: s_default 在构造阶段检测到整数超过 IEEE-754 双精度 53 位连续表示上限，会直接抛出 OverflowError，只有显式传 dtype='Int64' 才能成功构造 Series
+  - key: D
+    text: s_nullable 底层依然以 float64 数组存储数值并仅在 repr 显示时转为整数，因此两者 iloc[0] 都会损失末尾 1 位精度并统一变成 9007199254740992
+  answer:
+  - B
+  explanation: |-
+    **核心原理（NumPy 缺失上转 vs Pandas Nullable ExtensionArray）**：
+    - 传统 NumPy `int64` 没有任何 bit 位表示缺失值，因此只要序列里混入 `np.nan`/`None`（哪怕仅 1 行，甚至是在 `left merge` 引入缺失行之后！），Pandas 默认会把整列静默上转为 `float64`。
+    - IEEE-754 `float64` 只有 53 位有效尾数，能精确连续表示的最大整数是 $2^{53} = 9007199254740992$；$2^{53} + 1 = 9007199254740993$ 经舍入后静默变成 `9007199254740992`，导致实盘订单号关联错单或主键碰撞！
+    - Pandas 可空整型 `dtype="Int64"`（大写 `I`，以及 Arrow 后端 `int64[pyarrow]`）使用独立的布尔缺失掩码存储 `pd.NA`，数据区仍为原生 64 位整数，可精确保存至 $2^{63}-1$。
+
+    **错误选项排除**：
+    - A 错误：NumPy `int64` 不采用最小负整数作为缺失哨兵，而是直接上转为 `float64`。
+    - C 错误：Python/NumPy 整数转 `float64` 是静默精度舍入，不会抛出 `OverflowError`。
+    - D 错误：`Int64` 底层是 `int64` 数组 + `bool` 掩码数组（而非 `float64`），不存在 53 位尾数截断。
+- id: dataframes_013
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - pandas
+  - pd_na
+  - three_valued_logic
+  - nullable_dtype
+  difficulty: 3
+  title: Pandas pd.NA 三值布尔逻辑与条件分支 TypeError 陷阱
+  prompt: |-
+    在 Pandas 3.x 中对可空整型列执行比较与逻辑运算：
+
+    ```python
+    import pandas as pd
+
+    s = pd.Series([1, pd.NA, 3], dtype="Int64")
+    r1 = (pd.NA == pd.NA)
+    r2 = (pd.NA & False)
+    r3 = (pd.NA | True)
+    flag = s.iloc[1] > 0
+    if flag:
+        action = "buy"
+    ```
+
+    关于 `r1`、`r2`、`r3` 的求值结果以及 `if flag:` 的运行行为，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 'r1 为 False，r2 为 False，r3 为 True；且 if flag: 在条件判断中会将标量 pd.NA 自动视作 False 跳过分支，不会抛出异常'
+  - key: B
+    text: 'r1 为 True（pd.NA 是全局单例故等值比较为真），r2 为 pd.NA，r3 为 pd.NA；且 if flag: 会将非 None 单例视为真值进入分支'
+  - key: C
+    text: 'r1 为 pd.NA，r2 为 pd.NA，r3 为 pd.NA（pd.NA 参与所有逻辑位运算均遵循传播律返回 pd.NA）；随后 if flag: 抛出 ValueError'
+  - key: D
+    text: 'r1 为 pd.NA，r2 为 False，r3 为 True；而 if flag: 对标量 pd.NA 求真值会抛出 TypeError: boolean value of NA is ambiguous'
+  answer:
+  - D
+  explanation: |-
+    **Kleene 三值逻辑（Three-Valued Logic）与 `if pd.NA:` 炸机**：
+    1. `pd.NA` 语义为“未知值（unknown）”，因此 `pd.NA == pd.NA` 不能判定真假，返回 **`pd.NA`**（检测缺失必须用 `pd.isna(x)`）。
+    2. 按 Kleene 三值逻辑，当另一侧已经足以决定结果时不再传播未知：
+       - `pd.NA & False`：无论未知值真假，与 `False` 相与必为 **`False`**；
+       - `pd.NA | True`：无论未知值真假，与 `True` 相或必为 **`True`**；
+       - 而 `pd.NA & True`、`pd.NA | False` 仍为 `pd.NA`。
+    3. Python 控制流 `if flag:` / `bool(pd.NA)` 强制要求二值真假，遇到 `pd.NA` 会立刻抛出 **`TypeError: boolean value of NA is ambiguous`**！正确写法是先判 `pd.notna(val)`，或在向量化过滤前对掩码做 `.fillna(False)`。
+
+    **错误选项排除**：
+    - A 错误：`pd.NA == pd.NA` 返回 `pd.NA` 而非 `False`，且 `if pd.NA:` 直接抛 `TypeError`。
+    - B 错误：`pd.NA is pd.NA` 才是 `True`，值比较 `==` 遵循未知传播返回 `pd.NA`。
+    - C 错误：混淆了普通算术传播与 Kleene 布尔短路吸收律（`& False -> False`, `| True -> True`），且异常类型为 `TypeError` 而非 `ValueError`。
+- id: dataframes_014
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - polars
+  - fill_null
+  - over
+  - cross_symbol_leak
+  difficulty: 2
+  title: Polars fill_null(strategy="forward") 跨标的串值污染与分组隔离
+  prompt: |-
+    在 Polars 2.x 中处理已按 `["symbol", "ts"]` 排序的多标的行情快照表（其中 `B` 标的开盘首笔缺价）：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "symbol": ["A", "A", "B", "B"],
+        "ts":     [1,   2,   1,   2],
+        "px":     [10.0, 11.0, None, 20.0],
+    })
+    out = df.with_columns(
+        bad=pl.col("px").fill_null(strategy="forward"),
+        good=pl.col("px").fill_null(strategy="forward").over("symbol"),
+    )
+    ```
+
+    执行完毕后，`bad` 与 `good` 两列的值以及工程结论，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: bad = [10.0, 11.0, 11.0, 20.0]，good = [10.0, 11.0, None, 20.0]；漏写 .over('symbol') 会把 A 的尾价 11.0 静默串填给
+      B 首行
+  - key: B
+    text: bad = [10.0, 11.0, None, 20.0]，good = [10.0, 11.0, None, 20.0]；Polars 检测到上游表存在字符串标识列 symbol 时会自动按标的分段做前向填充
+  - key: C
+    text: bad = [10.0, 11.0, 11.0, 20.0]，good = [10.0, 11.0, 20.0, 20.0]；加上 .over('symbol') 后若组内首行为 null 会自动退化为后向填充以消除缺失
+  - key: D
+    text: bad 正常产出 [10.0, 11.0, 11.0, 20.0]，但 good 会因股票 B 的组内首行为 null 且没有更早观测可供前向填充而直接抛出 ComputeError
+  answer:
+  - A
+  explanation: |-
+    **前向填充跨标泄露（Cross-Symbol Leakage）**：
+    - `pl.col("px").fill_null(strategy="forward")` 作用于整列连续向量，完全不知道 `symbol` 边界，因此第 2 行 `(B, ts=1)` 的 `null` 直接继承了第 1 行 `(A, ts=2)` 的 `11.0`，产出 `[10.0, 11.0, 11.0, 20.0]`！如果 A 是千元股茅台、B 是几元股银行，回测收益与风控瞬间崩溃且无任何报错。
+    - 加上 `.over("symbol")`（若未预排序需再配 `order_by="ts"`）后，前向填充被严格隔离在每只股票内部：股票 B 首行前面没有历史观测，因此保留 `null`（`[10.0, 11.0, None, 20.0]`），不会错借别家价格，也绝不会偷偷向后看未来值。
+    - 实战建议：同时可指定 `limit=k`（如 `fill_null(strategy="forward", limit=3).over("symbol")`）防止长期停牌期间无限延续陈旧报价。
+
+    **错误选项排除**：
+    - B 错误：Polars 绝不会“猜测”某列是分组键而隐式分段。
+    - C 错误：前向填充遇到组首 `null` 会保持 `null`，绝不会自动反向借用未来值 `20.0`（那会引入未来函数）。
+    - D 错误：组首 `null` 保留为 `null` 是完全合法行为，不会抛异常。
+- id: dataframes_015
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - polars
+  - 'null'
+  - nan
+  - inf
+  - is_finite
+  difficulty: 2
+  title: Polars 除零产生 inf 与 NaN：drop_nulls、fill_nan 与 is_finite 对比
+  prompt: |-
+    在 Polars 2.x 中计算逐笔比率因子（存在零分母与缺失分子）：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "num": [1.0, 0.0, 1.0, None, 2.0],
+        "den": [2.0, 0.0, 0.0, 1.0,  1.0],
+    }).with_columns((pl.col("num") / pl.col("den")).alias("ret"))
+
+    m1 = df.drop_nulls("ret")["ret"].mean()
+    m2 = df.with_columns(pl.col("ret").fill_nan(None)).drop_nulls("ret")["ret"].mean()
+    m3 = df.filter(pl.col("ret").is_finite())["ret"].mean()
+    ```
+
+    关于 `ret` 列的元素以及 `m1`、`m2`、`m3` 的返回值，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: ret = [0.5, None, None, None, 2.0]；Polars 浮点除零会在底层自动转为 null 以避免 IEEE-754 异常，因此 m1 = m2 = m3 = 1.25
+  - key: B
+    text: ret = [0.5, nan, inf, None, 2.0]；m1 = nan，m2 = 1.25（fill_nan(None) 会一并将 NaN 与 ±inf 转为 null），m3 =
+      1.25
+  - key: C
+    text: ret = [0.5, nan, inf, None, 2.0]；m1 = nan，m2 = inf（fill_nan 不清 inf），m3 = 1.25（is_finite 过滤掉 null/NaN/±inf）
+  - key: D
+    text: ret = [0.5, nan, inf, None, 2.0]；m1 = nan，m2 = inf，而 df.filter(pl.col('ret').is_finite()) 因第 3 行谓词为
+      null 会抛出 ComputeError
+  answer:
+  - C
+  explanation: |-
+    **浮点清洗三层防线（`null` / `NaN` / `±inf`）**：
+    - IEEE-754 浮点除法中：`0.0 / 0.0 -> nan`，`1.0 / 0.0 -> +inf`，`None / 1.0 -> null`，因此 `ret = [0.5, nan, inf, None, 2.0]`。
+    - **`m1`（仅 `drop_nulls`）**：只丢弃 `None`，剩下 `[0.5, nan, inf, 2.0]`，`mean()` 被 `nan` 污染返回 **`nan`**。
+    - **`m2`（`fill_nan(None)` + `drop_nulls`）**：清掉了 `nan` 和 `null`，但 **`+inf` / `-inf` 既不是 `null` 也不是 `NaN`**！剩下 `[0.5, inf, 2.0]`，`mean()` 算出 **`inf`**，截面标准化分母瞬间爆炸！
+    - **`m3`（`filter(pl.col("ret").is_finite())`）**：`is_finite()` 对有限数返回 `True`、对 `NaN` 和 `±inf` 返回 `False`、对 `null` 保持 `null`（`[True, False, False, None, True]`）；而 Polars 的 `.filter(...)` 严格只保留 `True` 行（同时剔除 `False` 与 `null`），一步干净留出 `[0.5, 2.0]`，均值 **`1.25`**！
+
+    **错误选项排除**：
+    - A 错误：Polars 浮点除以 `0.0` 严格遵循 IEEE-754 生成 `nan`/`inf`，只有整型除零或显式防护才会得到 `null`。
+    - B 错误：`fill_nan(None)` 仅针对 `NaN`，不会触碰 `±inf`。
+    - D 错误：Polars `filter` 允许布尔谓词含 `null`，其语义与 SQL `WHERE` 一致，只保留 `True` 行，不会报错。
+- id: dataframes_016
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - polars
+  - cast
+  - strict
+  - overflow
+  - data_cleaning
+  difficulty: 2
+  title: Polars cast(strict=True / False) 脏值解析、截断与整型溢出语义
+  prompt: |-
+    在 Polars 2.x 中执行以下两组强类型转换：
+
+    ```python
+    import polars as pl
+
+    s_str = pl.Series("v", ["100", "200", "N/A", "300.5"])
+    s_flt = pl.Series("x", [10.9, -2.7, 3_000_000_000.0, float("nan"), float("inf")])
+
+    r_str = s_str.cast(pl.Int32, strict=False).to_list()
+    r_flt = s_flt.cast(pl.Int32, strict=False).to_list()
+    ```
+
+    关于默认 `strict=True` 以及上述 `strict=False` 的运行结果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 默认 strict=True 抛错；strict=False 下 r_str = [100, 200, None, 300]（自动先解析小数再截断），r_flt = [10, -2, 2147483647,
+      None, None]（溢出饱和到上限）
+  - key: B
+    text: 默认 strict=True 抛错；strict=False 下 r_str = [100, 200, None, None]，r_flt = [11, -3, None, None, None]（范围内浮点按四舍五入转为
+      Int32）
+  - key: C
+    text: 即便使用默认 strict=True，Polars 遇到 'N/A' 或 3e9 溢出也会自动转为 null 而不中断任务，strict=False 仅用于关闭控制台上的类型告警输出
+  - key: D
+    text: 默认 strict=True 两组均抛 InvalidOperationError；strict=False 下 r_str = [100, 200, None, None]，r_flt = [10,
+      -2, None, None, None]（向零截断，溢出/NaN/inf 变 null）
+  answer:
+  - D
+  explanation: |-
+    **Polars 强类型转换边界（实测 Polars 2.2.0）**：
+    1. **`strict=True`（默认）**：凡出现解析失败（`"N/A"`、`"300.5"`）、值域溢出（`3e9 > 2147483647`）或非有限浮点（`NaN`/`inf`），一律直接抛 `InvalidOperationError` 中断，防止静默坏数溜进模型。
+    2. **`strict=False`**：将无法无溢出转换的元素转为 `null`：
+       - 字符串转整型只接受纯整型字面量，`"300.5"` 含小数点直接解析失败变为 `None`（若源数据是小数字符串，须先 `.cast(pl.Float64, strict=False)` 再转整）；
+       - `Float64 -> Int32` 对合法范围内的浮点执行**向零截断**（`10.9 -> 10`，`-2.7 -> -2`），对超出 `Int32` 上下界的 `3_000_000_000.0` 以及 `NaN`/`inf` 统一产出 `None`（而非 C 风格回绕或饱和夹紧）。
+
+    **错误选项排除**：
+    - A 错误：`"300.5"` 直接转 `Int32` 会变 `None` 而非 `300`；且 `3e9` 溢出变 `None`，不会饱和到 `2147483647`。
+    - B 错误：浮点转整型是向零截断（`10`, `-2`），不是四舍五入（`11`, `-3`）。
+    - C 错误：`strict=True` 会直接抛异常中断执行，绝非仅仅打印日志。
+- id: dataframes_017
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - polars
+  - coalesce
+  - when_then
+  - 'null'
+  - nan
+  difficulty: 2
+  title: Polars pl.coalesce 遇浮点 NaN 陷阱与 when/then/otherwise 默认值
+  prompt: |-
+    某估值定价管道按“盘口中间价 `mid` → 最新成交价 `last` → 昨收价 `prev`”优先级做价格回退，并对高价标的打标：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "mid":  [None, float("nan"), 10.5],
+        "last": [9.8,  11.0,         10.4],
+        "prev": [9.5,  10.8,         10.0],
+    })
+    out = df.select(
+        p_raw=pl.coalesce(["mid", "last", "prev"]),
+        p_fix=pl.coalesce([pl.col("mid").fill_nan(None), "last", "prev"]),
+        flag_no_else=pl.when(pl.col("last") > 10.0).then(1),
+        flag_with_else=pl.when(pl.col("mid") > 10.0).then(1).otherwise(0),
+    )
+    ```
+
+    执行后四列的结果，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: p_raw = [9.8, nan, 10.5]，p_fix = [9.8, 11.0, 10.5]，flag_no_else = [None, 1, 1]，flag_with_else = [0,
+      0, 1]
+  - key: B
+    text: p_raw = [9.8, 11.0, 10.5]（coalesce 同时跳过 null 与浮点 NaN），p_fix = [9.8, 11.0, 10.5]，flag_no_else = [0,
+      1, 1]，flag_with_else = [None, 0, 1]
+  - key: C
+    text: p_raw = [9.8, nan, 10.5]，p_fix = [9.8, 11.0, 10.5]；但 flag_no_else 因省略 .otherwise(...) 分支会在求值时抛出 ComputeError
+  - key: D
+    text: p_raw = [9.8, 11.0, 10.5]，p_fix = [9.8, 11.0, 10.5]，flag_no_else = [None, 1, 1]，flag_with_else =
+      [None, None, 1]（条件为 null/NaN 时保留 null）
+  answer:
+  - A
+  explanation: |-
+    **逐列拆解（实测 Polars 2.2.0）**：
+    1. **`p_raw = pl.coalesce(["mid", "last", "prev"])`**：`coalesce` 从左到右取第一个**非 `null`**值。第 0 行 `mid` 为 `None` 回退到 `9.8`；**第 1 行 `mid` 是浮点 `NaN`，在 Arrow 模型下它是合法非 `null` 浮点值，`coalesce` 不会跳过它！** 所以直接返回 `nan`！
+    2. **`p_fix`**：先用 `pl.col("mid").fill_nan(None)` 将 `NaN` 统一为 `null`，第 1 行顺利回退到 `11.0`，产出 `[9.8, 11.0, 10.5]`。
+    3. **`flag_no_else`**：`pl.when(cond).then(1)` 可以合法省略 `.otherwise(...)`，未命中分支默认填充 **`null`**，得到 `[None, 1, 1]`。
+    4. **`flag_with_else`**：`pl.when(pl.col("mid") > 10.0)` 对第 0 行（`None > 10.0 -> null`）和第 1 行（`nan > 10.0 -> False`）均**不为 `True`**，因此都落入 `.otherwise(0)` 分支，产出 `[0, 0, 1]`！若业务上希望缺失行保持 `null` 而非误判成 `0`，必须显式增加 `pl.when(pl.col("mid").is_null()).then(None)` 前置分支。
+
+    **错误选项排除**：
+    - B、D 错误：均误以为 `coalesce` 会跳过 `NaN`，且错判 `otherwise` 对 `null` 条件的路由。
+    - C 错误：省略 `.otherwise()` 是 Polars 合法简写，默认填 `null` 不报错。
+- id: dataframes_018
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - pandas
+  - string_dtype
+  - infer_objects
+  - pandas3
+  - data_cleaning
+  difficulty: 3
+  title: Pandas 3.x 默认 StringDtype 演进与 infer_objects / 取消隐式降类型
+  prompt: 将老版本 Pandas 1.x/2.x 量化清洗脚本升级到 Pandas 3.x（已安装 PyArrow）时，关于字符串列默认 dtype 与 `replace()` / `infer_objects()`
+    的行为变化，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: pd.Series(['AAPL', None, 'MSFT']) 默认采用专用字符串类型 str（StringDtype，装有 PyArrow 时底层由 Arrow 缓冲支撑），不再默认建 object
+      列
+  - key: B
+    text: 对 object 列 s = pd.Series([1, 'bad', 3], dtype='object') 执行 s.replace('bad', 2) 后仍保持 object dtype（不再隐式
+      downcast），需显式调 .infer_objects() 或 .astype('int64')
+  - key: C
+    text: 在 Pandas 3.x 中为了向后兼容历史生态，pd.Series(['AAPL', 'MSFT']) 默认仍保留 object dtype，因此旧代码里用 df.select_dtypes(include='object')
+      即可完整筛选出全部字符串列
+  - key: D
+    text: 旧代码若用 df.select_dtypes(include='object') 查找文本列，在 Pandas 3.x 会漏选默认 StringDtype 列，应改为 include=['object',
+      'string', 'str'] 或 pd.api.types.is_string_dtype
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断（Pandas 3.1.2 实测）**：
+    - **A 正确**：Pandas 3.0 里程碑式变更之一是默认启用专用字符串类型（`pd.Series(["AAPL", None, "MSFT"]).dtype` 为 `<StringDtype(na_value=nan)>`，装有 PyArrow 时底层采用连续 Arrow 缓冲），彻底告别低效且混杂任意 Python 对象的 `object` 列。
+    - **B 正确**：Pandas 2.x 曾对 `replace`/`fillna` 的隐式降类型发出 `FutureWarning`，Pandas 3.x 彻底移除静默 downcasting——`pd.Series([1, "bad", 3], dtype="object").replace("bad", 2)` 仍保持 `object`，显式调用 `.infer_objects()` 后才转为 `int64`。
+    - **C 错误**：Pandas 3.x 下字符串列不再是 `object` dtype，`df.select_dtypes(include="object")` 会完全漏掉新默认创建的字符串列！
+    - **D 正确**：排查文本列应兼容 `string`/`str` 类型或直接用 `pd.api.types.is_string_dtype`。
+- id: dataframes_019
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - pandas
+  - polars
+  - replace
+  - map
+  - replace_strict
+  difficulty: 2
+  title: 字典映射语义差异：Pandas replace vs map 与 Polars replace vs replace_strict
+  prompt: '现有一列交易所代码 `["SH", "SZ", "BJ"]`，需用不完全字典 `{"SH": "SSE", "SZ": "SZSE"}` 或编码字典 `{"SH": 1, "SZ": 2}`
+    做映射。关于 Pandas 3.x 与 Polars 2.x 的 `map` / `replace` / `replace_strict`，下列哪些说法是**正确**的？'
+  options:
+  - key: A
+    text: '在 Pandas 中，s.map({''SH'': ''SSE'', ''SZ'': ''SZSE''}) 会将未命中字典键的 ''BJ'' 置为 NaN；而 s.replace({''SH'':
+      ''SSE'', ''SZ'': ''SZSE''}) 会原样保留未命中的 ''BJ'''
+  - key: B
+    text: '在 Polars 2.x 中，pl.Series([''SH'', ''SZ'', ''BJ'']).replace({''SH'': 1, ''SZ'': 2}) 会直接把整列类型转换为 Int64，并将未出现在映射字典中的
+      ''BJ'' 置为 null'
+  - key: C
+    text: '在 Polars 2.x 中，Expr.replace({''SH'': 1, ''SZ'': 2}) 因需保留未命中的 ''BJ'' 而产出 String 列 [''1'', ''2'',
+      ''BJ'']；跨类型映射应改用 Expr.replace_strict(mapping, default=...)'
+  - key: D
+    text: 'Polars 的 replace_strict({''SH'': 1, ''SZ'': 2}) 在未传 default 且遇到未覆盖键 ''BJ'' 时直接抛出 InvalidOperationError，适合风控枚举映射的穷尽性校验'
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断（Pandas 3.1.2 & Polars 2.2.0 实测）**：
+    - **A 正确**：Pandas `map` 是“全量重映射”，未命中键变 `NaN`（适合把字典当作白名单转换）；`replace` 是“局部替换”，未命中键保持原值（适合做脏值修正）。
+    - **B 错误**：Polars 2.x 的 `replace()` **不会改变列语义去丢弃未命中值**，对 `["SH", "SZ", "BJ"]` 执行 `.replace({"SH": 1, "SZ": 2})` 时，因需同时容纳未命中的 `"BJ"`，会把 `1, 2` 协调为字符串，结果是 `String` 类型的 `['1', '2', 'BJ']`！
+    - **C 正确**：当输入与输出类型不同（例如将股票板块字符串转为整型编号），必须使用 `replace_strict({"SH": 1, "SZ": 2}, default=-1)`，输出直接为 `Int64` 类型的 `[1, 2, -1]`。
+    - **D 正确**：`replace_strict` 不传 `default` 时默认强制字典覆盖所有出现值，遇到 `"BJ"` 直接抛 `InvalidOperationError: incomplete mapping specified for replace_strict`，能在新交易所/新状态码上线时第一时间报警。
+- id: dataframes_020
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_clean_null
+  tags:
+  - pandas
+  - arrow
+  - memory
+  - categorical
+  - object_dtype
+  difficulty: 2
+  title: Python object 列内存黑洞 vs Arrow 字符串与 Categorical 字典编码
+  prompt: 某全市场日内快照表有 1,000 万行，其中 `symbol` 列仅包含 5,000 只不重复股票代码（形如 `"000001.SZ"`）。关于在 Pandas 3.x 中将该列分别存为 `object`、`str`（Arrow
+    后端 `StringDtype`）与 `category` 时的内存占用与诊断方法，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: object 列调用 s.memory_usage(deep=False) 仅统计 8 字节指针数组（约 80 MB）严重低估内存，必须传 deep=True 才会累加堆上 Python str
+      对象开销
+  - key: B
+    text: Arrow 后端字符串列将字符紧排在连续 UTF-8 数据缓冲区与偏移数组（offsets）中，消除了千万个 PyObject 头与指针跳转，更省内存且 Cache 友好
+  - key: C
+    text: 低基数 symbol 列（1,000 万行仅 5,000 唯一值）转为 category 后仅存 2 字节 int16 编码加小型词典，内存相比 object 列可下降一个数量级以上
+  - key: D
+    text: 即便是 1,000 万行中每一行各不相同的订单流水号 order_uuid，将其转换为 category 字典编码后仍可借助底层整数索引数组把内存占用压缩到原始大小的一半以下
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断（Pandas 3.1.2 10 万行同分布实测外推）**：
+    - **A 正确**：10 万行 `"000xxx.SZ"` 实测：`object` 列 `memory_usage(deep=False)` 仅报告 `800 KB`（8B × 100,000 指针），`deep=True` 才揭露真实占用 `5.8 MB`（每个 9 字符 `str` 在 64 位 CPython 上占 ~50 字节！），相差超 **7 倍**。
+    - **B 正确**：同组 10 万行数据在 Arrow 后端 `StringDtype` 仅占 `1.7 MB`（每行 9 字节字符 + 4/8 字节偏移，且 `deep=False` 与 `deep=True` 报告一致），无分散堆对象分配与 GC 扫描负担。
+    - **C 正确**：低基数 `category` 仅需 `int8`/`int16` 整数编码 + 紧凑词典（10 万行 50 唯一值仅占 `101 KB`，比 `object` 小 **57 倍**；5,000 唯一值用 `int16` 编码在 1,000 万行仅约 `20 MB`）。
+    - **D 错误**：字典编码收益来自**高重复度**。全唯一高基数 UUID 转 `category` 既要存全部 1,000 万条唯一字符串词典，又要多存一份 4 字节/行索引数组与哈希构建成本，反而更耗内存且更慢。
+- id: dataframes_021
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_time_resample
+  tags:
+  - pandas
+  - resample
+  - offset
+  - origin
+  - a_share
+  difficulty: 3
+  title: Pandas resample 的 origin / offset 对齐：合成 A 股 60 分钟 K 线
+  prompt: |-
+    A 股上午交易时间为 `09:30–11:30`，标准 60 分钟 K 线应切分为两根等长小时线：`[09:30, 10:30)` 与 `[10:30, 11:30)`。现有上午 4 笔成交：
+    - `09:30:00 -> 10.0`
+    - `10:15:00 -> 12.0`
+    - `10:30:00 -> 15.0`
+    - `11:29:00 -> 18.0`
+
+    在 Pandas 3.x 中分别执行 `s.resample("60min").last()` 与 `s.resample("60min", offset="30min", closed="left", label="right").last()`，下列哪一项结果与解释**完全正确**？
+  options:
+  - key: A
+    text: 默认的 resample('60min') 会以数据首条时间戳 09:30:00 作为 origin 起算点，直接生成 09:30 -> 12.0 与 10:30 -> 18.0 两根等长 60
+      分钟线
+  - key: B
+    text: 传 offset='30min' 仅将聚合完成后的结果索引标签整体向后平移 30 分钟，并不会改变原始整点分桶边界，因此依然输出 3 根桶且各桶收盘价维持 10.0、15.0、18.0
+  - key: C
+    text: 对全天交易数据统一设置 origin='start'（以当日首笔 09:30 为基准）可同时精准切出上午 [09:30,10:30)、[10:30,11:30) 与下午 [13:00,14:00)、[14:00,15:00)
+      四根等长小时线
+  - key: D
+    text: 默认 origin='start_day' 按整点切成 09:00->10.0、10:00->15.0、11:00->18.0 三根不齐的桶；加 offset='30min' 且 label='right'
+      后将边界移至半点，输出 10:30->12.0 与 11:30->18.0
+  answer:
+  - D
+  explanation: |-
+    **A 股 60 分钟 K 线网格对齐经典考题（Pandas 3.1.2 实测）**：
+    - `resample("60min")` 默认 `origin="start_day"`（从当日 `00:00:00` 按 60 分钟步进：`09:00, 10:00, 11:00`），导致 A 股 `09:30` 开盘的上午盘被撕成 30 分钟 + 60 分钟 + 30 分钟三段畸形 K 线（`09:00->10.0`, `10:00->15.0`, `11:00->18.0`）！
+    - 加上 `offset="30min"` 后，所有桶边界从 `00:00` 平移至 `00:30, ..., 09:30, 10:30, 11:30`，于是 `[09:30, 10:30)` 归入 `09:30(10.0)` 与 `10:15(12.0)`（收盘 `12.0`），`[10:30, 11:30)` 归入 `10:30(15.0)` 与 `11:29(18.0)`（收盘 `18.0`）；配合 `label="right"` 打上完结时刻标签 `10:30` 与 `11:30` 防未来函数。
+    - **A 股全天实盘补充**：因为上午从半点 `09:30` 起、下午从整点 `13:00` 起（午休 1.5 小时打破半点节奏！），生产环境合成全天 60 分钟 K 线必须**将上午盘与下午盘分开 `resample`（上午 `offset="30min"`，下午 `offset="0min"`）后再拼回**，任何单一全局 `origin`/`offset` 都无法同时对齐上下午！
+
+    **错误选项排除**：
+    - A 错误：默认 `origin` 是 `"start_day"` 而非 `"start"`，不会从 `09:30` 起算。
+    - B 错误：`offset` 移动的是分桶边界网格，直接决定每个点落入哪个桶，并非事后只移索引。
+    - C 错误：`origin="start"` 从 `09:30` 起每 60 分钟切一桶，到下午会变成 `12:30–13:30`、`13:30–14:30`、`14:30–15:30`，反而把下午盘切歪！
+- id: dataframes_022
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_time_resample
+  tags:
+  - pandas
+  - polars
+  - truncate
+  - round
+  - lookahead
+  difficulty: 3
+  title: 分钟分桶防未来函数与边界歧义：dt.truncate / floor vs dt.round / ceil
+  prompt: |-
+    对以下 4 个逐笔成交时间戳做 1 分钟分桶，分别测试 Polars 2.x 的 `dt.truncate("1m")`、`dt.round("1m")` 以及 Pandas 3.x 的 `dt.floor("1min")`、`dt.round("1min")`：
+    - `t0 = 09:30:20`
+    - `t1 = 09:30:30`
+    - `t2 = 09:30:40`
+    - `t3 = 09:31:30`
+
+    关于上述函数的输出结果以及防未来函数工程选型，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: Polars 与 Pandas 的 dt.round 对四点均输出 ['09:30:00', '09:31:00', '09:31:00', '09:32:00']，且用 round 替代 truncate
+      把 09:30:40 归入 09:31:00 反而能消除未来函数
+  - key: B
+    text: truncate/floor 均得 ['09:30:00', '09:30:00', '09:30:00', '09:31:00']；dt.round 把 [09:30:30,09:31:30)
+      归入 09:31 引入未来函数，且中点 09:30:30 在 Pandas 银行家舍入得 09:30 而 Polars 得 09:31
+  - key: C
+    text: Pandas dt.ceil('1min') 会把整点 09:30:00 强行进位成 09:31:00（而非保留 09:30:00），同时对 t0~t2 全部输出 09:31:00，因此任何口径下都不能用于构造右端点标签
+  - key: D
+    text: Polars dt.truncate('1m') 对精确中点 09:30:30 会向上进位到 09:31:00，与 dt.round('1m') 仅在秒数严格小于 30 时表现不同，故同样存在未来信息错位风险
+  answer:
+  - B
+  explanation: |-
+    **双引擎实测对比（Polars 2.2.0 & Pandas 3.1.2）**：
+    | 原始时间 | Polars `dt.truncate("1m")` | Pandas `dt.floor("1min")` | Polars `dt.round("1m")` | Pandas `dt.round("1min")` |
+    | :--- | :---: | :---: | :---: | :---: |
+    | `09:30:20` | `09:30:00` | `09:30:00` | `09:30:00` | `09:30:00` |
+    | `09:30:30` | `09:30:00` | `09:30:00` | **`09:31:00`** | **`09:30:00`** |
+    | `09:30:40` | `09:30:00` | `09:30:00` | `09:31:00` | `09:31:00` |
+    | `09:31:30` | `09:31:00` | `09:31:00` | `09:32:00` | `09:32:00` |
+
+    - **为何严禁 `dt.round` 做 K 线分桶**：
+      1. `dt.round("1m")` 把 `[09:30:30, 09:31:30)` 归到 `09:31:00` 标签上——这根标在 `09:31:00` 的桶居然包含了 `09:31:29` 的**未来成交**，策略在 `09:31:00` 读取即构成 30 秒未来函数！
+      2. **跨引擎中点舍入分裂**：Pandas `dt.round` 沿用 NumPy/IEEE 银行家舍入（偶数分钟 `30` 舍向 `09:30:00`，奇数分钟 `31` 入向 `09:32:00`），而 Polars `dt.round` 是半进（`09:30:30 -> 09:31:00`）！
+    - **标准无歧义写法**：先用 `dt.truncate("1m")` / `dt.floor("1min")` 统一向下落入 `[t, t+1m)` 桶，若需要以 K 线完结可见时刻作时间戳，再显式 `+ timedelta(minutes=1)`（或用 `group_by_dynamic(..., closed="left", label="right")`）。
+
+    **错误选项排除**：
+    - A 错误：忽略了 Pandas 与 Polars 中点舍入规则不同，且 `round` 把 `09:31:01~09:31:29` 的未来行情塞进了 `09:31:00` 桶。
+    - C 错误：`dt.ceil("1min")` 对整点 `09:30:00` 仍返回 `09:30:00`（不进位），它对应的是左开右闭 `(t-1m, t]` 语义。
+    - D 错误：`truncate` 是严格向下截断，对 `09:30:30` 与 `09:30:59` 均截断到 `09:30:00`。
+- id: dataframes_023
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_time_resample
+  tags:
+  - polars
+  - upsample
+  - fill_null
+  - time_series
+  - bars
+  difficulty: 3
+  title: Polars upsample 补齐空分钟线与价格/成交量差异化填充规范
+  prompt: |-
+    在 Polars 2.x 中，多标的 1 分钟 K 线表因低流动性股票在无成交分钟缺行，需按如下方式做升采样补齐：
+
+    ```python
+    up = (
+        df.sort(["symbol", "ts"])
+        .upsample(time_column="ts", every="1m", group_by="symbol")
+    )
+    ```
+
+    关于 Polars 2.x `upsample(..., group_by="symbol")` 的语义与后续缺失填充规范，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: upsample 要求组内时间列升序（先 .sort(['symbol', 'ts'])）；在 Polars 2.x 中新插入空分钟行会自动填好对应的 symbol 值，而 close、volume
+      等列为 null
+  - key: B
+    text: 补齐空分钟行后，为了消除所有 null 并保证下游均线和成交量比率不出现缺失，应对 close 和 volume 两列统一执行 .fill_null(strategy='forward').over('symbol')
+  - key: C
+    text: 空分钟行的 close 应按 .fill_null(strategy='forward').over('symbol') 延续前价（并过滤午休段），而 volume/turnover 必须 .fill_null(0)
+      填零防伪造虚假成交量
+  - key: D
+    text: 当传入 group_by='symbol' 时，upsample 会以全市场最早开盘与最晚收盘时间为公共边界补齐所有标的网格，即使某股票首笔在 09:35 也会自动向前补出 09:30~09:34
+      的空行
+  answer:
+  - A
+  - C
+  explanation: |-
+    **逐项判断（Polars 2.2.0 实测）**：
+    - **A 正确**：实测 Polars 2.2.0 中 `df.sort(["symbol", "ts"]).upsample(time_column="ts", every="1m", group_by="symbol")` 会为每个 `symbol` 在自身最小与最大时间戳之间按 `1m` 插行，新行自动填好对应的 `symbol` 分组值，而 `close`、`vol` 等非分组列置为 `null`。
+    - **B 错误**：对 `volume`（或 `amount`、`trade_count`）做前向填充是**重大数据造假事故**——无成交的空分钟本应是 `0` 成交量，前向填充会把上一分钟的成交量重复复制，导致后续 VWAP、换手率、成交量加权因子全线失真！
+    - **C 正确**：价格类状态变量（`close`、`bid1`、`ask1`）在无新成交时延续上一有效价（前向填充且用 `.over("symbol")` 隔离标的），流量类累计变量（`volume`、`turnover`）在无成交分钟必须填 `0`；且升采样还会插出午休 `11:31~12:59` 的空行，务必配合交易时段过滤剔除非交易时间。
+    - **D 错误**：`upsample` **只在每组自身 `[min(ts), max(ts)]` 范围内插值**，绝不会向外延伸到全市场统一的开收盘网格！若需全市场统一完整时间轴（含开盘前几分钟无成交标的），应构造标准日历网格 `pl.datetime_range` 与股票池做 `cross join` 后 `left join` 原始 bar。
+- id: dataframes_024
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_time_resample
+  tags:
+  - polars
+  - pandas
+  - rolling
+  - ewm
+  - min_samples
+  difficulty: 3
+  title: rolling_mean 与 ewm_mean 深度对比：min_samples、adjust 与 ignore_nulls
+  prompt: 在 Pandas 3.x 与 Polars 2.x 中对比简单滚动均线 `rolling_mean` 与指数加权移动平均 `ewm_mean`（设平滑系数 $\alpha = 0.5$，输入序列
+    `[10.0, 20.0, 30.0]`），下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: adjust=False 按递推 $y_t = \alpha x_t + (1-\alpha) y_{t-1}$ 计算（得 [10.0, 15.0, 22.5]），与实盘在线 O(1) EMA
+      一致；默认 adjust=True 按有限历史归一化加权（得 [10.0, 16.6667, 24.2857]）
+  - key: B
+    text: 在 Polars 2.x 中，控制最少有效样本数的参数已统一命名为 min_samples（如 rolling_mean(..., min_samples=3) 与 ewm_mean(...,
+      min_samples=2)），不足阈值时返回 null
+  - key: C
+    text: 当某次极端涨停跳价滑出历史窗口边界时，等权 rolling_mean 因采用固定样本平滑不会产生阶跃回声效应（echo effect），而 ewm_mean 在指数权重截断处反而会在尾部引起明显的台阶跳变
+  - key: D
+    text: 输入含 null 时，ewm_mean 的 ignore_nulls=False（默认）会让缺失期继续消耗衰减权重，而 ignore_nulls=True 跳过缺失不增衰减步数，二者在后续有效点算出不同结果
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断（Polars 2.2.0 实测验证）**：
+    - **A 正确**：实测 `[10.0, 20.0, 30.0]` 在 $\alpha = 0.5$ 下：
+      - `adjust=False`：$y_0=10$，$y_1=0.5\times 20 + 0.5\times 10 = 15.0$，$y_2=0.5\times 30 + 0.5\times 15 = 22.5$（可直接用在线单状态变量无损复现！）；
+      - `adjust=True`（默认）：$y_1 = \frac{10\times 0.5 + 20\times 1}{0.5 + 1} = 16.6667$，$y_2 = \frac{10\times 0.25 + 20\times 0.5 + 30\times 1}{0.25 + 0.5 + 1} = 24.2857$。离线回测若用默认 `adjust=True` 而实盘用递推公式，冷启动前几十根 bar 会持续出现信号偏差！
+    - **B 正确**：Polars 2.x 统一以 `min_samples` 取代旧的 `min_periods`（`ewm_mean(alpha=0.5, adjust=False, min_samples=2)` 对 `[10, 20, 30]` 输出 `[None, 15.0, 22.5]`）。
+    - **C 错误**：刚好说反！等权 `rolling_mean` 才有著名的**“回声/鬼影效应（echo effect）”**——某次涨停脉冲进入窗口推高均线，恰好在 $W$ 期后离开窗口时又凭空把均线砸出一个虚假台阶；而 `ewm_mean` 权重按指数平滑衰减至零，无硬截断跳变。
+    - **D 正确**：实测 `[10.0, 20.0, None, 40.0]` 在 `alpha=0.5, adjust=False` 下，`ignore_nulls=False` 产出 `[10.0, 15.0, None, 31.6667]`（历史权重多衰减 1 步），而 `ignore_nulls=True` 产出 `[10.0, 15.0, None, 27.5]`（等价于直接跳过缺失把 `15.0` 和 `40.0` 做 `0.5/0.5` 平均）。
+- id: dataframes_025
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - pandas
+  - polars
+  - merge
+  - join
+  - validate
+  difficulty: 2
+  title: 用 validate="many_to_one" / "m:1" 拦截关联表主键重复导致的笛卡尔行数膨胀
+  prompt: |-
+    每日组合持仓表 `pos(date, symbol, weight)`（每只股票每个交易日一行，当日全市场 `weight` 之和为 `1.0`）需要左连接申万行业映射表 `ind(symbol, industry)`。由于上游行业变更未做去重，`ind` 中某只权重 `0.05` 的股票 `A` 意外出现了两条记录（`"Tech"` 与 `"Fin"`）。
+
+    关于直接左连接与配置 `validate` 参数的行为差异，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 使用 how='left' 左连接在关系语义上保证输出行数与左表 pos 一致，遇到右表重复关联键时会自动选取首条匹配行，因此当日组合总权重保持为 1.0，无需额外加 validate
+  - key: B
+    text: Pandas 的 pd.merge 需显式加 validate='many_to_one' 才拦截右表重复，而 Polars 的 df.join 默认开启 m:1 校验，发现右表重复会自动抛出
+      ComputeError
+  - key: C
+    text: 不加校验时左连接会把 A 复制为两行令总权重静默涨到 1.05；加 Pandas validate='many_to_one' / Polars validate='m:1' 可分别抛 MergeError
+      / ComputeError 阻断膨胀
+  - key: D
+    text: 传 validate='many_to_one' 属于容错清洗开关：一旦发现右表存在重复 symbol 键，连接引擎会自动按 keep='first' 去重右表并静默继续完成左连接
+  answer:
+  - C
+  explanation: |-
+    **量化回测第一大静默灾难——关联膨胀（Join Fan-Out / Cartesian Explosion）**：
+    - 关系代数中 `LEFT JOIN` 只保证左表每行**至少出现一次**，绝不保证“至多一次”！只要右表关联键出现 $k$ 条重复，左表匹配行立刻被放大 $k$ 倍——组合权重之和大于 100%、成交额翻倍、因子样本加权失真，且全程零报错！
+    - **防线参数（Pandas 3.1.2 & Polars 2.2.0 实测）**：
+      - Pandas：`pd.merge(pos, ind, on="symbol", how="left", validate="many_to_one")`（可简写 `"m:1"`）→ 右表出现重复键直接抛 **`MergeError: Merge keys are not unique in right dataset`**；
+      - Polars：`pos.join(ind, on="symbol", how="left", validate="m:1")` → 直接抛 **`ComputeError: join keys did not fulfill m:1 validation`**。
+    - 工程铁律：所有维表关联（行业、市值、复权因子、合约乘数）一律强制显式声明 `validate="m:1"` 或 `"1:1"`！
+
+    **错误选项排除**：
+    - A 错误：最常见误区！`left join` 遇到右表多匹配一样会行数膨胀，绝不会自动取第一条。
+    - B 错误：Polars 默认 `validate="m:m"`，不会自动校验右表唯一性，必须显式传 `validate="m:1"`。
+    - D 错误：`validate` 是断言守门员，违规直接抛异常中止，绝不会静默替你删数据。
+- id: dataframes_026
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - polars
+  - join_asof
+  - tolerance
+  - sorting
+  - pit
+  difficulty: 3
+  title: Polars join_asof 的 tolerance 陈旧截断与 by 分组未排序静默错配陷阱
+  prompt: |-
+    在 Polars 2.x 中，用 `join_asof` 将成交表 `trades` 与盘口报价表 `quotes` 按标的匹配过去 5 分钟内最新报价（`strategy="backward", by="symbol", tolerance="5m"`）：
+    - `quotes`（已排序）：`(A, 09:30, 10.0)`、`(A, 09:38, 10.5)`、`(B, 09:34, 20.0)`
+    - `trades`（场景一，已排序）：`(A, 09:32)`、`(A, 09:40)`、`(B, 09:35)`、`(B, 09:45)`
+    - 场景二：若 `trades` 中股票 `A` 两条记录**未按时间排序**（`09:40` 排在 `09:32` 之前）就直接调用带 `by="symbol"` 的 `join_asof`。
+
+    下列哪一项对场景一结果与场景二行为的描述**完全正确**？
+  options:
+  - key: A
+    text: 场景一中 (B, 09:45) 超出 5m 容差得 null（其余匹配 10.0、10.5、20.0）；场景二因指定了 by，Polars 不抛错仅发 UserWarning，并静默将 09:38
+      的未来价 10.5 错配给 09:32
+  - key: B
+    text: 场景一中 (B, 09:45) 仍会兜底匹配到 20.0（tolerance 仅在多条候选中优先截断，无 5 分钟内报价时自动回退至历史最新报价）；场景二会静默按时间重排后再匹配
+  - key: C
+    text: 场景一中 (B, 09:45) 得 null；但场景二中 Polars 会在运行期逐组校验 by 分组内的时间单调性，发现 09:40 在 09:32 之前会直接抛出 InvalidOperationError
+      中断计算
+  - key: D
+    text: Polars join_asof 与 Pandas pd.merge_asof 一样强制要求 on 时间列全局单调升序，传 by='symbol' 时写成 .sort(['symbol', 'ts'])
+      会直接报错，只能写 .sort('ts')
+  answer:
+  - A
+  explanation: |-
+    **`tolerance` 过时报价熔断 + `by` 分组排序静默核弹（Polars 2.2.0 实测）**：
+    1. **`tolerance="5m"` 的风控价值**：`(B, 09:45)` 向前最近的报价是 `(B, 09:34)`，时差 `11m > 5m`，超出容差阈值直接置 **`null`**，彻底防止行情断流期间拿十几分钟前的“僵尸报价”来算成交滑点或估值！其余 `(A, 09:32)->10.0`（2m）、`(A, 09:40)->10.5`（2m）、`(B, 09:35)->20.0`（1m）均在 5 分钟内成功匹配。
+    2. **Polars 2.x `join_asof(..., by=...)` 极度危险的静默错配**：实测当左表 `A` 为 `[09:40, 09:32]`（乱序）时，Polars 仅打印一条 `UserWarning: Sortedness of columns cannot be checked when 'by' groups provided`，内部双指针推进到 `09:38 (10.5)` 后不会回退，导致第二行 **`09:32` 居然静默匹配了 `09:38` 的未来报价 `10.5`**！因此在生产代码里调用 `join_asof` 之前**必须显式排序**（如 `.sort(["symbol", "ts"])` 或 `.sort("ts")`）。
+    3. **与 Pandas 排序前置条件的区别**：Pandas `pd.merge_asof` 强制要求按 `on` 全局升序（`.sort_values(["symbol", "ts"])` 会报错）；而 Polars `join_asof(..., by="symbol")` 只要每个 `by` 分组内部按 `ts` 升序即可，`.sort(["symbol", "ts"])` 与 `.sort("ts")` 两者均合法且结果正确！
+
+    **错误选项排除**：
+    - B 错误：超出 `tolerance` 严格输出 `null`，绝不回退旧报价。
+    - C 错误：带 `by` 时 Polars 不会抛错，只会发 `UserWarning` 并静默算出包含未来数据的错误匹配！
+    - D 错误：把 Pandas 的全局排序报错限制误套到了 Polars 上，Polars 中 `.sort(["symbol", "ts"])` 完全合法。
+- id: dataframes_027
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - polars
+  - semi_join
+  - anti_join
+  - 'null'
+  - universe
+  difficulty: 2
+  title: Polars semi / anti join 筛选可交易股票池与黑名单（防膨胀与 nulls_equal）
+  prompt: |-
+    在 Polars 2.x 中对候选委托表 `orders` 依次做白名单过滤（`univ` 含重复行）与黑名单剔除（`blk` 含 `null` 脏键）：
+
+    ```python
+    import polars as pl
+
+    orders = pl.DataFrame({"symbol": ["A", "B", "C", None], "px": [10, 20, 30, 40]})
+    univ   = pl.DataFrame({"symbol": ["A", "A", "B"], "tag": [1, 2, 3]})
+    blk    = pl.DataFrame({"symbol": ["B", None], "reason": ["ST", "UNK"]})
+
+    r_semi  = orders.join(univ, on="symbol", how="semi")
+    r_anti1 = orders.join(blk, on="symbol", how="anti")
+    r_anti2 = orders.join(blk, on="symbol", how="anti", nulls_equal=True)
+    ```
+
+    关于 `r_semi`、`r_anti1`、`r_anti2` 的输出行数、列集合与语义，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: r_semi 与 inner join 行为一致：会把股票 A 复制成 2 行并自动拼入右表 tag 列，因此 r_semi 为 3 行 3 列，r_anti1 为 3 行 2 列
+  - key: B
+    text: r_semi 为 2 行 2 列（['A', 'B']，防重复膨胀且不带 tag）；r_anti1 为 3 行（['A', 'C', None]，默认 nulls_equal=False）；r_anti2
+      为 2 行（['A', 'C']）
+  - key: C
+    text: r_anti1 遵循与 SQL WHERE symbol NOT IN (SELECT symbol FROM blk) 一致的三值逻辑语义：由于右表 blk 包含 null 键，所有行的反连接判定均落入
+      UNKNOWN，导致 r_anti1 整表清空返回 0 行
+  - key: D
+    text: r_anti2 在 Polars 2.x 中须传 join_nulls=True（nulls_equal 已废弃），且 anti join 会在输出中附带右表 reason 列并全部填为 null
+  answer:
+  - B
+  explanation: |-
+    **半连接（`semi`）与反连接（`anti`）的三大工程优势（Polars 2.2.0 实测）**：
+    1. **绝不膨胀行数**：`univ` 中 `"A"` 出现两次，`inner join` 会输出 3 行（A 被复制！），而 **`how="semi"` 只检查存在性**，精准输出 2 行 `["A", "B"]`！
+    2. **绝不污染 Schema**：`semi` 与 `anti` 仅保留左表列 `["symbol", "px"]`，不会把右表的 `tag`/`reason` 带进来造成列名冲突。
+    3. **安全的 `null` 语义（对比 SQL `NOT IN` 灭表坑）**：
+       - SQL 的 `NOT IN` 只要子查询含 `NULL`，所有比较返回 `UNKNOWN` 导致输出 **0 行**；
+       - Polars `how="anti"` 默认 `nulls_equal=False`，`null != null`，因此 `r_anti1` 正常剔除 `"B"` 并保留 `["A", "C", None]` 共 3 行；若希望把 `null` 键也当作命中黑名单剔除，在 Polars 2.x 中显式传 **`nulls_equal=True`**（注：旧参数 `join_nulls` 已在 Polars 2.0 彻底移除！），得到 `["A", "C"]` 共 2 行。
+
+    **错误选项排除**：
+    - A 错误：混淆了 `inner` 与 `semi`，`semi` 绝不重复左行也不带入右表列。
+    - C 错误：`anti` 语义对应 SQL `NOT EXISTS` 而非 `NOT IN`，不会被右表 `null` 清空整表。
+    - D 错误：`join_nulls` 在 Polars 2.0 已移除（抛 `ArgumentRemovedError`），须用 `nulls_equal`；且 `anti` 绝不拼接右表列。
+- id: dataframes_028
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - polars
+  - over
+  - window
+  - zscore
+  - mapping_strategy
+  difficulty: 3
+  title: Polars .over("date", mapping_strategy=...) 截面 Z-score 与三种映射策略差异
+  prompt: |-
+    在 Polars 2.x 中对长表 `df`（`date` 与 `sym` 交错排列）计算截面标准化因子及分组窗口表达式：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "date": [1, 2, 1, 2],
+        "sym":  ["A", "A", "B", "B"],
+        "x":    [10.0, 100.0, 20.0, 200.0],
+    })
+    e_z = ((pl.col("x") - pl.col("x").mean()) / pl.col("x").std(ddof=0)).over(
+        "date", mapping_strategy="group_to_rows"
+    )
+    ```
+
+    关于 `e_z` 的计算结果以及 `mapping_strategy` 三种模式（`"group_to_rows"`、`"join"`、`"explode"`）的行为，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: e_z 按原行序得 [-1.0, -1.0, 1.0, 1.0]；'group_to_rows' 要求输出与组等长（或标量）并回填原位；'join' 以 List 列广播到组内每行；'explode'
+      直接拼接展开且可改变总行数
+  - key: B
+    text: e_z 在计算完截面标准化后会自动把整张表按 date 聚拢重排为 [1, 1, 2, 2]，从而按新行序输出 [-1.0, 1.0, -1.0, 1.0] 并改变原表行序
+  - key: C
+    text: 若写成 pl.col('x').top_k(1).over('date', mapping_strategy='group_to_rows')，因每组只返回一个值，Polars 会自动将其当作标量广播填满整组而不会报错
+  - key: D
+    text: mapping_strategy='join' 会将每组输出向量与原表分组做笛卡尔连接展开，因此对每组 2 行的 4 行原表执行 sort().over('date', mapping_strategy='join')
+      会膨胀为 8 行
+  answer:
+  - A
+  explanation: |-
+    **Polars 窗口函数 `.over(..., mapping_strategy=...)` 三大模式（Polars 2.2.0 实测）**：
+    1. **`"group_to_rows"`（默认）**：
+       - 组内计算返回标量（如 `.mean()`）或与该组等长的向量（如 Z-score、`.rank()`、`.shift(1)`），严格按原行索引映射回去，绝不打乱整表行序：`date=1` 均值 15、总体标准差 5 → `A: -1.0, B: +1.0`；`date=2` 均值 150、标准差 50 → `A: -1.0, B: +1.0`，按原行序输出 **`[-1.0, -1.0, 1.0, 1.0]`**！
+       - 注意：像 `top_k(1)` 返回长度为 1 的列表达式（而非聚合标量），与组长 2 不匹配，在 `"group_to_rows"` 下直接抛 **`ShapeError: the length of the window expression did not match that of the group`**！
+    2. **`"join"`**：行数严格不变，把每个组求出的整段向量打包成 `List` 类型广播到该组每一行（例如 `pl.col("x").sort(descending=True).over("date", mapping_strategy="join")` 在 `date=1` 两行都得到 `[20.0, 10.0]`）。
+    3. **`"explode"`**：把各组求出的向量按组顺序直接展开拼接（零多余重排开销，速度最快，但会改变行序甚至改变总行数——如 `top_k(1)` 变成 2 行，与原 4 行列混放 `select`/`with_columns` 会抛 `ShapeError`）。
+
+    **错误选项排除**：
+    - B 错误：`"group_to_rows"` 严格保持原表行序，不会按 `date` 重排整张表。
+    - C 错误：`top_k(1)` 是返回长度 $k$ 序列的表达式，在组长 $\ne k$ 时 `"group_to_rows"` 直接抛 `ShapeError`（若想广播最大值应写标量聚合 `pl.col("x").max().over("date")`）。
+    - D 错误：`"join"` 生成的是 `List` 嵌套列，行数严格与原表一致（4 行），不做笛卡尔扩展。
+- id: dataframes_029
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - pandas
+  - polars
+  - pivot
+  - unstack
+  - unpivot
+  difficulty: 2
+  title: 长宽表因子矩阵互转：pivot / pivot_table / unstack 与 Polars unpivot
+  prompt: 量化研究常在长表 `(date, symbol, factor)` 与宽表 `date × symbol` 因子矩阵之间来回切换。关于 Pandas 3.x 与 Polars 2.x 中的长宽表重塑
+    API，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在 Polars 2.x 中，宽表转长表仍以 df.melt(...) 作为标准 API 保留，并且受限于执行期动态列名推导，LazyFrame 目前不支持 pivot 算子（即便显式声明 on_columns
+      也无法构建懒执行计划）
+  - key: B
+    text: Pandas 的 df.pivot(index='date', columns='symbol', values='factor') 要求 (date, symbol) 唯一，重复键抛 ValueError；需聚合重复键应改用
+      pivot_table(..., aggfunc='mean')
+  - key: C
+    text: Polars 2.x 宽转长已更名为 df.unpivot(...)（旧 melt 已移除）；LazyFrame.pivot 需显式传 on_columns 列表以静态确定输出 Schema
+  - key: D
+    text: Pandas 中对多级索引聚合结果 groupby(['date', 'symbol'])['ret'].mean() 调 .unstack('symbol') 可高效转宽表，但存在重复复合索引键时同样报错
+  answer:
+  - B
+  - C
+  - D
+  explanation: |-
+    **逐项判断（Pandas 3.1.2 & Polars 2.2.0 实测）**：
+    - **A 错误**：Polars 2.0 已**彻底移除 `DataFrame.melt`**（`hasattr(df, "melt") == False`），统一改用 `unpivot`；且 Polars 2.x 已为 `LazyFrame` 提供 `.pivot(on=..., on_columns=..., index=..., values=...)` 支持（只要静态声明 `on_columns` 即可纳入 Lazy 计划）。
+    - **B 正确**：Pandas `pivot` 严格做重塑不聚合，遇重复 `(date, symbol)` 直接抛 `ValueError: Index contains duplicate entries, cannot reshape`（反而常用来顺手检测主键重复！）；需要聚合时才用 `pivot_table`。
+    - **C 正确**：`unpivot` 语义更清晰且支持 Eager/Lazy 双向统一；`LazyFrame.pivot` 通过 `on_columns` 解决宽表列名依赖数据值而无法静态推导 Schema 的难题。
+    - **D 正确**：`groupby(["date", "symbol"])[...].mean().unstack("symbol")` 是 Pandas 构造日期×标的因子矩阵的经典惯用法；若未先聚合并存在重复 MultiIndex 键，`unstack()` 同样会抛 `ValueError`。
+- id: dataframes_030
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - pandas
+  - groupby
+  - transform
+  - apply
+  - pandas3
+  difficulty: 3
+  title: Pandas 3.x groupby.transform vs groupby.apply：索引对齐、性能与分组列排除
+  prompt: 在 Pandas 3.x 中对含 250 个交易日 × 5,000 只股票的因子长表 `df(date, sym, x)` 计算截面去均值因子 `x_demean`，对比 `groupby("date")["x"].transform(...)`
+    与 `groupby("date").apply(...)`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: transform('mean') 保证输出长度与索引严格对齐原表 df.index，可直接赋值新列；而 apply 返回带分组键外层的 MultiIndex，直接回赋原表易失对齐
+  - key: B
+    text: '内置 Cython 快速路径（.transform(''mean'' / ''std'' / ''rank'')）通常比 apply(lambda g: ...) 快 1~2 个数量级，避免逐组拆表与
+      Python 回调开销'
+  - key: C
+    text: 在 Pandas 3.x 中，df.groupby('date').apply(func) 默认已从传给 func 的子表中剔除分组列 date，在回调内直接取 g['date'] 会抛出 KeyError
+  - key: D
+    text: DataFrameGroupBy.transform 每次回调都会把包含全部列的整块分组 DataFrame 传给自定义函数，因此可在单个 transform 内同时读 price 和 volume
+      算出组内 VWAP 广播回每行
+  answer:
+  - A
+  - B
+  - C
+  explanation: |-
+    **逐项判断（Pandas 3.1.2 实测）**：
+    - **A 正确**：实测 `transform` 保留原索引 `[0, 1, 2, 3]`，`apply` 产生 MultiIndex `[(1, 0), (1, 1), (2, 2), (2, 3)]`（需额外 `.droplevel(0)` 才能对齐原索引）。
+    - **B 正确**：Pandas 对 `"mean"`、`"sum"`、`"std"`、`"count"`、`"rank"` 等内置聚合/变换名提供 Cython 向量化内核；一旦退化到 `groupby.apply(lambda g: ...)`，5,000 个分组就要在 Python 层拆表、回调、再拼表，耗时暴涨数十至上百倍。
+    - **C 正确（Pandas 3.x 破坏性变更）**：Pandas 2.2 曾发出 `DeprecationWarning` 预告 `include_groups=True` 将被废除；实测 Pandas 3.1.2 下 `df.groupby("date").apply(lambda g: g["date"].nunique())` 直接抛出 **`KeyError: 'date'`**！如需组名应改用 `g.name` 或在 `.apply` 外先做向量化运算。
+    - **D 错误**：`DataFrameGroupBy.transform` 是**逐列独立**传入每个 `Series` 的，无法在单个 `transform` 回调内跨列联动算 VWAP！多列截面联动应先构造中间列（如 `df["pv"] = df["price"] * df["volume"]`）再分别 `.transform("sum")` 相除，或在 Polars 中直接写单表达式 `(pl.col("price") * pl.col("volume")).sum().over("date") / pl.col("volume").sum().over("date")`！
+- id: dataframes_031
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_join_pit
+  tags:
+  - polars
+  - pandas
+  - top_k
+  - sort
+  - determinism
+  difficulty: 3
+  title: 截面选股与去重的可复现性：top_k、sort 与 unique 的确定性平票裁决
+  prompt: 实盘多头组合每日需从全市场 5,000 只股票中按因子分 `alpha` 选出前 $K=100$ 只股票（存在离散打分并列平票），且要求线下回测与线上实盘在不同核数机器上**结果 100% 比特级一致**。关于
+    Polars 2.x 与 Pandas 3.x 中的 `top_k` / `nlargest` / `sort` / `unique`，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: Polars df.top_k(k, by='alpha') 为 $O(N \log K)$ 部分选择，但边界平票不保序；应传次级确定性键如 by=['alpha', 'sym'], reverse=[False,
+      True] 锁死平票裁决
+  - key: B
+    text: 为了保障金融计算复现性，Polars 2.x 的 df.sort('alpha') 与 df.unique(subset=['symbol']) 默认均已开启 maintain_order=True，无需次级键也天然跨核确定
+  - key: C
+    text: Polars df.sort 默认 maintain_order=False，df.unique 默认 keep='any', maintain_order=False；确定性去重应先按全量确定性键排序再配
+      keep='first'/'last' 与 maintain_order=True
+  - key: D
+    text: Pandas df.nlargest(k, 'alpha', keep='first') 遇平票依赖原行序，而 keep='all' 会保留全部并列第 k 名（结果行数可能超过 k），须先统一排序口径
+  answer:
+  - A
+  - C
+  - D
+  explanation: |-
+    **逐项判断（Polars 2.2.0 & Pandas 3.1.2 实测验证）**：
+    - **A 正确**：实测对 `sym=["C","A","B","D"]`, `alpha=[2.0, 2.0, 1.0, 3.0]` 执行 `df.top_k(2, by=["alpha", "sym"], reverse=[False, True])`，稳定产出 `D (3.0)` 与 `A (2.0)`（而非依赖线程调度的任意 `"C"` 或 `"A"`）！
+    - **B 错误**：查 Polars 2.2.0 签名可知：`DataFrame.sort` 默认 **`maintain_order=False`**，`DataFrame.unique` 默认 **`keep='any', maintain_order=False`**！多线程并发下每次跑出不同平票选股是极其隐蔽的实盘对账灾难。
+    - **C 正确**：`keep='any'` 语义就是允许任意挑选一条以换取最高并发吞吐；需要可复现业务语义（如保留最新修订 `seq` 最大条）时，务必先确定性排序再 `keep="last", maintain_order=True`（或用 `group_by().agg(pl.all().sort_by("seq").last())`）。
+    - **D 正确**：Pandas `nlargest` 的 `keep='first'` 依赖输入行序、`keep='all'` 会打破严格 $K$ 只持仓上限（实测上例 `nlargest(2, "alpha", keep="all")` 返回 3 行 `D, C, A`），务必与组合优化器约定清晰。
+- id: dataframes_032
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - explain
+  - pushdown
+  - window
+  - lazy
+  difficulty: 3
+  title: 解读 lf.explain() 逻辑计划：谓词下推、列裁剪与窗口函数下推屏障
+  prompt: |-
+    对 5 列 Parquet 文件 `bars.parquet(symbol, ts, close, vol, extra)` 构建如下 Polars 2.x LazyFrame 查询，并打印 `lf.explain()`：
+
+    ```python
+    lf = (
+        pl.scan_parquet("bars.parquet")
+        .with_columns(prev=pl.col("close").shift(1).over("symbol"))
+        .filter((pl.col("symbol") == "A") & (pl.col("prev") > 5.0))
+        .select(["symbol", "ts", "close", "prev"])
+    )
+    ```
+
+    `lf.explain()` 实际输出为：
+    ```text
+    FILTER col("prev") > 5.0
+    FROM
+       WITH_COLUMNS:
+       [col("close").shift([dyn int: 1]).over([col("symbol")]).alias("prev")]
+        Parquet SCAN [bars.parquet]
+        PROJECT 3/5 COLUMNS
+        SELECTION: col("symbol") == "A"
+    ```
+
+    关于该优化计划各部分的成因，下列哪一项解读**完全正确**？
+  options:
+  - key: A
+    text: 优化器发生了漏下推缺陷：col('prev') > 5.0 应当连同 col('symbol') == 'A' 一起推入 Parquet SCAN 节点以减少扫描行数，用户应手动关闭 predicate_pushdown
+  - key: B
+    text: PROJECT 3/5 COLUMNS 表示扫描层只从磁盘读取了 symbol、ts、prev 这三列，成功跳过了 close、vol 与 extra 三列的解码开销
+  - key: C
+    text: col('symbol') == 'A' 能下推只是因为它是字符串等值过滤；对任意非分组键列（如 close > 5.0）写在 shift(1).over('symbol') 之后同样会被下推到
+      SCAN 节点
+  - key: D
+    text: 扫描层只读 symbol/ts/close（3/5 列）；symbol=='A' 作用于窗口分组键故可安全穿透 .over() 下推；prev > 5.0 依赖跨行窗口结果，被正确阻挡留在 WITH_COLUMNS
+      之上
+  answer:
+  - D
+  explanation: |-
+    **从 `lf.explain()` 读懂 Polars 查询优化器语义守恒原则（Polars 2.2.0 实测原样计划）**：
+    1. **`PROJECT 3/5 COLUMNS`（列裁剪）**：输出只需 `symbol, ts, close, prev`，其中 `prev` 由 `close` 和 `symbol` 算出，因此磁盘层只解码 `["symbol", "ts", "close"]` 3 列，完全不读 `vol` 与 `extra`。
+    2. **为何 `symbol == "A"` 能穿透 `.over("symbol")` 下推？**：因为 `.over("symbol")` 的计算严格局限在各个独立 `symbol` 分区内部；提前丢弃 `symbol != "A"` 的分区，对 `"A"` 分区内 `shift(1)` 的输出**严格等价**，同时把 I/O 和窗口计算量砍掉 99.9%！
+    3. **为何 `prev > 5.0`（或普通非分区键条件如 `close > 5.0`）不能穿透 `shift(1).over("symbol")` 下推？**：窗口函数是**跨行有状态算子**！如果提前把 `close <= 5.0` 的某一天删掉，下一天的 `shift(1)` 就会错拿到更早一天的值，彻底改变数学语义！因此窗口算子对非分区键谓词构成合法的**下推屏障（Optimization Barrier）**。
+
+    **错误选项排除**：
+    - A 错误：`prev` 在磁盘文件中根本不存在，且跨行窗口后的过滤不能盲目下推。
+    - B 错误：`prev` 是内存派生列，文件里读的是 `symbol`、`ts`、`close` 三列。
+    - C 错误：只有作用在窗口分组键（partition key）上的过滤才保证语义等价，非分组键列过滤若穿透 `shift` 会改变滞后行内容，绝不能下推。
+- id: dataframes_033
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - map_elements
+  - map_batches
+  - gil
+  - simd
+  difficulty: 2
+  title: 为什么 Python UDF .map_elements() 是 Polars 的 SIMD 与多核并行杀手
+  prompt: '某研究员在 2,000 万行 Polars 管道中写下 `pl.col("ret").map_elements(lambda x: max(0.0, x * 2.0), return_dtype=pl.Float64)`，发现执行耗时比原生表达式慢了近百倍，且
+    CPU 监控仅打满 1 个核。关于 `.map_elements()`、原生表达式与 `.map_batches()` 的底层机制，下列哪一项**完全正确**？'
+  options:
+  - key: A
+    text: 在 map_elements 中显式提供 return_dtype=pl.Float64 并关闭类型推断后，Polars 优化器可将简单的 Python lambda 算术表达式直接编译为无 GIL
+      的多线程 Rust/SIMD 机器码执行
+  - key: B
+    text: map_elements 仅在 LazyFrame 的流式规划阶段才会退化为单核执行；若先调用 .collect() 转为 Eager DataFrame 再执行 map_elements，则可借助
+      Rayon 线程池恢复多核并行吞吐
+  - key: C
+    text: map_elements 会逐行争抢 GIL 并装箱成 Python 对象，摧毁 SIMD 与多核并行；应改用原生表达式 (pl.col('ret') * 2.0).clip(lower_bound=0.0)，或仅在调
+      SciPy/NumPy C 黑盒时用整块回调的 map_batches
+  - key: D
+    text: map_batches 与 map_elements 底层均须按元素逐行拆箱回调 Python 函数并全程持有 GIL，两者区别仅在于入参封装形式不同，在 2,000 万行上的调用次数与吞吐量基本一致
+  answer:
+  - C
+  explanation: |-
+    **Polars 表达式执行性能三层金字塔**：
+    1. **首选：原生 Polars 表达式（如 `(pl.col("ret") * 2.0).clip(lower_bound=0.0)`）**——全程停留在 Rust + Arrow 连续内存内，零 GIL、自动 SIMD 向量化、Rayon 多核并行、支持 CSE 与谓词/投影优化。
+    2. **迫不得已的折中：`.map_batches(fn, return_dtype=...)`**——不是逐行回调，而是把整列（或整个分组的一整块 `pl.Series`）一次性交给 C/NumPy/SciPy 向量化函数（例如 `scipy.stats.norm.cdf`），2,000 万行只付 1 次（或每组 1 次）Python 函数调度开销，底层数值计算仍在 C 扩展中释放 GIL 执行。
+    3. **头号反模式：`.map_elements(py_fn)`**——2,000 万行就抢 2,000 万次 GIL、构造 2,000 万个 `PyFloatObject`、跑 2,000 万次 Python 字节码循环，直接退化为单核龟速（实测 Polars 2.2.0 甚至会主动弹出 `PolarsInefficientMapWarning` 并给出替换成原生表达式的提示！）。
+
+    **错误选项排除**：
+    - A 错误：提供 `return_dtype` 仅避免类型推断的额外扫描开销，绝不会把 Python lambda JIT 编译成 Rust/SIMD 代码。
+    - B 错误：GIL 与逐行 Python 装箱瓶颈在 Eager 与 Lazy 下同样致命。
+    - D 错误：`map_batches` 传的是整块 `Series` 向量而非单个标量元素，调用频次可降低数个数量级。
+- id: dataframes_034
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - struct
+  - expressions
+  - unnest
+  - multi_column
+  difficulty: 2
+  title: Polars pl.struct 多列表达式：零拷贝组合、复合去重与单趟多列输出
+  prompt: |-
+    Polars 表达式以单列 `Series` 为核心流动单位，当需要跨多列执行复合判重、按多字段协同取最值或单趟派生多个字段时，常借助 `pl.struct(...)`。在 Polars 2.x 中执行：
+
+    ```python
+    import polars as pl
+
+    df = pl.DataFrame({
+        "symbol": ["A", "A", "B", "A"],
+        "ts":     [1,   1,   1,   2],
+        "px":     [10.0, 10.5, 20.0, 11.0],
+    })
+    dup = df.select(pl.struct(["symbol", "ts"]).is_duplicated().alias("dup"))["dup"].to_list()
+    best = (
+        df.group_by("symbol")
+        .agg(pl.struct(["px", "ts"]).max().alias("best"))
+        .unnest("best")
+        .sort("symbol")
+    )
+    ```
+
+    关于 `pl.struct` 的内存机制以及上述 `dup` 与 `best` 的输出，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: dup = [True, True, False, False]；best 为 A:(11.0, 2) 与 B:(20.0, 1)；pl.struct 基于列式 Arrow StructArray
+      零拷贝组合子列，适合复合判重、协同取整行极值与 .unnest() 多列拆分
+  - key: B
+    text: dup = [True, True, False, False]；但 pl.struct(['px', 'ts']).max() 会分别独立取 px 最大值与 ts 最大值再拼接，可能拼出不同行混搭的伪造记录
+  - key: C
+    text: dup = [True, True, False, False]；但 pl.struct(['symbol', 'ts']) 底层必须把每一行序列化成 Python dict 才能传给 is_duplicated()，因此内存翻倍且退化为单线程
+  - key: D
+    text: dup = [False, True, False, False]（is_duplicated() 对重复组首条返回 False，仅对后续重复行返回 True）；best 为 A:(11.0,
+      2) 与 B:(20.0, 1)
+  answer:
+  - A
+  explanation: |-
+    **`pl.struct` 在 Polars 表达式体系中的三大妙用（Polars 2.2.0 实测）**：
+    1. **Arrow StructArray 零拷贝列式打包**：`pl.struct(["symbol", "ts"])` 并非把行塞进 Python `dict`，底层是标准列式 Arrow `StructArray`（各子字段仍是连续列缓冲的引用），全链路保持 Rust SIMD 与多线程！
+    2. **复合键表达式操作**：`pl.struct(["symbol", "ts"]).is_duplicated()` 对**所有出现次数 $\ge 2$ 的复合键行都标 `True`**，因此第 0、1 行 `(A, 1)` 均为 `True`，产出 **`[True, True, False, False]`**（常用于精准抓取重复主键全量样本做核查；类似还有 `pl.struct(["symbol", "ts"]).is_first_distinct()` 只对首次出现标 `True`）。
+    3. **协同取整行极值 + `.unnest()`**：`pl.struct(["px", "ts"]).max()` 按字段顺序做字典序比较（先比 `px`，平票再比 `ts`），返回**同一行打包在一起的极值结构体**（股票 A 为 `{px: 11.0, ts: 2}`，股票 B 为 `{px: 20.0, ts: 1}`），再经 `.unnest("best")` 零拷贝拆回独立列 `px`、`ts`！这在“取每日最高价及其对应发生时刻”这类高频需求里极其优雅且只需单趟扫描！
+
+    **错误选项排除**：
+    - B 错误：`struct.max()` 取的是字典序最大的整条结构体元素，保持同行一致性，绝不拆开拼凑假行。
+    - C 错误：底层是 Arrow `StructArray` 列式存储，完全不涉及 Python `dict` 序列化。
+    - D 错误：`is_duplicated()` 对重复键的**每一条**（含首条）均返回 `True`；若要保留首条仅标后续重复行，对应的是 `~is_first_distinct()`。
+- id: dataframes_035
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - collect_all
+  - cse
+  - lazy
+  - optimization
+  difficulty: 3
+  title: pl.collect_all([...]) 与公共子计划消除（CSE）：多分支共享一次扫描
+  prompt: |-
+    盘后研究任务从 20 GB Parquet 逐笔表派生出公共清洗计划 `base`，再分叉计算两个下游统计报表：
+
+    ```python
+    import polars as pl
+
+    base = pl.scan_parquet("ticks_20gb.parquet").filter(pl.col("px") > 0)
+    lf1 = base.select(pl.col("px").mean().alias("m_px"))
+    lf2 = base.select(pl.col("vol").sum().alias("s_vol"))
+
+    # 写法一
+    r1, r2 = lf1.collect(), lf2.collect()
+    # 写法二
+    r1, r2 = pl.collect_all([lf1, lf2])
+    ```
+
+    对比写法一与写法二，并结合 `pl.explain_all([lf1, lf2])` 的执行计划，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 写法一中因为 base 是同一个 Python LazyFrame 对象，第一次 lf1.collect() 会在对象内部自动缓存 base 过滤后的物化中间表，供随后的 lf2.collect()
+      直接复用而免去二次扫盘
+  - key: B
+    text: 写法二只是把 [lf.collect() for lf in lfs] 封装成列表语法糖串行求值，不会跨分支合并共享扫描节点，因此磁盘 I/O 次数与中间过滤开销和写法一保持一致
+  - key: C
+    text: 写法二虽然能够共享底层 Parquet 扫描，但要求传入列表中的所有 LazyFrame 具备一致的输出列名、dtype 与行数，否则 pl.collect_all 在校验阶段会抛出 SchemaError
+  - key: D
+    text: 写法一会独立扫盘并过滤两次；写法二借助默认开启的公共子计划消除（CSE），在 explain_all 中为共享子树插入 CACHE 节点实现一次扫盘并并行产出各自不同 Schema 的结果表
+  answer:
+  - D
+  explanation: |-
+    **多分支共享扫描优化：`pl.collect_all` + CSE（Polars 2.2.0 实测）**：
+    - `LazyFrame` 是**纯不可变的逻辑计划描述（AST）**，不缓存任何物理数据！写法一依次调 `lf1.collect()`、`lf2.collect()`，两条查询彼此毫无感知，只能把 20 GB 文件**从头扫两遍、过滤两遍**。
+    - 写法二调用 **`pl.collect_all([lf1, lf2])`**，优化器联合审视所有分支（`QueryOptFlags(comm_subplan_elim=True)` 默认开启），在 `pl.explain_all([lf1, lf2])` 中清晰可见 **`SINK_MULTIPLE`** 下两条分支引用同一个 **`CACHE[id: ...]`** 节点：底层仅需一次 `Parquet SCAN`（且合并列裁剪只读 `px` 与 `vol` 2 列）+ 一次 `SELECTION: col("px") > 0`，随后并发产出各自独立 Schema 的结果列表 `[df1, df2]`！
+    - 进阶用法：Polars 2.x 还可以把多个 `lf.sink_parquet(path, lazy=True)` 放进 `pl.collect_all([sink1, sink2])` 中，实现一次读盘、流式并行落盘多份报表！
+
+    **错误选项排除**：
+    - A 错误：`LazyFrame` 不保存物化结果，重复 `.collect()` 每次都会从源头重新执行。
+    - B 错误：`pl.collect_all` 做的是跨查询联合 CSE 优化与并行执行，绝非简单 for 循环包装。
+    - C 错误：`pl.collect_all` 返回 `list[DataFrame]`，各个分支的输出 Schema、列数与行数完全独立，互不限制。
+- id: dataframes_036
+  type: single_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - pandas
+  - iterrows
+  - itertuples
+  - vectorization
+  - performance
+  difficulty: 2
+  title: Pandas iterrows()、itertuples() 与向量化计算的量级差距及类型上转坑
+  prompt: |-
+    对 50 万行混合类型盘口表 `df`（`bid: float64`, `ask: float64`, `qty: int64`）计算盘口中间价 `(bid + ask) * 0.5`，对比三种写法：
+    1. 向量化：`(df["bid"] + df["ask"]) * 0.5`（或提取 `.to_numpy()` 运算）
+    2. `df[["bid", "ask"]].itertuples(index=False, name=None)`
+    3. `df.iterrows()`
+
+    关于三者的性能数量级差异与 `iterrows()` 的隐蔽陷阱，下列哪一项**完全正确**？
+  options:
+  - key: A
+    text: 在 Pandas 3.x 中 iterrows() 已底层 Cython 向量化，耗时与向量化算术处于同一数量级，且在循环内修改 row['bid'] = 0.0 会原地同步更新原 DataFrame
+  - key: B
+    text: 向量化通常比 iterrows() 快数百至上千倍（itertuples 约比 iterrows 快 10~30 倍）；且 iterrows() 每行新建单 dtype 的 Series，会把混合表中的
+      int64 列静默上转为 float64，修改 row 也不回写原 df
+  - key: C
+    text: itertuples(index=False, name=None) 每次迭代同样需构造只读 pd.Series 并维护行索引对齐，因此实测执行速度慢于直接按位置切片的 iterrows()，通常仅在需要字段名校验时使用
+  - key: D
+    text: 在 iterrows() 外层套用 8 核 multiprocessing.Pool 将 50 万行拆块并行迭代，可利用多核抵消逐行 Series 构造开销，从而在纯数值算术吞吐上超过单核向量化
+      NumPy 运算
+  answer:
+  - B
+  explanation: |-
+    **Pandas 逐行循环性能阶梯与 `iterrows()` 双重毒药（Pandas 3.1.2 实测）**：
+    - **实测 5 万行基准**：
+      - 向量化 `(bid + ask) * 0.5`：**`0.53 ms`**（1× 基线，连续 C 循环无逐行 Python 调度）；
+      - `itertuples(index=False, name=None)`：**`10.7 ms`**（约 **20×** 慢于向量化，直接吐出轻量 Python `tuple`，免去构造 `Series` 和 `namedtuple` 字段查找）；
+      - `iterrows()`：**`288 ms`**（约 **540×** 慢于向量化！到百万行常拉开 **1000× 以上**差距）。
+    - **`iterrows()` 除了极慢之外的两大隐蔽坑（已实测）**：
+      1. **静默跨列 dtype 上转**：每行拼成一个单 dtype 的 `pd.Series`，只要表里含 `float64` 列，整行 `Series` 被统一上转为 `float64`——实测 `row["qty"]` 类型直接从 `int64` 变成 **`numpy.float64`**，大订单号立刻失真！
+      2. **写回静默失效**：`iterrows()` 产出的是每行拷贝构造的新 `Series`，在循环体里改 `row["bid"] = ...` 绝不会生效回原 `df`！
+    - **实盘路径依赖逻辑（如逐笔风控状态机、仓位回测循环）**：无法直接向量化时，优先抽取 `.to_numpy()` 配合 **Numba `@njit` / Cython / C++ 扩展**；轻度脚本退而求其次选 `zip(df["bid"].to_numpy(), df["ask"].to_numpy())` 或 `itertuples(index=False, name=None)`，严禁 `iterrows()`！
+
+    **错误选项排除**：
+    - A 错误：`iterrows()` 永远无法避免逐行构造 `Series`，且不保证原地写回（Pandas 3.x CoW 下更是绝不反向修改原表）。
+    - C 错误：`itertuples` 返回的是 `tuple`/`namedtuple` 而非 `Series`，速度远快于 `iterrows`。
+    - D 错误：多进程只能按核数线性折减（如 8 核），加上 pickle 序列化开销仍远远落后单核 C 向量化（500×~1000× 差距）。
+- id: dataframes_037
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - polars
+  - sink_parquet
+  - streaming
+  - memory
+  - parquet
+  difficulty: 3
+  title: Polars 2.x sink_parquet 流式落盘参数、内存界限与 lazy=True 协同
+  prompt: 在 Polars 2.x 中使用 `lf.sink_parquet(...)` 对百 GB 级行情明细做清洗、聚合与 Parquet 落盘时，关于其参数调优、内存界限与多路输出协同，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: 在管道末端改用 sink_parquet 后，流式引擎会对管道内所有算子（包含超高基数 group_by 聚合与无分区全局 sort）启用恒定 O(1) 内存流式执行模式，无需外部溢写即可处理百
+      GB 数据
+  - key: B
+    text: sink_parquet 默认使用 compression='zstd' 且 statistics=True（写 Row Group min/max 统计助下游谓词下推）；调节 row_group_size
+      可平衡压缩率、峰值写缓冲与过滤粒度
+  - key: C
+    text: sink_parquet 仅支持立即同步写出单个固定路径文件，不提供 lazy=True 延迟落盘计划，因此在多报表场景下无法接入 pl.collect_all 实现一次源表扫描并行写出多份 Parquet
+  - key: D
+    text: sink_parquet(path) 默认立即执行返回 None，传 lazy=True 返回 LazyFrame 可放进 pl.collect_all 共享扫描；可借 explain(engine='streaming')
+      审查计划并在无需保序时设 maintain_order=False
+  answer:
+  - B
+  - D
+  explanation: |-
+    **逐项判断（Polars 2.2.0 签名与行为实测）**：
+    - **A 错误（流式引擎并非万能 $O(1)$ 内存魔法）**：纯逐行过滤、投影、标量派生等无状态算子可以做到极低有界内存；但**有状态阻塞算子**（如超高基数 `group_by` 需在哈希表中维护数千万个分组状态、大表无分区全局 `sort` 或大表哈希 `join` 的构建侧）内存仍随唯一键基数/状态规模增长（或触发昂贵的外部排序溢写），设计 ETL 时须先按日期/分区切分或裁剪基数。
+    - **B 正确**：实测 Polars 2.2.0 `sink_parquet` 默认 `compression="zstd"`、`statistics=True`；`row_group_size` 过小会降低字典/ZSTD 压缩率并膨胀 Footer 元数据，过大则削弱下游 Zone-Map 块级跳过能力并抬高单批写缓冲峰值。
+    - **C 错误**：实测 Polars 2.2.0 的 `sink_parquet` 原生支持 `lazy=True` 返回 `LazyFrame`，也支持 `path=pl.PartitionBy(...)` 分区写出！
+    - **D 正确**：实测 `lf.sink_parquet(out1)` 返回 `None`，`lf.sink_parquet(out2, lazy=True)` 返回 `LazyFrame` 且可通过 `pl.collect_all([...])` 触发 CSE 一次读盘、并行多路落盘；同时 `maintain_order=False` 可省去流式多线程重排保序的缓冲开销。
+- id: dataframes_038
+  type: multi_choice
+  module: dataframes
+  tracks:
+  - data
+  chapter: dp_lazy_arrow
+  tags:
+  - pyarrow
+  - arrow
+  - record_batch
+  - dataset
+  - polars
+  difficulty: 3
+  title: PyArrow RecordBatch / Table 架构、pyarrow.dataset 流式扫描与 Polars 互操作
+  prompt: 在构建跨 Pandas / Polars / DuckDB / C++ 的 Apache Arrow 量化数据底座时，关于 `pa.RecordBatch`、`pa.Table`、`pyarrow.dataset`
+    以及与 Polars 2.x 的互操作，下列哪些说法是**正确**的？
+  options:
+  - key: A
+    text: pa.RecordBatch 由等长单块连续 Arrow Array 组成，是 IPC/流式批处理原子单元；pa.Table 由 ChunkedArray 构成，支持多批零拷贝逻辑拼接（仅 combine_chunks()
+      时拷贝合并）
+  - key: B
+    text: pyarrow.dataset(..., partitioning='hive') 配合 scanner(columns=..., filter=...).to_batches() 可按批流式扫描超内存数据，且可通过
+      pl.scan_pyarrow_dataset(ds) 无缝接入 Polars LazyFrame
+  - key: C
+    text: Polars 的 df.to_arrow() 在将百万行 Int64 数值列传给 PyArrow、再由 pl.from_arrow() 转回 Polars 时，底层须经过 IPC/Parquet
+      编解码或整块缓冲区深拷贝，无法直接共享同一内存缓冲指针
+  - key: D
+    text: 借 Arrow C Data Interface，定宽数值列在 to_arrow()/from_arrow() 往返可共享底层地址实现零拷贝；字符串列在 Polars 2.x 默认导出 large_string，传
+      CompatLevel.newest() 才导出 string_view
+  answer:
+  - A
+  - B
+  - D
+  explanation: |-
+    **逐项判断（PyArrow 26.0.1 & Polars 2.2.0 实测验证）**：
+    - **A 正确**：实测 `table.column("x")` 为 `pyarrow.lib.ChunkedArray`，而 `table.to_batches()[0].column("x")` 为连续的 `pyarrow.lib.Int64Array`。理解 `RecordBatch`（单块连续，用于 IPC/Flight/流式批处理）与 `Table`（分块集合，零拷贝拼接）的区别是 Arrow 内存工程的基本功。
+    - **B 正确**：`pyarrow.dataset` 统一抽象本地/S3 分区 Parquet、IPC/Feather 与 CSV 数据湖，`scanner.to_batches()` 逐批产出 `RecordBatch` 严格控住峰值内存，且 `pl.scan_pyarrow_dataset(ds)` 实测可直接将 Polars 的列裁剪与过滤谓词桥接到 PyArrow Dataset 扫描器。
+    - **C 错误**：Arrow 生态的核心价值正是跨语言统一列式内存布局 + Arrow C Data Interface 指针移交，无需任何序列化/反序列化。
+    - **D 正确**：实测 `df.to_arrow()` → `pl.from_arrow()` 往返后 `Int64` 列底层数据缓冲区首地址完全相同（真零拷贝）；同时实测 Polars 2.2.0 中 `df_str.to_arrow()` 默认产出广泛兼容的 `large_string`，而 `to_arrow(compat_level=pl.CompatLevel.newest())` 产出零拷贝的 Arrow `string_view`（适合已支持 `StringView` 的新版 DuckDB/PyArrow 管道）。

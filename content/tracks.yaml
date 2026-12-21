@@ -1,0 +1,304 @@
+tracks:
+- id: code
+  name: 编程语言与算法
+  color: sky
+- id: data
+  name: 数据工程
+  color: amber
+- id: systems
+  name: 计算机系统
+  color: violet
+- id: math
+  name: 数学与机器学习
+  color: rose
+modules:
+- id: python
+  name: Python 语言与并发
+  short_name: Python
+  tracks:
+  - code
+  description: 对象模型、拷贝与作用域、运行时、GIL、内存与装饰器。
+  order: 1
+  syllabus:
+  - id: py_object_model
+    title: 对象模型、拷贝与作用域
+  - id: py_runtime_gc
+    title: 运行时、GIL、内存与装饰器
+  - id: py_asyncio_mp
+    title: Asyncio 事件循环与多进程
+  - id: py_numerics_eng
+    title: 工程精度与生产陷阱
+- id: cpp
+  name: C++ 与 Rust 系统编程
+  short_name: C++ / Rust
+  tracks:
+  - code
+  description: 所有权、RAII、智能指针与移动语义、多态虚表、对象布局与对齐。
+  order: 2
+  syllabus:
+  - id: cpp_ownership_raii
+    title: 所有权、RAII、智能指针与移动语义
+  - id: cpp_oop_layout
+    title: 多态虚表、对象布局与对齐
+  - id: cpp_stl_iterators
+    title: STL 容器、复杂度与迭代器失效
+  - id: cpp_modern_templates
+    title: Lambda、现代标准库与模板
+  - id: cpp_concurrency_ub
+    title: 并发原子序、编译链接与常见 UB
+- id: algorithms
+  name: 算法与数据结构
+  short_name: 算法
+  tracks:
+  - code
+  description: 哈希、前缀和、滑动窗口与单调栈、二分答案、区间合并与堆。
+  order: 3
+  syllabus:
+  - id: algo_hash_window
+    title: 哈希、前缀和、滑动窗口与单调栈
+  - id: algo_bsearch_heap_interval
+    title: 二分答案、区间合并与堆
+  - id: algo_dp_fenwick
+    title: 动态规划、离散化与树状数组
+  - id: algo_graph_stream
+    title: 图拓扑排序与量化流式算法
+- id: numpy
+  name: NumPy 数值计算
+  short_name: NumPy
+  tracks:
+  - data
+  description: 内存布局、strides 与 dtype、索引、视图副本与形状变换。
+  order: 4
+  syllabus:
+  - id: np_layout_dtype
+    title: 内存布局、strides 与 dtype
+  - id: np_indexing_views
+    title: 索引、视图副本与形状变换
+  - id: np_broadcast_reduce
+    title: 广播、归约轴与数值运算
+  - id: np_vectorize_perf
+    title: 高级向量化与大数组内存
+- id: dataframes
+  name: Pandas 与 Polars
+  short_name: 数据处理
+  tracks:
+  - data
+  description: 缺失值、null/NaN 分离与 CoW、时间解析、降采样与滚动窗口。
+  order: 5
+  syllabus:
+  - id: dp_clean_null
+    title: 缺失值、null/NaN 分离与 CoW
+  - id: dp_time_resample
+    title: 时间解析、降采样与滚动窗口
+  - id: dp_join_pit
+    title: 分组聚合、.over() 与 PIT 对齐
+  - id: dp_lazy_arrow
+    title: LazyFrame 优化、Arrow 与流式计算
+- id: databases
+  name: SQL 与关系数据库
+  short_name: 数据库
+  tracks:
+  - data
+  description: SQL 语义陷阱与窗口函数、PIT 时点查询与复杂聚合。
+  order: 6
+  syllabus:
+  - id: sql_semantics_window
+    title: SQL 语义陷阱与窗口函数
+  - id: sql_pit_analytics
+    title: PIT 时点查询与复杂聚合
+  - id: rdbms_index_plan
+    title: B+ 树索引、覆盖索引与 EXPLAIN
+  - id: rdbms_mvcc_wal
+    title: 事务 ACID、MVCC、锁与日志
+- id: storage
+  name: 数据存储与分布式系统
+  short_name: 数据存储
+  tracks:
+  - data
+  description: ClickHouse MergeTree 与查询去重、Redis 架构、数据结构与缓存治理。
+  order: 7
+  syllabus:
+  - id: infra_clickhouse_olap
+    title: ClickHouse MergeTree 与查询去重
+  - id: infra_redis_cache
+    title: Redis 架构、数据结构与缓存治理
+  - id: infra_parquet_nosql
+    title: Parquet 列存与 MongoDB 索引
+  - id: infra_dist_idempotency
+    title: 分布式一致性、幂等与消费背压
+- id: architecture
+  name: 计算机体系结构
+  short_name: 体系结构
+  tracks:
+  - systems
+  description: 存储层次、Cache Line 与局部性、False Sharing 与数据布局。
+  order: 8
+  syllabus:
+  - id: arch_cache_locality
+    title: 存储层次、Cache Line 与局部性
+  - id: arch_false_sharing_soa
+    title: False Sharing 与数据布局
+  - id: arch_branch_simd
+    title: 分支预测、SIMD 与内存屏障
+  - id: arch_num_repr
+    title: 数值表示、字节序与浮点陷阱
+- id: os
+  name: 操作系统与进程调度
+  short_name: 操作系统
+  tracks:
+  - systems
+  description: 进程、线程、fork COW 与信号、调度、同步死锁、IPC 与 I/O 模型。
+  order: 9
+  syllabus:
+  - id: os_proc_thread_signal
+    title: 进程、线程、fork COW 与信号
+  - id: os_sched_sync_ipc
+    title: 调度、同步死锁、IPC 与 I/O 模型
+  - id: os_vmem_paging
+    title: 虚拟内存、页表、TLB 与缺页
+  - id: os_mem_pressure_cgroup
+    title: 内存压力、分配器与 cgroup/OOM
+- id: files
+  name: Linux 文件系统与 I/O
+  short_name: 文件系统
+  tracks:
+  - systems
+  description: inode、硬软链、fd 与 unlink、Page Cache、mmap 与零拷贝。
+  order: 10
+  syllabus:
+  - id: fs_inode_links_fd
+    title: inode、硬软链、fd 与 unlink
+  - id: fs_buffered_mmap_zero
+    title: Page Cache、mmap 与零拷贝
+  - id: fs_durability_atomic
+    title: 持久化、原子落盘与 I/O 标志
+  - id: fs_ops_tools
+    title: 文件锁、配额与系统追踪工具
+- id: networks
+  name: 计算机网络
+  short_name: 网络
+  tracks:
+  - systems
+  description: ARP、CIDR、NAT 与 MTU/ICMP、TCP 状态机、流控与拥塞控制。
+  order: 11
+  syllabus:
+  - id: net_l2_l3_nat
+    title: ARP、CIDR、NAT 与 MTU/ICMP
+  - id: net_tcp_state_ctrl
+    title: TCP 状态机、流控与拥塞控制
+  - id: net_socket_lowlat
+    title: Socket 编程、UDP 组播与低延迟
+  - id: net_http_ws_tls
+    title: 应用层协议、DNS、TLS 与 IPv6
+- id: algebra
+  name: 线性代数与矩阵分析
+  short_name: 线性代数
+  tracks:
+  - math
+  description: 秩、子空间与正交投影、特征值分解与正定/半正定矩阵。
+  order: 12
+  syllabus:
+  - id: la_rank_proj
+    title: 秩、子空间与正交投影
+  - id: la_eigen_psd
+    title: 特征值分解与正定/半正定矩阵
+  - id: la_svd_cholesky
+    title: SVD、PCA、Cholesky 与条件数
+  - id: la_matrix_calc
+    title: 矩阵微积分与正则化解析解
+- id: probability
+  name: 概率论
+  short_name: 概率论
+  tracks:
+  - math
+  description: 对称性、几何概率、条件期望、全方差与贝叶斯更新。
+  order: 13
+  syllabus:
+  - id: prob_symmetry_brain
+    title: 对称性、几何概率
+  - id: prob_cond_bayes
+    title: 条件期望、全方差与贝叶斯更新
+  - id: prob_dist_order
+    title: 经典分布与次序统计量
+  - id: prob_ineq_limit
+    title: 不等式、相关性陷阱与极限定理
+- id: statistics
+  name: 数理统计与推断
+  short_name: 数理统计
+  tracks:
+  - math
+  description: 点估计、MLE 与 Fisher 信息、假设检验、p 值与置信区间。
+  order: 14
+  syllabus:
+  - id: stat_estimation
+    title: 点估计、MLE 与 Fisher 信息
+  - id: stat_testing_ci
+    title: 假设检验、p 值与置信区间
+  - id: stat_multiple_testing
+    title: 多重检验与回测数据窥探
+  - id: stat_bayes_resample
+    title: 贝叶斯推断、有效样本量与 Bootstrap
+- id: stochastic
+  name: 随机过程
+  short_name: 随机过程
+  tracks:
+  - math
+  description: 马尔可夫链与吸收概率、泊松过程与更新理论。
+  order: 15
+  syllabus:
+  - id: stoch_markov_chain
+    title: 马尔可夫链与吸收概率
+  - id: stoch_poisson_renewal
+    title: 泊松过程与更新理论
+  - id: stoch_martingale_ost
+    title: 鞅、可选停时定理与最优停时
+  - id: stoch_brownian_ito
+    title: 布朗运动、Itô 引理与 SDE
+- id: timeseries
+  name: 时间序列分析
+  short_name: 时间序列
+  tracks:
+  - math
+  description: 线性回归 OLS 与经典计量假设、平稳性、AR/MA/ARMA 与单位根。
+  order: 16
+  syllabus:
+  - id: ts_ols_inference
+    title: 线性回归 OLS 与经典计量假设
+  - id: ts_arma_stationarity
+    title: 平稳性、AR/MA/ARMA 与单位根
+  - id: ts_coint_garch
+    title: 伪回归、协整与 GARCH 波动率
+  - id: ts_hac_sharpe
+    title: 自相关、Newey-West 与夏普年化陷阱
+- id: optimization
+  name: 凸优化与数值方法
+  short_name: 优化
+  tracks:
+  - math
+  description: 凸性判定、对偶与 KKT 条件、二次规划与两资产/多资产解析解。
+  order: 17
+  syllabus:
+  - id: opt_convex_kkt
+    title: 凸性判定、对偶与 KKT 条件
+  - id: opt_qp_portfolio
+    title: 二次规划与两资产/多资产解析解
+  - id: opt_grad_newton
+    title: 一阶/二阶迭代与坐标下降
+  - id: opt_kelly_robust
+    title: Kelly 准则与鲁棒组合约束
+- id: ml
+  name: 机器学习与模型评估
+  short_name: 机器学习
+  tracks:
+  - math
+  description: 偏差-方差权衡与 L1/L2 正则化、决策树、随机森林与 GBDT/XGBoost。
+  order: 18
+  syllabus:
+  - id: ml_bias_reg
+    title: 偏差-方差权衡与 L1/L2 正则化
+  - id: ml_trees_gbdt
+    title: 决策树、随机森林与 GBDT/XGBoost
+  - id: ml_financial_cv
+    title: 金融时序防泄漏交叉验证
+  - id: ml_nn_loss
+    title: 损失函数、评估指标与低信噪比建模
